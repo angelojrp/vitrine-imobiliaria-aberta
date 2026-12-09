@@ -68,6 +68,7 @@ describe("fumaça", () => {
   it("rota inexistente responde 404 sem detalhes", async () => {
     const response = await app.inject({ method: "GET", url: "/nao-existe" });
     expect(response.statusCode).toBe(404);
-    expect(response.body).toBe("Página não encontrada.");
+    expect(response.headers["content-type"]).toContain("text/html");
+    expect(response.body).toContain("<h1>Página não encontrada</h1>");
   });
 });

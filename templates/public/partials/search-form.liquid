@@ -1,0 +1,11 @@
+{%- if page.search.textEnabled %}
+<form class="search-form" action="{{ page.nav.searchUrl }}" method="get" role="search">
+  <label for="busca-texto">Buscar imóveis</label>
+  <div class="search-row">
+    <input id="busca-texto" name="q" type="search" maxlength="200" placeholder="Bairro, tipo, característica">
+    <button type="submit">Buscar</button>
+  </div>
+</form>
+{%- else %}
+<p><a class="button" href="{{ page.nav.searchUrl }}">Ver todos os imóveis</a></p>
+{%- endif %}

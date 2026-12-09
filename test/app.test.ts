@@ -31,7 +31,9 @@ describe("buildApp", () => {
     });
     const response = await app.inject({ method: "GET", url: "/falha" });
     expect(response.statusCode).toBe(500);
-    expect(response.body).toBe("Erro inesperado.");
+    expect(response.headers["content-type"]).toContain("text/html");
+    expect(response.body).toContain("Erro inesperado");
+    expect(response.body).not.toContain("/srv/segredo");
     await app.close();
   });
 

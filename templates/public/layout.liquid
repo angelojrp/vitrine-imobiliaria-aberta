@@ -4,16 +4,20 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ page.seo.title }} | {{ page.site.name }}</title>
+  {{ page.seo.headHtml | raw }}
+  {%- for href in page.site.stylesheetUrls %}
+  <link rel="stylesheet" href="{{ href }}">
+  {%- endfor %}
+  {%- if page.site.faviconUrl %}
+  <link rel="icon" href="{{ page.site.faviconUrl }}">
+  {%- endif %}
 </head>
 <body>
-  <header>
-    <a href="{{ page.nav.homeUrl }}">{{ page.site.name }}</a>
-  </header>
-  <main id="conteudo">
+  <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
+  {% render "partials/header", page: page %}
+  <main id="conteudo" class="container" tabindex="-1">
     {% block content %}{% endblock %}
   </main>
-  <footer>
-    <p>Feita com Imobiliária Aberta.</p>
-  </footer>
+  {% render "partials/footer", page: page %}
 </body>
 </html>

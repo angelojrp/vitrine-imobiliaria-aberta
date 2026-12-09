@@ -1,7 +1,8 @@
 {% layout "layout" %}
 {% block content %}
-<h1>{{ page.seo.title }}</h1>
-{% if page.site.tagline %}<p>{{ page.site.tagline }}</p>{% endif %}
+<h1>{{ home.title }}</h1>
+{% if home.intro %}<p class="intro">{{ home.intro }}</p>{% endif %}
+{% render "partials/search-form", page: page %}
 {% if home.cities.size > 0 %}
 <h2>Municípios</h2>
 <ul>

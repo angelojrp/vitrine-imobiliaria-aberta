@@ -15,6 +15,9 @@ export interface HomeTypeView {
 
 /** Modelo de visão do início (home.liquid). Listas vazias até a leitura dos feeds. */
 export interface HomeView {
+  /** Título e introdução do theme.json (home.title, home.intro). */
+  title: string;
+  intro: string | null;
   cities: HomeCityView[];
   types: HomeTypeView[];
   recentOffers: never[];
@@ -25,7 +28,20 @@ export interface HomeTemplateData {
   home: HomeView;
 }
 
-export function buildHomeView(context: PageContext): HomeTemplateData {
-  const page = buildPageView(context, "Imóveis da região");
-  return { page, home: { cities: [], types: [], recentOffers: [] } };
+export interface HomeContext extends PageContext {
+  home: { title: string; intro: string | null };
+}
+
+export function buildHomeView(context: HomeContext): HomeTemplateData {
+  const page = buildPageView(context, context.home.title, context.home.intro);
+  return {
+    page,
+    home: {
+      title: context.home.title,
+      intro: context.home.intro,
+      cities: [],
+      types: [],
+      recentOffers: [],
+    },
+  };
 }

@@ -1,16 +1,36 @@
 /**
  * Modelos de visão: o que os templates recebem (API do tema, ADR-006). Os nomes dos
- * campos seguem o catálogo de `view_models` do blueprint de tema; o esqueleto (#3)
- * monta só um subconjunto, e a #9 completa a identidade do tema.
+ * campos seguem o catálogo de `view_models` do blueprint de tema; um campo fora do
+ * catálogo reprova o teste de renderização.
  */
+
+export interface LinkView {
+  label: string;
+  url: string;
+}
 
 export interface SiteView {
   name: string;
   tagline: string | null;
+  logoUrl: string | null;
+  faviconUrl: string | null;
+  /** CSS base da vitrine, /tema.css e o CSS opcional do tema, nessa ordem. */
+  stylesheetUrls: string[];
+  footer: { text: string | null; links: LinkView[] };
+  operator: {
+    name: string | null;
+    email: string | null;
+    whatsappUrl: string | null;
+    url: string | null;
+  };
+  legal: { privacyUrl: string | null; termsUrl: string | null };
+  madeWithBadge: boolean;
 }
 
 export interface SeoView {
   title: string;
+  /** HTML pronto e escapado pela vitrine; único campo da página que aceita `raw`. */
+  headHtml: string;
 }
 
 export interface NavView {
@@ -29,15 +49,36 @@ export interface PageView {
 export interface PageContext {
   currentPath: string;
   searchTextEnabled: boolean;
+  /** Identidade já resolvida do tema (buildPresentation). */
+  site: SiteView;
 }
 
-/** Nome padrão do tema embutido; não se apresenta como site oficial do projeto. */
-export const DEFAULT_SITE_NAME = "Vitrine regional de imóveis";
+const HTML_ESCAPES: Record<string, string> = {
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+  "'": "&#39;",
+};
 
-export function buildPageView(context: PageContext, title: string): PageView {
+export function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (char) => HTML_ESCAPES[char] ?? char);
+}
+
+/** Metadados do <head>. A canônica, o Open Graph e o JSON-LD chegam com as ofertas. */
+function buildHeadHtml(site: SiteView, description: string | null): string {
+  const text = description ?? site.tagline;
+  return text ? `<meta name="description" content="${escapeHtml(text)}">` : "";
+}
+
+export function buildPageView(
+  context: PageContext,
+  title: string,
+  description: string | null = null,
+): PageView {
   return {
-    site: { name: DEFAULT_SITE_NAME, tagline: null },
-    seo: { title },
+    site: context.site,
+    seo: { title, headHtml: buildHeadHtml(context.site, description) },
     nav: { homeUrl: "/", searchUrl: "/busca", currentPath: context.currentPath },
     search: { textEnabled: context.searchTextEnabled },
   };

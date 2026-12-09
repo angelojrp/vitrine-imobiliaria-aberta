@@ -31,6 +31,7 @@ COPY --from=prod-deps /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY package.json ./
 COPY templates ./templates
+COPY assets ./assets
 COPY drizzle ./drizzle
 USER node
 EXPOSE 3000

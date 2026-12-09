@@ -1,0 +1,31 @@
+<footer class="site-footer">
+  <div class="container">
+    {%- if page.site.footer.text %}
+    <p>{{ page.site.footer.text }}</p>
+    {%- endif %}
+    {%- if page.site.operator.name or page.site.operator.email or page.site.operator.whatsappUrl or page.site.operator.url %}
+    <address>
+      {%- if page.site.operator.name %}<span>{{ page.site.operator.name }}</span>{% endif %}
+      {%- if page.site.operator.email %} <a href="mailto:{{ page.site.operator.email }}">{{ page.site.operator.email }}</a>{% endif %}
+      {%- if page.site.operator.whatsappUrl %} <a href="{{ page.site.operator.whatsappUrl }}" rel="noopener">WhatsApp</a>{% endif %}
+      {%- if page.site.operator.url %} <a href="{{ page.site.operator.url }}" rel="noopener">Site do operador</a>{% endif %}
+    </address>
+    {%- endif %}
+    {%- if page.site.footer.links.size > 0 or page.site.legal.privacyUrl or page.site.legal.termsUrl %}
+    <ul class="footer-links">
+      {%- for link in page.site.footer.links %}
+      <li><a href="{{ link.url }}">{{ link.label }}</a></li>
+      {%- endfor %}
+      {%- if page.site.legal.privacyUrl %}
+      <li><a href="{{ page.site.legal.privacyUrl }}">Política de privacidade</a></li>
+      {%- endif %}
+      {%- if page.site.legal.termsUrl %}
+      <li><a href="{{ page.site.legal.termsUrl }}">Termos de uso</a></li>
+      {%- endif %}
+    </ul>
+    {%- endif %}
+    {%- if page.site.madeWithBadge %}
+    <p class="made-with">Feita com Imobiliária Aberta. Esta vitrine é independente e não é um site oficial do projeto.</p>
+    {%- endif %}
+  </div>
+</footer>

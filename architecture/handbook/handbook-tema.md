@@ -2,7 +2,7 @@
 
 Guia prático para os templates públicos, o tema embutido, os modelos de visão e a criação de temas por quem opera uma vitrine. Fonte normativa: [`../blueprint/blueprint-tema.yaml`](../blueprint/blueprint-tema.yaml). Leia este handbook **antes** de mexer em `templates/public/`, `assets/` ou `src/views/`, ou de criar um tema.
 
-> **Status:** o esqueleto (#3) criou o motor Liquid com a lista de diretórios (`THEME_DIR/templates` antes de `templates/public/`) e os templates embutidos `layout.liquid` e `home.liquid`, com um subconjunto dos modelos de visão. O catálogo de templates e de modelos de visão é a proposta da versão 1.0 da API do tema. A #9 o confirma antes da primeira versão publicada.
+> **Status:** a #9 implementou a versão 1.0 da API do tema: `theme.json` validado (`src/theme/identity.ts`), conferência de `themeApi`, `/tema.css`, `/tema/*` e `/assets/*` isolados, os filtros, o tema padrão (`templates/public/` e `assets/`) e o teste que compara `page` e `home` com o catálogo. Os templates e modelos de busca, oferta e oferta retirada entram com a #6. O guia para quem opera a vitrine é [Como criar e manter um tema](../../docs/tema.md).
 
 ---
 
@@ -19,11 +19,13 @@ theme/                  # THEME_DIR, montado somente leitura no serviço web
 
 Para cada template, a vitrine procura primeiro em `theme/templates/` e depois nos embutidos. Sobrescreva **só** o que precisa: cada template sobrescrito deixa de receber as melhorias do embutido.
 
+Sem `theme.json`, ou com `themeApi` ausente ou incompatível, a vitrine ignora `theme/templates/` e usa os embutidos. A identidade e os estáticos válidos continuam valendo. O `theme.json` e os estáticos são lidos na inicialização: mudou o tema, reinicie o `web`.
+
 ---
 
 ## 2. Criar um tema (passo a passo)
 
-1. Crie `theme/theme.json` com `themeApi`, `name`, `colors` e `logo`. Os campos estão no blueprint, em `theme_json`.
+1. Crie `theme/theme.json` com `themeApi`, `name`, `colors` e `logo`. Os campos estão no blueprint, em `theme_json`, e explicados em [Como criar e manter um tema](../../docs/tema.md#2-o-themejson). Há um exemplo completo em [`docs/exemplos/tema/`](../../docs/exemplos/tema/theme.json).
 2. Ponha o logo e o favicon em `theme/static/`.
 3. Para ajustes visuais, crie um CSS em `static/` e aponte-o em `stylesheet`. Prefira CSS a sobrescrever templates.
 4. Se precisar mudar a estrutura de uma página, copie o template embutido para `theme/templates/` com o **mesmo nome** e edite a cópia.
@@ -47,7 +49,11 @@ Compatível = mesmo MAJOR, e o MINOR declarado pelo tema é menor ou igual ao da
 
 ## 4. O que o template recebe
 
-Cada página recebe `page` (identidade, SEO, navegação e modo da busca) e o modelo da própria página (`home`, `search`, `offer` ou `gone`). O catálogo completo está em `view_models`, no blueprint.
+Cada página recebe `page` (identidade, SEO, navegação e modo da busca) e o modelo da própria página (`home`, `search`, `offer` ou `gone`). `not-found` e `error` recebem só `page`. O catálogo completo está em `view_models`, no blueprint.
+
+Os partials recebem o que o `render` passa: os embutidos usam `{% render "partials/footer", page: page %}`. Mantenha esse padrão ao sobrescrever.
+
+Filtros: `{{ "logo.webp" | asset_url }}` → `/tema/logo.webp?v=…` (vazio se o arquivo não existe); `{{ 123456 | money }}` → `R$ 1.234,56`; `{{ 72 | area }}` → `72,0 m²`; `{{ 3 | pluralize: "quarto", "quartos" }}` → `3 quartos`.
 
 **Faça:**
 
