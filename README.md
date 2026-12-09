@@ -69,6 +69,16 @@ Os motivos e as alternativas estão no [ADR-001](docs/adr/adr-001-hospedagem-e-s
 - **Termo com o corretor.** Antes de divulgar, o corretor declara que tem autorização do proprietário, informa o CRECI e confirma que tem direito sobre as fotos e os textos.
 - **Marca.** A sua vitrine tem nome próprio. Você pode dizer que ela é "feita com Imobiliária Aberta", mas não pode apresentá-la como site oficial do projeto.
 
+## Arquitetura
+
+A documentação de arquitetura tem três camadas:
+
+- **[Decisões (ADRs)](docs/adr/README.md):** o porquê de cada escolha, como a [hospedagem e a stack](docs/adr/adr-001-hospedagem-e-stack.md), o [acesso ao painel](docs/adr/adr-002-autenticacao-e-papeis-do-painel.md), a [retenção dos dados](docs/adr/adr-003-retencao-dos-dados-das-ofertas-e-dos-sites.md), as [URLs e a indexação](docs/adr/adr-004-urls-canonica-e-indexacao.md), os [municípios](docs/adr/adr-005-municipios-pela-tabela-do-ibge.md) e o [contrato do tema](docs/adr/adr-006-contrato-do-tema.md).
+- **[Blueprints](architecture/blueprint-vitrine-regional.yaml):** as regras normativas por escopo ([backend](architecture/blueprint/blueprint-backend.yaml), [infra](architecture/blueprint/blueprint-infra.yaml) e [tema](architecture/blueprint/blueprint-tema.yaml)).
+- **[Handbooks](architecture/handbook/README.md):** passos, checklists e "faça / não faça" para quem vai codificar ou criar um tema.
+
+Antes de contribuir com código, leia o [`AGENTS.md`](AGENTS.md) e o handbook do escopo da sua tarefa.
+
 ## Manutenção
 
 Este é um projeto **mantido pela comunidade**. O mantenedor do Imobiliária Aberta cuida do contrato do feed, mas não garante suporte, prazos nem evolução desta vitrine. Contribuições são bem-vindas: abra uma issue para propor mudanças, ou procure as marcadas como `good first issue`.

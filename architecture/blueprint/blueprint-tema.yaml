@@ -1,0 +1,181 @@
+blueprintName: vitrine-regional-tema
+version: "0.1.0"
+scope: tema
+parent: ../blueprint-vitrine-regional.yaml
+handbook: ../handbook/handbook-tema.md
+decisions:
+  - ../../docs/adr/adr-001-hospedagem-e-stack.md
+  - ../../docs/adr/adr-004-urls-canonica-e-indexacao.md
+  - ../../docs/adr/adr-006-contrato-do-tema.md
+
+description: >
+  Escopo tema: o contrato entre a vitrine e um tema (API do tema), a estrutura
+  do THEME_DIR, o theme.json, o catálogo de templates sobrescrevíveis, os
+  modelos de visão, os filtros Liquid, os estáticos, os limites de segurança e
+  a acessibilidade do tema padrão. O catálogo abaixo é a proposta da versão
+  1.0 da API; a #9 o confirma ou ajusta antes de publicar a primeira versão, e
+  a partir daí ele só muda pelas regras de versão.
+
+# ─────────────────────────────────────────────────────────────────────────────
+# VERSÃO DA API DO TEMA
+# ─────────────────────────────────────────────────────────────────────────────
+
+theme_api:
+  status: planned
+  version: "1.0"
+  rules:
+    - "Acrescentar template, campo ou filtro: sobe o MINOR."
+    - "Remover, renomear, mudar tipo ou sentido de campo, template ou filtro: sobe o MAJOR e exige versão maior da vitrine."
+    - "Compatível: mesmo MAJOR e MINOR do tema <= MINOR da vitrine."
+    - "Incompatível: templates do tema ignorados, embutidos usados, identidade e estáticos mantidos se válidos, aviso no log de inicialização e no painel."
+    - "As notas de cada versão listam os templates embutidos que mudaram."
+    - "Campo de modelo de visão fora deste catálogo reprova os testes de renderização."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# ESTRUTURA DO TEMA
+# ─────────────────────────────────────────────────────────────────────────────
+
+theme_dir:
+  status: planned
+  layout:
+    - "theme.json — identidade e themeApi"
+    - "templates/ — só os .liquid sobrescritos, com o mesmo nome do embutido"
+    - "static/ — servidos em /tema/<arquivo>"
+  rules:
+    - "Montado como volume somente leitura; fora da imagem; sobrevive às atualizações (ADR-001, item 9)."
+    - "O tema embutido (templates/public/ e assets/ do repositório) é o padrão e a referência."
+
+theme_json:
+  status: planned
+  schema: "TypeBox, validado na inicialização; campo inválido é ignorado com aviso e o padrão vale"
+  fields:
+    themeApi: "string MAJOR.MINOR, obrigatória"
+    name: "nome da vitrine (até 60 caracteres)"
+    tagline: "chamada da página inicial (até 160)"
+    colors: "primary, primaryContrast, accent, background, text: #rrggbb"
+    logo: "caminho em static/ (png, webp, svg)"
+    favicon: "caminho em static/ (ico, png, svg)"
+    stylesheet: "caminho opcional de CSS em static/, carregado depois do CSS base"
+    home: "textos da página inicial: title, intro"
+    footer: "text e links (rótulo e URL https ou caminho relativo)"
+    operator: "contatos do operador: name, email, whatsapp, url"
+    legal: "privacyUrl e termsUrl (https ou caminho relativo)"
+    madeWithBadge: "boolean; mostra 'feita com Imobiliária Aberta'"
+  rules:
+    - "Cores chegam às páginas só por /tema.css, gerado pela vitrine; nunca por estilo inline."
+    - "URLs do theme.json aceitam só https: ou caminho relativo; javascript:, data: e outros esquemas são recusados."
+    - "A vitrine nunca se apresenta como site oficial do projeto; o selo diz só 'feita com Imobiliária Aberta'."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# CATÁLOGO DE TEMPLATES (sobrescrevíveis)
+# ─────────────────────────────────────────────────────────────────────────────
+
+templates:
+  status: planned
+  pages:
+    layout.liquid: "estrutura comum (head, header, main, footer); recebe page"
+    home.liquid: "início; recebe page e home"
+    search.liquid: "busca e páginas de município e município + tipo; recebe page e search"
+    offer.liquid: "página da oferta; recebe page e offer"
+    gone.liquid: "oferta retirada (410); recebe page e gone"
+    not-found.liquid: "404; recebe page"
+    error.liquid: "erro inesperado (500); recebe page, sem detalhes internos"
+  partials:
+    partials/header.liquid: "cabeçalho"
+    partials/footer.liquid: "rodapé, links legais e selo"
+    partials/search-form.liquid: "formulário de filtros; respeita search.textEnabled"
+    partials/offer-card.liquid: "cartão de oferta na lista"
+    partials/pagination.liquid: "anterior e próxima (keyset)"
+    partials/gallery.liquid: "galeria de fotos da oferta"
+    partials/contact.liquid: "botões de contato da oferta"
+  not_overridable:
+    - "templates/panel/** (painel do operador)"
+    - "sitemap.xml e robots.txt (gerados pela vitrine)"
+
+# ─────────────────────────────────────────────────────────────────────────────
+# MODELOS DE VISÃO (o que cada template recebe)
+# ─────────────────────────────────────────────────────────────────────────────
+
+view_models:
+  status: planned
+  conventions:
+    - "Nomes em inglês, camelCase; datas como string ISO e também formatadas (field e fieldLabel)."
+    - "Dinheiro já formatado em pt-BR (priceLabel) e também em centavos (priceCents)."
+    - "Campo ausente é null; o template trata null."
+    - "Campos com sufixo Html são HTML pronto e escapado pela vitrine; são os únicos que podem usar o filtro raw."
+    - "URLs de contato e de navegação vêm prontas e validadas."
+  page:
+    site: "name, tagline, logoUrl, faviconUrl, stylesheetUrls[], footer{text, links[]}, operator{name, email, whatsappUrl, url}, legal{privacyUrl, termsUrl}, madeWithBadge"
+    seo: "title, headHtml (meta, canônica, Open Graph, robots e JSON-LD)"
+    nav: "homeUrl, searchUrl, currentPath"
+    search: "textEnabled"
+  home:
+    cities: "[{name, state, url, offerCount}] com oferta visível"
+    types: "[{type, label, url}]"
+    recentOffers: "[OfferCard]"
+  search:
+    filters: "city{code, name, state} | null, type | null, purpose | null, priceMin | null, priceMax | null, q | null, sort"
+    options: "cities[{code, name, state, selected}], types[], purposes[], sorts[]"
+    heading: "título da página (ex.: 'Apartamentos em Campinas - SP')"
+    results: "[OfferCard]"
+    suggestions: "[OfferCard] da busca por similaridade, quando results está vazio"
+    pagination: "prevUrl | null, nextUrl | null"
+    isEmpty: "boolean"
+  OfferCard:
+    fields: "url, title, typeLabel, purposeLabel, priceLabel, priceCents, cityName, state, neighborhood | null, bedrooms | null, builtArea | null, photo{url, width, height, alt} | null, advertiserName, updatedAtLabel"
+  offer:
+    fields: "title, description, typeLabel, purposeLabel, priceLabel, priceCents, condoFeeLabel | null, iptuLabel | null, conditions[{label}], features{bedrooms, bathrooms, parkingSpaces, builtArea, landArea}, attributes[{label, value, unit}], location{precision, cityName, state, neighborhood | null, reference | null, latitude | null, longitude | null}, photos[{url, width, height, alt, position}], responsible{name, creci | null} | null, advertiser{name, creci | null, url}, contact{whatsappUrl | null, listingUrl}, updatedAtLabel, availabilityCheckedAtLabel | null"
+    rules:
+      - "location nunca traz precisão maior que a informada; latitude e longitude só com precision point."
+      - "contact.listingUrl é sempre a url da oferta no site do corretor; whatsappUrl é do responsável ou do anunciante; nunca da vitrine."
+  gone:
+    fields: "searchUrl, cityUrl | null, typeUrl | null"
+
+# ─────────────────────────────────────────────────────────────────────────────
+# FILTROS LIQUID PRÓPRIOS
+# ─────────────────────────────────────────────────────────────────────────────
+
+filters:
+  status: planned
+  list:
+    asset_url: "caminho em static/ do tema para /tema/<arquivo>, com versão para cache"
+    money: "centavos para R$ em pt-BR"
+    area: "m² com uma casa decimal"
+    pluralize: "singular e plural por contagem"
+  rules:
+    - "Os filtros padrão do LiquidJS continuam disponíveis; raw só em campos *Html."
+    - "Nenhum filtro dá acesso a arquivo, rede, ambiente ou banco."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# ESTÁTICOS E SEGURANÇA
+# ─────────────────────────────────────────────────────────────────────────────
+
+static_files:
+  status: planned
+  allowed_extensions: [css, png, jpg, jpeg, webp, avif, ico, svg, woff2]
+  rules:
+    - "Qualquer outra extensão responde 404; JavaScript do tema não é servido (ADR-006)."
+    - "Respostas de /tema/* com CSP sandbox, default-src 'none', style-src 'unsafe-inline', img-src 'self' data: e nosniff."
+    - "Cache longo com versão no endereço (asset_url)."
+    - "Sem listagem de diretório; caminhos com .. ou absolutos recusados."
+
+security:
+  status: planned
+  rules:
+    - "Sem código no servidor: só Liquid; include e render só na lista de diretórios."
+    - "Sem script inline e sem script externo: a CSP das páginas públicas só libera /assets/ da vitrine."
+    - "O template nunca recebe payload do feed, configuração, variáveis de ambiente nem dados do painel."
+    - "O painel não carrega CSS nem templates do tema."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# ACESSIBILIDADE E QUALIDADE DO TEMA PADRÃO
+# ─────────────────────────────────────────────────────────────────────────────
+
+accessibility:
+  status: planned
+  rules:
+    - "Contraste WCAG AA no tema padrão (critério da #9); as cores do theme.json que reprovam o contraste geram aviso no log."
+    - "Foco visível, ordem de tabulação lógica, rótulos em todos os campos do formulário."
+    - "Páginas funcionam sem JavaScript e são legíveis no celular (#6)."
+    - "Fotos com alt montado pela vitrine (título e posição) e width/height declarados."
+    - "lang=pt-BR no documento."

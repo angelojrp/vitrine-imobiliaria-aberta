@@ -1,0 +1,440 @@
+blueprintName: vitrine-regional-backend
+version: "0.1.0"
+scope: backend
+parent: ../blueprint-vitrine-regional.yaml
+handbook: ../handbook/handbook-backend.md
+decisions:
+  - ../../docs/adr/adr-001-hospedagem-e-stack.md
+  - ../../docs/adr/adr-002-autenticacao-e-papeis-do-painel.md
+  - ../../docs/adr/adr-003-retencao-dos-dados-das-ofertas-e-dos-sites.md
+  - ../../docs/adr/adr-004-urls-canonica-e-indexacao.md
+  - ../../docs/adr/adr-005-municipios-pela-tabela-do-ibge.md
+  - ../../docs/adr/adr-006-contrato-do-tema.md
+
+description: >
+  Escopo backend: código em src/ dos três processos (web, worker e cli),
+  configuração, banco, cifragem, leitura segura do feed, fila, sites,
+  autenticação, papéis e auditoria, municípios, visibilidade e retenção das
+  ofertas, busca, página da oferta, SEO, renderização com modelos de visão,
+  segurança HTTP, logs e testes. Todas as seções estão planned: ao
+  implementar uma delas, siga a regra, descreva o código real e mude o status
+  no mesmo PR.
+
+# ─────────────────────────────────────────────────────────────────────────────
+# LAYOUT
+# ─────────────────────────────────────────────────────────────────────────────
+
+project_structure:
+  status: planned # preenchido pela #3 conforme o código criado
+  layout:
+    - "src/web.ts — entrada do serviço web: carrega a config, monta a aplicação e escuta a porta"
+    - "src/worker.ts — entrada do worker: laço da fila, limpeza e batimento"
+    - "src/cli.ts — comandos de execução única (generate-key, reencrypt-keys, read-site, create-admin, reset-access, healthcheck)"
+    - "src/app.ts — buildApp(): monta a aplicação Fastify sem abrir porta (usada pelos testes)"
+    - "src/config.ts — schema TypeBox das variáveis de ambiente"
+    - "src/db/ — cliente postgres.js, schema Drizzle e helpers de transação"
+    - "src/crypto/ — cifragem v1 com a chave mestra, derivação HKDF e rotação"
+    - "src/net/ — cliente HTTP seguro (undici Agent com lookup validado e BlockList)"
+    - "src/feed/ — contrato v1 em TypeBox, leitura de um site e gravação das ofertas"
+    - "src/queue/ — reivindicação dos sites, concessão, espera crescente e laço do worker"
+    - "src/sites/ — cadastro, estado, termo e histórico de leituras dos sites"
+    - "src/auth/ — senha, TOTP, sessões, contas, ativação e limite por conta"
+    - "src/authz/ — mapa de papéis e permissões e o hook que nega por padrão"
+    - "src/audit/ — gravação e consulta da auditoria"
+    - "src/places/ — UFs e municípios do IBGE, slug e resolução do município"
+    - "src/offers/ — regra de visibilidade, marcadores e retenção"
+    - "src/search/ — filtros, ordenação, paginação por chave e busca textual"
+    - "src/seo/ — metadados, canônica, JSON-LD, sitemap e robots"
+    - "src/views/ — tipos e montadores dos modelos de visão (API do tema)"
+    - "src/theme/ — carga do theme.json, lista de diretórios, motor Liquid e filtros"
+    - "src/security/ — cabeçalhos e CSP, CSRF e limite de tentativas"
+    - "src/housekeeping/ — limpeza periódica (ADR-003)"
+    - "src/routes/ — um plugin por área: public/ (início, busca, município, oferta, sitemap, robots, tema, saúde) e panel/ (entrada, ativação, sites, contas, auditoria)"
+    - "templates/public/ — templates Liquid embutidos, sobrescrevíveis pelo tema"
+    - "templates/panel/ — templates Liquid do painel, nunca sobrescritos"
+    - "assets/ — CSS e scripts embutidos (sem build), servidos em /assets/"
+    - "data/ibge/ — UFs e municípios em CSV versionado, com README de fonte e licença"
+    - "drizzle/ — migrações SQL geradas pelo drizzle-kit, versionadas"
+    - "test/ — Vitest; integração contra PostgreSQL real"
+  rules:
+    - "Um processo, um arquivo de entrada: web.ts, worker.ts e cli.ts. O código compartilhado não sabe em qual processo roda."
+    - "Imports relativos terminam em .js (NodeNext)."
+    - "Nenhum módulo importa código do Imobiliária Aberta: só o contrato público do feed."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# CONFIGURAÇÃO
+# ─────────────────────────────────────────────────────────────────────────────
+
+config:
+  status: planned
+  source: "Só variáveis de ambiente, validadas por um schema TypeBox em src/config.ts, e o THEME_DIR. Nada de configuração no banco: o painel gerencia só sites e contas."
+  variables:
+    DATABASE_URL: "obrigatória"
+    PUBLIC_URL: "obrigatória; origem pública com https:// em produção (canônicas, Origin do CSRF, links de ativação)"
+    FEED_KEYS: "obrigatória (ou FEED_KEYS_FILE); ids e chaves de 32 bytes em base64 (ADR-001, item 5)"
+    FEED_KEY_ACTIVE: "obrigatória; id da chave usada nas novas cifragens"
+    THEME_DIR: "opcional; sem ela, só o tema embutido"
+    SEARCH_TEXT_ENABLED: "padrão true (ADR-001, item 7)"
+    FEED_READ_INTERVAL: "padrão 30m"
+    FEED_CONCURRENCY: "padrão 4"
+    FEED_TIMEOUT: "padrão 30s, conexão e resposta"
+    FEED_MAX_RESPONSE_BYTES: "padrão 20 MB"
+    FEED_MAX_OFFER_BYTES: "padrão 256 KB"
+    FEED_ALLOW_PRIVATE: "padrão false; só desenvolvimento e testes, com aviso no log"
+    SITE_STALE_AFTER: "padrão 72h (ADR-003)"
+    SITE_STALE_RETIRE_AFTER: "padrão 30d (ADR-003)"
+    AVAILABILITY_MAX_AGE: "limite da regra de disponibilidade; padrão definido na #6"
+    TOMBSTONE_RETENTION_DAYS: "padrão 180"
+    READ_LOG_RETENTION_DAYS: "padrão 30"
+    AUDIT_RETENTION_DAYS: "padrão 365"
+    TRUST_PROXY: "padrão vazio; endereços ou faixas do proxy confiável"
+    ROBOTS_DISALLOW_ALL: "padrão false (ADR-004)"
+    LOG_LEVEL: "padrão info"
+    PORT: "padrão 3000"
+  rules:
+    - "Variável inválida ou ausente impede a inicialização, com mensagem que diz qual é, sem ecoar o valor."
+    - "A chave mestra é carregada por web, worker e cli; sem chave válida, nenhum deles inicia (ADR-001)."
+    - "Variável nova entra no schema, no .env.example (valor fictício) e na tabela do handbook de infra no mesmo PR."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# BANCO DE DADOS
+# ─────────────────────────────────────────────────────────────────────────────
+
+database:
+  status: planned
+  engine: "PostgreSQL >= 17, drizzle-orm com postgres.js; extensões unaccent e pg_trgm na primeira migração"
+  migrations:
+    - "SQL gerado pelo drizzle-kit, revisado no PR, em drizzle/."
+    - "Aplicadas só pelo serviço migrate (node dist/cli.js migrate ou o comando equivalente definido na #3); web e worker nunca migram."
+    - "Só avançam. Mudança incompatível segue expandir e depois contrair, em versões separadas."
+  tables:
+    sites:
+      purpose: "Sites autorizados e a fila de leitura (ADR-001, item 4)"
+      columns:
+        - "id uuid, base_url (https, normalizada), status (active | suspended), suspended_reason (manual | revoked | null), notes"
+        - "key_ciphertext (formato v1), key_prefix, key_last4"
+        - "advertiser jsonb (validado pelo contrato v1)"
+        - "terms_version, terms_accepted_at"
+        - "next_read_at, lease_until, consecutive_failures"
+        - "last_read_at, last_success_at, last_result, last_error, offer_count"
+        - "created_at, updated_at"
+      indexes: ["(status, next_read_at) para a reivindicação", "base_url única"]
+    site_reads:
+      purpose: "Histórico de leituras por site (ADR-003: 30 dias)"
+      columns: ["id, site_id, started_at, finished_at, result, http_status, offers_seen, offers_upserted, offers_removed, offers_rejected, warnings jsonb, error"]
+    offers:
+      purpose: "Ofertas: colunas de consulta mais o payload (ADR-001, item 3; ADR-003; ADR-005)"
+      columns:
+        - "id uuid (interno e estável), site_id, offer_id (do feed), property_id (do feed), slug"
+        - "status (active | removed), removed_at, first_seen_at, updated_at"
+        - "city_code (null quando não resolvido), state, type, purpose, price_cents (null no marcador)"
+        - "published_at, availability_checked_at, source_updated_at"
+        - "payload_hash, feed_version, payload jsonb (null no marcador)"
+        - "search_vector tsvector, search_terms text (null no marcador)"
+      indexes:
+        - "único (site_id, offer_id)"
+        - "único (slug)"
+        - "compostos para os filtros: (status, city_code, type, purpose, price_cents) e (status, source_updated_at, id) para keyset"
+        - "GIN em search_vector; GIN trigram em search_terms; GIN jsonb_path_ops em payload só quando um filtro por campo do payload for oferecido"
+    states_and_municipalities:
+      purpose: "Tabela do IBGE (ADR-005)"
+      columns: ["states: code, abbr, name", "municipalities: code, name, state, slug, name_key"]
+    accounts:
+      purpose: "Contas do painel (ADR-002)"
+      columns:
+        - "id, username (único), display_name, role (CHECK admin | operator), status (pending | active | blocked)"
+        - "password_hash (scrypt$N$r$p$sal$hash), totp_secret_ciphertext (formato v1, AAD com o id), totp_last_step"
+        - "failed_attempts, retry_after, created_at, last_login_at"
+    sessions: { columns: ["token_hash (SHA-256), account_id, created_at, last_seen_at, expires_at"] }
+    activation_tokens: { columns: ["token_hash, account_id, created_by, expires_at, used_at"] }
+    audit_log: { columns: ["id, at, actor_account_id (null para cli), actor_kind (account | cli), action, target_type, target_id, ip, details jsonb"] }
+    worker_state: { columns: ["worker_id, heartbeat_at, last_housekeeping_at"] }
+  rules:
+    - "A estrutura do banco é igual em todas as instalações, independentemente da configuração (ADR-001)."
+    - "Um campo do payload só vira coluna quando precisa de filtro ou de ordenação frequente."
+    - "Tempo sempre em timestamptz, gravado em UTC."
+    - "Valores monetários em centavos (inteiro)."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# CIFRAGEM E SEGREDOS
+# ─────────────────────────────────────────────────────────────────────────────
+
+feed_keys:
+  status: planned
+  module: src/crypto/
+  rules:
+    - "AES-256-GCM do node:crypto, nonce aleatório de 96 bits, AAD com o tipo e o id do dono do segredo (site:<id> ou account:<id>) (ADR-001, item 5; ADR-002)."
+    - "Formato v1.<id-da-chave-mestra>.<nonce>.<texto-cifrado>.<tag>, em base64url."
+    - "Chaves derivadas por HKDF-SHA256 da chave mestra ativa, com info própria por finalidade (vitrine/csrf/v1); nunca reusar a chave mestra crua para duas finalidades."
+    - "reencrypt-keys recifra as chaves do feed e os segredos TOTP com a chave ativa, numa transação por lote, e informa as contagens."
+    - "A chave do feed nunca volta à tela, a logs nem a respostas HTTP; a tela mostra key_prefix…key_last4."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# LEITURA SEGURA E CONTRATO DO FEED
+# ─────────────────────────────────────────────────────────────────────────────
+
+safe_fetch:
+  status: planned
+  module: src/net/
+  rules:
+    - "undici Agent próprio, com connect.lookup que resolve, classifica pelo net.BlockList e conecta exatamente no IP validado (ADR-001, item 6)."
+    - "Recusa privados, loopback, link-local, CGNAT, multicast, reservados, ULA e IPv4 mapeado em IPv6."
+    - "Só https:, sem seguir redirecionamentos, porta 443 ou a da URL cadastrada, tempo limite de conexão e de resposta, limite de bytes lidos em fluxo (aborta ao passar)."
+    - "A chave vai só no cabeçalho Authorization."
+    - "FEED_ALLOW_PRIVATE=true só fora de produção, com aviso no log de inicialização."
+    - "Usado tanto pelo worker quanto pelo botão Testar conexão: um único cliente."
+
+feed_contract:
+  status: planned
+  module: src/feed/
+  rules:
+    - "Schema TypeBox do feed v1 que confere os campos do contrato e mantém os desconhecidos (sem additionalProperties: false, sem remover campos)."
+    - "null é ausência; datas ISO 8601 UTC; valores em centavos."
+    - "Uma oferta inválida ou acima de FEED_MAX_OFFER_BYTES é recusada sozinha e registrada em site_reads.warnings; a leitura das demais continua."
+    - "Uma resposta inteira inválida (envelope fora do contrato) é falha temporária da leitura e não retira ofertas."
+    - "Versão MAJOR diferente de 1 é recusada como erro do site, sem retirar ofertas."
+    - "url da oferta e url das fotos: só https:; a url da oferta precisa estar no domínio da base_url do site (ADR-004). Foto inválida é descartada; oferta com url inválida é recusada."
+    - "Se o feed passar a paginar, as páginas são lidas em sequência no mesmo site, dentro do limite de consultas."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# WORKER E FILA
+# ─────────────────────────────────────────────────────────────────────────────
+
+worker_queue:
+  status: planned
+  module: src/queue/
+  rules:
+    - "A fila é a tabela sites: a cada 15 s, o worker reivindica sites ativos com next_read_at vencido e sem concessão válida, com SELECT ... FOR UPDATE SKIP LOCKED, grava lease_until e libera a transação antes da leitura (ADR-001, item 4)."
+    - "Até FEED_CONCURRENCY leituras simultâneas; um site por vez."
+    - "Primeiro next_read_at com deslocamento aleatório dentro do intervalo."
+    - "Gravação do resultado numa transação por site: upsert das ofertas que mudaram (payload_hash), retirada das que saíram como marcador (ADR-003), atualização do advertiser e do registro da leitura."
+    - "Sucesso: consecutive_failures = 0, last_success_at = agora, next_read_at = agora + intervalo."
+    - "Falha temporária (rede, tempo, 5xx, 429, resposta inválida): mantém as ofertas, soma uma falha e adia com espera crescente limitada ao intervalo; 429 respeita o Retry-After."
+    - "401: suspende o site (suspended_reason = revoked) e retira as ofertas como marcadores, na mesma transação."
+    - "A partir de 3 falhas seguidas, o site aparece com problema no painel."
+    - "Um site sem sucesso há mais que SITE_STALE_AFTER tem as ofertas ocultadas pela regra de visibilidade; depois de SITE_STALE_RETIRE_AFTER, retiradas (ADR-003)."
+    - "O worker grava um batimento em worker_state a cada ciclo; o painel e o healthcheck usam esse batimento."
+    - "read-site <id> no CLI e Ler agora no painel usam o mesmo código da leitura, respeitando a concessão (não leem um site que já está sendo lido)."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# MODELO DAS OFERTAS, MUNICÍPIOS, VISIBILIDADE E RETENÇÃO
+# ─────────────────────────────────────────────────────────────────────────────
+
+offers_model:
+  status: planned
+  rules:
+    - "Colunas de consulta calculadas na gravação a partir do payload validado: property_id, city_code (ADR-005), state, type, purpose, price_cents, published_at, availability_checked_at, source_updated_at (updatedAt do feed)."
+    - "slug = <titulo-normalizado>-<id-curto>, id-curto derivado do id interno; um marcador que volta mantém id e slug (ADR-003, ADR-004)."
+    - "search_vector (vitrine_pt, pesos A título, B bairro e tipo, C descrição e campos adicionais) e search_terms (título e bairro normalizados) calculados na gravação, nunca como coluna gerada (ADR-001, item 7)."
+    - "O payload é gravado como veio do feed, depois da validação; a vitrine nunca edita ofertas."
+
+places:
+  status: planned
+  module: src/places/
+  rules:
+    - "Dados em data/ibge/ carregados por migração; o script scripts/ibge-localidades.ts gera o CSV e a migração (ADR-005)."
+    - "Resolução: cityCode existente; senão name_key + UF; sem UF, só nome único no país; senão city_code null e aviso no histórico do site."
+    - "Slug publicado não muda; renomeação do IBGE mantém o antigo com 301."
+    - "Nome e UF exibidos vêm da tabela; city do payload só quando não resolvido."
+
+visibility:
+  status: planned
+  module: src/offers/
+  rule: >-
+    Uma oferta é visível nas páginas públicas quando: offers.status = active E
+    sites.status = active E sites.last_success_at > agora - SITE_STALE_AFTER E
+    coalesce(availability_checked_at, published_at) > agora - AVAILABILITY_MAX_AGE.
+  rules:
+    - "A regra existe numa única função (ou fragmento SQL) do módulo de ofertas, e toda consulta pública a usa: busca, município, oferta, sitemap e lista de municípios."
+    - "Testes cobrem cada condição isolada, inclusive marcador, site suspenso, site parado e availabilityCheckedAt null."
+    - "Oferta não visível que ainda está ativa responde 404 na página da oferta; marcador responde 410 (ADR-003)."
+
+retention:
+  status: planned
+  module: src/housekeeping/
+  rules:
+    - "Retirada = marcador: status removed, removed_at, payload, search_vector, search_terms, price_cents e payload_hash a null, na mesma transação (ADR-003)."
+    - "Suspensão manual ou por 401 retira todas as ofertas do site; reativação agenda leitura imediata."
+    - "Remoção do site (sites:delete) apaga site, ofertas, marcadores e site_reads; a auditoria guarda só id e domínio."
+    - "A limpeza roda no worker a cada hora, sob pg_try_advisory_lock, em lotes: marcadores além de TOMBSTONE_RETENTION_DAYS, site_reads além de READ_LOG_RETENTION_DAYS, sessões e links expirados, auditoria além de AUDIT_RETENTION_DAYS, retirada por SITE_STALE_RETIRE_AFTER."
+    - "worker_state.last_housekeeping_at registra a última execução."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# SITES, AUTENTICAÇÃO, PAPÉIS E AUDITORIA (PAINEL)
+# ─────────────────────────────────────────────────────────────────────────────
+
+sites:
+  status: planned
+  module: src/sites/
+  panel_routes: "GET/POST /painel/sites, /painel/sites/:id e ações em POST /painel/sites/:id/{testar,ler-agora,suspender,reativar,termo,chave,remover}; cada uma com a permissão do ADR-002"
+  rules:
+    - "Cadastro: base_url https normalizada (sem caminho, sem credenciais, sem fragmento), chave com prefixo ore_feed_, observações."
+    - "A URL do feed é sempre <base_url>/api/marketplace/v1/offers; não é informada pelo operador."
+    - "Validação de endereço igual à da leitura (safe_fetch), inclusive depois da resolução DNS."
+    - "Testar conexão faz uma leitura sem gravar ofertas e mostra o advertiser e a quantidade de ofertas, ou o erro."
+    - "Trocar a chave substitui o texto cifrado; a chave antiga não é guardada."
+    - "Aceite do termo: versão e data, informadas pelo operador; o documento não é armazenado."
+    - "Remover passa por página de confirmação e exige sites:delete."
+
+auth:
+  status: planned
+  module: src/auth/
+  routes: "GET/POST /painel/entrar (senha), POST /painel/entrar/codigo (TOTP), POST /painel/sair, GET/POST /painel/ativar/:token"
+  rules:
+    - "scrypt com sal de 16 bytes e parâmetros no hash; comparação em tempo constante; senha de 12 a 128 caracteres (ADR-002)."
+    - "TOTP RFC 6238 (SHA-1, 6 dígitos, 30 s, ±1 passo), segredo de 20 bytes cifrado, recusa de passo repetido."
+    - "Mensagem de erro única para usuário, senha ou código inválidos."
+    - "Sessão: token de 32 bytes, só o hash no banco, cookie __Host- HttpOnly Secure SameSite=Strict; expira em 1 h sem uso ou 12 h no total; nova sessão a cada entrada."
+    - "Trocar senha, redefinir acesso, bloquear ou mudar o papel encerra as sessões da conta."
+    - "Link de ativação: 32 bytes, só o hash no banco, uso único, 24 h; a rota é redigida no log e responde com Referrer-Policy: no-referrer."
+    - "Limite por IP com @fastify/rate-limit (10 tentativas / 15 min) em entrar, código e ativar; espera crescente por conta a partir de 5 falhas (1 min dobrando até 1 h)."
+    - "CLI: create-admin <usuario> e reset-access <usuario> imprimem o link de ativação e entram na auditoria com ator cli."
+
+authorization:
+  status: planned
+  module: src/authz/
+  roles:
+    operator: ["sites:read", "sites:write", "sites:test", "sites:read_now", "sites:suspend", "sites:terms"]
+    admin: ["sites:read", "sites:write", "sites:test", "sites:read_now", "sites:suspend", "sites:terms", "sites:delete", "accounts:manage", "audit:read"]
+  panel_routes: "GET/POST /painel/contas, /painel/contas/:id e ações {bloquear,desbloquear,papel,redefinir}; GET /painel/auditoria"
+  rules:
+    - "O mapa acima vive num único módulo do código, não no banco (ADR-002)."
+    - "Toda rota sob /painel declara config.permission (ou config.public: true para entrar, código e ativar); um hook onRequest nega com 403 a rota do painel sem declaração."
+    - "Um teste percorre as rotas registradas e falha se alguma rota do painel não declarar permissão."
+    - "O papel é lido do banco a cada requisição, junto com a sessão."
+    - "O último admin ativo não pode ser bloqueado nem rebaixado; um admin não muda o próprio papel nem se bloqueia."
+    - "A tela esconde as ações sem permissão, mas o servidor sempre confere."
+
+audit:
+  status: planned
+  module: src/audit/
+  rules:
+    - "Ações auditadas: entrada, falha de entrada, saída, criação, ativação, bloqueio, desbloqueio, mudança de papel e redefinição de contas; cadastro, edição, troca de chave, teste, leitura imediata, suspensão, reativação, termo e remoção de sites."
+    - "A gravação acontece na mesma transação da ação, quando houver."
+    - "details nunca guarda segredo: sem senha, código, token ou chave (no máximo key_prefix e key_last4)."
+    - "Só audit:read consulta; a lista é paginada e filtrável por ator, ação e alvo."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# PÁGINAS PÚBLICAS
+# ─────────────────────────────────────────────────────────────────────────────
+
+search:
+  status: planned
+  module: src/search/
+  routes: "GET /busca e GET /<uf>/<municipio>[/<tipo>] (ADR-004)"
+  rules:
+    - "Filtros: município (city_code), tipo, finalidade, faixa de preço e texto livre; todos na URL, validados por schema TypeBox."
+    - "Ordenação por atualização (padrão), por preço e, com texto, por relevância; paginação por chave (keyset), nunca OFFSET alto."
+    - "Texto: websearch_to_tsquery('vitrine_pt', q) sobre search_vector; sem resultado, sugestão por similaridade (pg_trgm) em search_terms."
+    - "SEARCH_TEXT_ENABLED=false: o modelo de visão informa o modo, o campo some e uma URL com q responde 301 para a mesma busca sem q."
+    - "Lista de municípios só com ofertas visíveis, com cache invalidado ao fim de cada ciclo de leitura (ADR-005)."
+    - "A unidade da busca é a oferta. Se venda e aluguel do mesmo property_id aparecem num só cartão é uma decisão de apresentação da #6, tomada sobre a mesma consulta."
+    - "Testes rodam com a busca textual ligada e desligada."
+
+offer_page:
+  status: planned
+  routes: "GET /imovel/:slug (ADR-004)"
+  rules:
+    - "Busca pelo id curto do slug; slug diferente do atual responde 301."
+    - "Visível: 200 com modelo de visão tipado; ativa não visível: 404; marcador: 410 com links para a busca do mesmo município e tipo; inexistente: 404."
+    - "Localização nunca mais precisa que location.precision; coordenadas só com precision point."
+    - "Contato: whatsappUrl do responsible, ou do advertiser na falta dele, e listingUrl (url da oferta); sem formulário e sem número da vitrine. Nome e CRECI do responsável visíveis."
+    - "Fotos direto da url do feed (https), com loading=lazy, width e height do feed; sem cache nem proxy (ADR-001, item 8)."
+    - "Campos adicionais (attributes) exibidos com rótulo, valor e unidade, sempre escapados."
+
+seo:
+  status: planned
+  module: src/seo/
+  rules:
+    - "Toda página pública tem title, meta description, canônica e Open Graph únicos, montados pela vitrine (ADR-004)."
+    - "Oferta: canônica na url do feed; JSON-LD schema.org com o url original."
+    - "Município e município + tipo: canônica própria; com outros parâmetros ou a partir da 2ª página, noindex, follow e canônica na 1ª página."
+    - "/busca: noindex, follow; não é bloqueada no robots.txt."
+    - "sitemap.xml: início e páginas de município e município + tipo com oferta visível; lastmod da oferta mais recente; índice acima de 50 mil URLs; cache invalidado ao fim de cada ciclo de leitura."
+    - "robots.txt: Sitemap e Disallow: /painel; ROBOTS_DISALLOW_ALL=true bloqueia tudo."
+    - "O bloco de metadados e o JSON-LD chegam ao template como HTML pronto (campo html do modelo de visão, ADR-006)."
+
+rendering:
+  status: planned
+  modules: [src/views/, src/theme/]
+  rules:
+    - "LiquidJS com outputEscape: escape; duas instâncias: pública (THEME_DIR/templates e depois templates/public) e painel (só templates/panel) (ADR-001, ADR-006)."
+    - "include e render só dentro da lista de diretórios; sem caminho absoluto nem .."
+    - "Cada página monta um modelo de visão tipado; o template nunca recebe payload cru, config ou dados do painel."
+    - "Os modelos de visão e os nomes dos templates públicos são a API do tema (blueprint-tema.yaml); mudar um deles segue a versão da API do tema."
+    - "Testes de renderização cobrem campos null e comparam os modelos de visão com o catálogo do blueprint de tema."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# SEGURANÇA HTTP E LOGS
+# ─────────────────────────────────────────────────────────────────────────────
+
+http_security:
+  status: planned
+  module: src/security/
+  headers:
+    public_pages: "Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https: data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+    panel: "mesma CSP, com img-src 'self' data:; Cache-Control: no-store"
+    theme_static: "Content-Security-Policy: sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data: (ADR-006)"
+    all: "X-Content-Type-Options: nosniff; Referrer-Policy: strict-origin-when-cross-origin; Strict-Transport-Security em produção; Permissions-Policy restritiva"
+  rules:
+    - "Cabeçalhos aplicados por hook próprio, sem helmet."
+    - "Sem script nem estilo inline em nenhuma página."
+    - "CSRF: Origin igual a PUBLIC_URL e token HMAC da sessão em todo POST do painel (ADR-002)."
+    - "Nenhuma rota muda estado em GET."
+    - "Respostas de erro nunca ecoam stack, SQL, caminho do servidor ou resposta crua do feed."
+
+logging:
+  status: planned
+  rules:
+    - "pino em JSON no stdout; redige authorization, cookie, set-cookie, chaves do feed, senha, código, token e a rota /painel/ativar/:token."
+    - "Rotas públicas: método, padrão da rota, status e duração; sem IP do visitante e sem query string (ADR-003)."
+    - "Testes conferem que a chave do feed não aparece em logs nem em respostas HTTP."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# CLI E SAÚDE
+# ─────────────────────────────────────────────────────────────────────────────
+
+cli:
+  status: planned
+  entry: src/cli.ts
+  commands:
+    generate-key: "gera uma chave mestra de 32 bytes em base64 com id (ADR-001)"
+    reencrypt-keys: "recifra chaves do feed e segredos TOTP com FEED_KEY_ACTIVE"
+    read-site: "read-site <id> lê um site sob demanda"
+    create-admin: "create-admin <usuario> cria um admin e imprime o link de ativação (ADR-002)"
+    reset-access: "reset-access <usuario> redefine o acesso, desbloqueia e imprime um link novo"
+    healthcheck: "healthcheck web|worker para o HEALTHCHECK do Compose"
+  rules:
+    - "Nenhum comando imprime segredo existente; só o que acabou de gerar (chave nova ou link de ativação)."
+    - "Comandos que mudam dados gravam na auditoria com ator cli."
+
+health:
+  status: planned
+  rules:
+    - "GET /healthz no web: 200 com {status, database}; sem detalhes internos."
+    - "healthcheck worker: falha se o batimento em worker_state for mais antigo que 2 minutos."
+    - "O painel mostra o último batimento do worker e a última limpeza."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# TESTES E DEPENDÊNCIAS
+# ─────────────────────────────────────────────────────────────────────────────
+
+testing:
+  status: planned
+  rules:
+    - "Vitest; rotas com fastify.inject(); feed simulado com MockAgent do undici; consultas, busca e fila contra PostgreSQL real."
+    - "Teste de concorrência com dois workers simultâneos: um site nunca é lido duas vezes ao mesmo tempo."
+    - "Cifragem, SSRF, leitura do feed, autenticação e autorização têm meta de cobertura própria no CI (números na #3)."
+    - "TOTP testado com os vetores da RFC 6238."
+    - "Dados de teste fictícios: domínios .test ou example.com, nomes e telefones inventados."
+
+dependencies:
+  status: planned
+  runtime:
+    - "fastify, @fastify/static, @fastify/formbody, @fastify/cookie, @fastify/rate-limit"
+    - "@sinclair/typebox (ou o pacote TypeBox vigente)"
+    - "drizzle-orm, postgres, liquidjs, undici, pino (vem com o fastify)"
+    - "gerador de QR em SVG, JavaScript puro e sem dependências transitivas (escolhido na #4, ADR-002)"
+  rules:
+    - "Dependência nova de execução exige justificativa no PR e atualização desta lista."
+    - "Cifragem, hash de senha, TOTP, HMAC e classificação de endereços só com node:crypto e node:net."

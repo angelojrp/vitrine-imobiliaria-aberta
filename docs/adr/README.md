@@ -5,5 +5,24 @@ Cada ADR registra uma decisão com contexto, decisão, alternativas consideradas
 | ADR | Decisão | Status |
 | --- | --- | --- |
 | [ADR-001](adr-001-hospedagem-e-stack.md) | Hospedagem e stack | Aceito |
+| [ADR-002](adr-002-autenticacao-e-papeis-do-painel.md) | Autenticação e papéis do painel | Aceito |
+| [ADR-003](adr-003-retencao-dos-dados-das-ofertas-e-dos-sites.md) | Retenção dos dados das ofertas e dos sites (detalha o item 3 do ADR-001) | Aceito |
+| [ADR-004](adr-004-urls-canonica-e-indexacao.md) | URLs, canônica e indexação das páginas públicas | Aceito |
+| [ADR-005](adr-005-municipios-pela-tabela-do-ibge.md) | Municípios pela tabela do IBGE (detalha os itens 3 e 7 do ADR-001) | Proposto |
+| [ADR-006](adr-006-contrato-do-tema.md) | Contrato do tema (detalha o item 2 do ADR-001) | Proposto |
 
 Para propor uma decisão, copie o [modelo](_ADR-TEMPLATE.md), use o próximo número livre e abra um PR.
+
+## Relação com os blueprints e os handbooks
+
+A documentação de arquitetura tem três camadas:
+
+1. **ADRs** (esta pasta) registram **por que** cada decisão foi tomada e quais alternativas foram descartadas.
+2. **Blueprints** ([`architecture/`](../../architecture/blueprint-vitrine-regional.yaml)) transformam as decisões em **regras normativas** por escopo (backend, infra e tema), em YAML. Cada documento de escopo lista em `decisions` os ADRs de onde vêm as regras.
+3. **Handbooks** ([`architecture/handbook/`](../../architecture/handbook/README.md)) traduzem os blueprints em **passos, checklists e "faça / não faça"** para quem vai codificar.
+
+Regras:
+
+- Um ADR que **muda uma regra** atualiza o blueprint e o handbook afetados **no mesmo PR**.
+- Uma decisão que afeta outros componentes vira ADR **antes** de entrar no blueprint. O detalhe de implementação que não muda uma decisão vai direto para o blueprint.
+- Em conflito, o **blueprint prevalece sobre o handbook**. Um blueprint que contradiz um ADR aceito é um erro: corrija o blueprint ou registre um ADR novo.
