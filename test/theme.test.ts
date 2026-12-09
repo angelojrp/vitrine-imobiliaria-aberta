@@ -7,7 +7,17 @@ import {
   createPublicEngine,
   templateRoots,
 } from "../src/theme/engine.js";
+import { loadTheme } from "../src/theme/identity.js";
+import { buildPresentation } from "../src/theme/presentation.js";
 import { buildHomeView } from "../src/views/home.js";
+
+const presentation = buildPresentation(loadTheme(null));
+const homeContext = {
+  currentPath: "/",
+  searchTextEnabled: true,
+  site: presentation.site,
+  home: presentation.home,
+};
 
 describe("motor Liquid público", () => {
   let themeDir: string;
@@ -35,10 +45,7 @@ describe("motor Liquid público", () => {
       "{% layout 'layout' %}{% block content %}<p>Tema próprio</p>{% endblock %}",
     );
     const engine = createPublicEngine({ themeDir, cache: false });
-    const html = await engine.renderFile(
-      "home",
-      buildHomeView({ currentPath: "/", searchTextEnabled: true }),
-    );
+    const html = await engine.renderFile("home", buildHomeView(homeContext));
     expect(html).toContain("<p>Tema próprio</p>");
     // O layout não foi sobrescrito: vem do tema embutido.
     expect(html).toContain('<html lang="pt-BR">');
@@ -69,10 +76,27 @@ describe("motor Liquid público", () => {
 
   it("renderiza o início com lista de municípios escapada", async () => {
     const engine = createPublicEngine({ themeDir: null });
-    const data = buildHomeView({ currentPath: "/", searchTextEnabled: true });
+    const data = buildHomeView(homeContext);
     data.home.cities.push({ name: "<b>Cidade</b>", state: "SP", url: "/sp/cidade", offerCount: 2 });
     const html = await engine.renderFile("home", data);
     expect(html).toContain("&lt;b&gt;Cidade&lt;/b&gt; - SP</a> (2)");
     expect(html).not.toContain("Ainda não há ofertas");
+  });
+
+  it("ignora os templates do tema quando themeTemplates é falso", () => {
+    const engine = createPublicEngine({ themeDir, themeTemplates: false });
+    expect(engine.options.root).toEqual([BUILTIN_PUBLIC_TEMPLATES]);
+  });
+
+  it("mostra o campo de texto só com a busca textual ligada", async () => {
+    const engine = createPublicEngine({ themeDir: null });
+    const on = await engine.renderFile("home", buildHomeView(homeContext));
+    expect(on).toContain('name="q"');
+    const off = await engine.renderFile(
+      "home",
+      buildHomeView({ ...homeContext, searchTextEnabled: false }),
+    );
+    expect(off).not.toContain('name="q"');
+    expect(off).toContain('href="/busca"');
   });
 });

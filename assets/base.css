@@ -1,0 +1,194 @@
+/*
+ * CSS base do tema padrão. As cores vêm de /tema.css (theme.json); os valores
+ * abaixo são o padrão quando /tema.css não carrega. Contraste WCAG AA: texto e
+ * links 4,5:1, indicador de foco 3:1.
+ */
+:root {
+  --color-primary: #1d4ed8;
+  --color-primary-contrast: #ffffff;
+  --color-accent: #b45309;
+  --color-background: #ffffff;
+  --color-text: #1f2937;
+  --font-body: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --space: 1rem;
+  --radius: 0.375rem;
+  --max-width: 72rem;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-background);
+  color: var(--color-text);
+  font-family: var(--font-body);
+  font-size: 1rem;
+  line-height: 1.6;
+}
+
+img {
+  max-width: 100%;
+  height: auto;
+}
+
+a {
+  color: var(--color-primary);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+a:hover {
+  text-decoration-thickness: 2px;
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.container {
+  width: 100%;
+  max-width: var(--max-width);
+  margin: 0 auto;
+  padding: 0 var(--space);
+}
+
+main.container {
+  padding-top: calc(var(--space) * 1.5);
+  padding-bottom: calc(var(--space) * 2);
+}
+
+main:focus {
+  outline: none;
+}
+
+.skip-link {
+  position: absolute;
+  left: var(--space);
+  top: -10rem;
+  padding: 0.5rem 1rem;
+  background: var(--color-primary);
+  color: var(--color-primary-contrast);
+  z-index: 10;
+}
+
+.skip-link:focus {
+  top: var(--space);
+}
+
+.site-header {
+  border-bottom: 1px solid currentColor;
+}
+
+.site-header .container {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space);
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 0.75rem;
+  padding-bottom: 0.75rem;
+}
+
+.site-brand {
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.site-logo {
+  display: block;
+  max-height: 3rem;
+  width: auto;
+}
+
+h1 {
+  font-size: clamp(1.5rem, 4vw, 2.25rem);
+  line-height: 1.2;
+  margin: 0 0 var(--space);
+}
+
+.intro {
+  font-size: 1.125rem;
+  max-width: 40rem;
+}
+
+.search-form label {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 0.25rem;
+}
+
+.search-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.search-row input {
+  flex: 1 1 16rem;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  font: inherit;
+  color: var(--color-text);
+  background: var(--color-background);
+  border: 1px solid currentColor;
+  border-radius: var(--radius);
+}
+
+button,
+.button {
+  display: inline-block;
+  min-height: 2.75rem;
+  padding: 0.5rem 1.25rem;
+  font: inherit;
+  font-weight: 600;
+  color: var(--color-primary-contrast);
+  background: var(--color-primary);
+  border: 2px solid var(--color-primary);
+  border-radius: var(--radius);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.site-footer {
+  border-top: 1px solid currentColor;
+  font-size: 0.9375rem;
+  padding: var(--space) 0 calc(var(--space) * 2);
+}
+
+.site-footer address {
+  font-style: normal;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+}
+
+.footer-links {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+}
+
+.made-with {
+  margin-top: var(--space);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}

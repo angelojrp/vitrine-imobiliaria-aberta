@@ -12,6 +12,13 @@ export const PUBLIC_CSP = [
   "frame-ancestors 'none'",
 ].join("; ");
 
+/**
+ * CSP dos estáticos (/tema/* e /assets/*): isolados em sandbox, sem script
+ * (ADR-006, item 3).
+ */
+export const STATIC_CSP =
+  "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:";
+
 const PERMISSIONS_POLICY =
   "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()";
 
@@ -23,7 +30,10 @@ export interface SecurityHeadersOptions {
 /** Cabeçalhos de segurança aplicados a toda resposta, por hook próprio (sem helmet). */
 export function registerSecurityHeaders(app: FastifyInstance, options: SecurityHeadersOptions) {
   app.addHook("onSend", async (_request, reply, payload) => {
-    reply.header("Content-Security-Policy", PUBLIC_CSP);
+    // Uma rota pode definir uma CSP mais restrita (os estáticos usam STATIC_CSP).
+    if (!reply.hasHeader("Content-Security-Policy")) {
+      reply.header("Content-Security-Policy", PUBLIC_CSP);
+    }
     reply.header("X-Content-Type-Options", "nosniff");
     reply.header("Referrer-Policy", "strict-origin-when-cross-origin");
     reply.header("Permissions-Policy", PERMISSIONS_POLICY);

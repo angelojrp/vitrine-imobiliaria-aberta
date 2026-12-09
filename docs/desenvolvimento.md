@@ -72,6 +72,6 @@ Só o serviço `migrate` aplica migrações (`node dist/cli.js migrate`). O `web
 - **`POSTGRES_PASSWORD` obrigatória.** O Compose recusa subir sem ela. O `make` cria o `.env` com um valor fictício; em produção, troque por uma senha forte.
 - **Senha trocada depois do primeiro `make up`.** O PostgreSQL só lê `POSTGRES_PASSWORD` ao criar o volume. Para trocar a senha local, rode `make clean` e suba de novo.
 - **`PUBLIC_URL` com `http://`.** A aplicação só aceita `http://` para `localhost`, `127.0.0.1` e domínios `.test`. O `compose.dev.yaml` já usa `http://localhost:3000`.
-- **Pasta `theme/`.** O `web` monta `./theme` em `/theme`, somente leitura. O `make up` cria a pasta vazia, que fica fora do Git; sem `theme/templates/`, vale só o tema embutido.
+- **Pasta `theme/`.** O `web` monta `./theme` em `/theme`, somente leitura. O `make up` cria a pasta vazia, que fica fora do Git; sem `theme/theme.json`, vale só o tema embutido. Para testar um tema, copie o [exemplo](exemplos/tema/theme.json) para `theme/` (veja [como criar um tema](tema.md)).
 - **`node_modules` do host.** O contêiner `tools` grava `node_modules/` e `dist/` na pasta do projeto com o seu usuário. Se você alternar entre o Node.js do host e o contêiner, rode `make install` de novo.
 - **Prettier ou outro formatador.** O projeto usa só o Biome, e só para TypeScript e JSON. Markdown e YAML não são reformatados.

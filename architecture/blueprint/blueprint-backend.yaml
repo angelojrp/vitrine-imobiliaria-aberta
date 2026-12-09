@@ -37,10 +37,10 @@ project_structure:
     - "src/db/ — client.ts (postgres.js e Drizzle), schema.ts, migrate.ts (runMigrations, usado só pelo cli migrate)"
     - "src/queue/ — heartbeat.ts (batimento e saúde do worker) e worker-loop.ts (laço a cada 15 s); reivindicação dos sites, concessão e espera crescente na #5"
     - "src/places/ — normalize.ts (name_key e slug do município); resolução do município na #5"
-    - "src/views/ — page.ts e home.ts: tipos e montadores dos modelos de visão (API do tema)"
-    - "src/theme/ — engine.ts: motor Liquid público com a lista de diretórios; theme.json, estáticos e filtros na #9"
+    - "src/views/ — page.ts e home.ts: tipos e montadores dos modelos de visão (API do tema); search, offer e gone entram na #6"
+    - "src/theme/ — engine.ts (motor Liquid público), identity.ts (theme.json), api.ts (versão da API do tema), filters.ts, static-files.ts, presentation.ts (/tema.css e SiteView) e contrast.ts (WCAG)"
     - "src/security/ — headers.ts: cabeçalhos e CSP por hook; CSRF e limite de tentativas na #4"
-    - "src/routes/ — public/home.ts (GET /) e public/health.ts (GET /healthz); demais rotas públicas e panel/ nas issues seguintes"
+    - "src/routes/ — public/home.ts (GET /), public/health.ts (GET /healthz) e public/theme.ts (GET /tema.css, /tema/* e /assets/*); demais rotas públicas e panel/ nas issues seguintes"
     - "src/crypto/ — (planned: #4) cifragem v1 com a chave mestra, derivação HKDF e rotação"
     - "src/net/ — (planned: #4) cliente HTTP seguro (undici Agent com lookup validado e BlockList)"
     - "src/feed/ — (planned: #5) contrato v1 em TypeBox, leitura de um site e gravação das ofertas"
@@ -52,9 +52,9 @@ project_structure:
     - "src/search/ — (planned: #6) filtros, ordenação, paginação por chave e busca textual"
     - "src/seo/ — (planned: #8) metadados, canônica, JSON-LD, sitemap e robots"
     - "src/housekeeping/ — (planned: #5) limpeza periódica (ADR-003)"
-    - "templates/public/ — templates Liquid embutidos, sobrescrevíveis pelo tema (layout.liquid e home.liquid)"
+    - "templates/public/ — templates Liquid embutidos, sobrescrevíveis pelo tema (layout, home, not-found, error e partials/)"
     - "templates/panel/ — (planned: #4) templates Liquid do painel, nunca sobrescritos"
-    - "assets/ — (planned: #9) CSS e scripts embutidos (sem build), servidos em /assets/"
+    - "assets/ — CSS base e favicon do tema padrão (sem build), servidos em /assets/"
     - "data/ibge/ — UFs e municípios em CSV versionado, com README de fonte e licença"
     - "drizzle/ — migrações SQL versionadas: 0000 extensões, 0001 schema inicial, 0002 municípios do IBGE"
     - "test/ — Vitest; integração contra PostgreSQL real (helpers/db.ts recria o banco de testes)"
@@ -386,7 +386,7 @@ seo:
     - "O bloco de metadados e o JSON-LD chegam ao template como HTML pronto (campo html do modelo de visão, ADR-006)."
 
 rendering:
-  status: planned # #3 implementou o motor Liquid público (src/theme/engine.ts) com a lista de diretórios e outputEscape; painel na #4, catálogo e testes de modelos de visão na #9
+  status: planned # #3 implementou o motor Liquid público; a #9, o tema, os filtros e o teste que compara page e home com o catálogo; painel na #4
   modules: [src/views/, src/theme/]
   rules:
     - "LiquidJS com outputEscape: escape; duas instâncias: pública (THEME_DIR/templates e depois templates/public) e painel (só templates/panel) (ADR-001, ADR-006)."
@@ -400,7 +400,7 @@ rendering:
 # ─────────────────────────────────────────────────────────────────────────────
 
 http_security:
-  status: planned # #3 implementou o hook de cabeçalhos com a CSP pública; painel, /tema/* e CSRF nas issues seguintes
+  status: planned # #3 implementou o hook de cabeçalhos com a CSP pública; a #9, a CSP isolada de /tema/* e /assets/*; painel e CSRF nas issues seguintes
   module: src/security/
   headers:
     public_pages: "Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https: data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"

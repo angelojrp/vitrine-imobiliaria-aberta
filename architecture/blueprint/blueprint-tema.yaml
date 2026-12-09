@@ -12,22 +12,25 @@ description: >
   Escopo tema: o contrato entre a vitrine e um tema (API do tema), a estrutura
   do THEME_DIR, o theme.json, o catálogo de templates sobrescrevíveis, os
   modelos de visão, os filtros Liquid, os estáticos, os limites de segurança e
-  a acessibilidade do tema padrão. O catálogo abaixo é a proposta da versão
-  1.0 da API; a #9 o confirma ou ajusta antes de publicar a primeira versão, e
-  a partir daí ele só muda pelas regras de versão.
+  a acessibilidade do tema padrão. A #9 confirmou o catálogo como a versão 1.0
+  da API. Os templates e modelos das páginas de busca, oferta e oferta retirada
+  já fazem parte da 1.0 e entram com a #6; a partir daqui o catálogo só muda
+  pelas regras de versão.
 
 # ─────────────────────────────────────────────────────────────────────────────
 # VERSÃO DA API DO TEMA
 # ─────────────────────────────────────────────────────────────────────────────
 
 theme_api:
-  status: planned
+  status: implemented # #9
+  module: src/theme/api.ts
   version: "1.0"
   rules:
     - "Acrescentar template, campo ou filtro: sobe o MINOR."
     - "Remover, renomear, mudar tipo ou sentido de campo, template ou filtro: sobe o MAJOR e exige versão maior da vitrine."
     - "Compatível: mesmo MAJOR e MINOR do tema <= MINOR da vitrine."
-    - "Incompatível: templates do tema ignorados, embutidos usados, identidade e estáticos mantidos se válidos, aviso no log de inicialização e no painel."
+    - "Incompatível: templates do tema ignorados, embutidos usados, identidade e estáticos mantidos se válidos, aviso no log de inicialização e no painel (o aviso no painel entra com o painel, #4)."
+    - "Sem theme.json ou sem themeApi válida: a compatibilidade não pode ser conferida, então os templates do tema também são ignorados, com aviso."
     - "As notas de cada versão listam os templates embutidos que mudaram."
     - "Campo de modelo de visão fora deste catálogo reprova os testes de renderização."
 
@@ -36,8 +39,9 @@ theme_api:
 # ─────────────────────────────────────────────────────────────────────────────
 
 theme_dir:
-  status: planned
-  layout:
+  status: implemented # #9
+  # Estrutura dentro de THEME_DIR, fora do repositório (por isso não é "layout").
+  structure:
     - "theme.json — identidade e themeApi"
     - "templates/ — só os .liquid sobrescritos, com o mesmo nome do embutido"
     - "static/ — servidos em /tema/<arquivo>"
@@ -46,7 +50,8 @@ theme_dir:
     - "O tema embutido (templates/public/ e assets/ do repositório) é o padrão e a referência."
 
 theme_json:
-  status: planned
+  status: implemented # #9
+  module: src/theme/identity.ts
   schema: "TypeBox, validado na inicialização; campo inválido é ignorado com aviso e o padrão vale"
   fields:
     themeApi: "string MAJOR.MINOR, obrigatória"
@@ -58,36 +63,38 @@ theme_json:
     stylesheet: "caminho opcional de CSS em static/, carregado depois do CSS base"
     home: "textos da página inicial: title, intro"
     footer: "text e links (rótulo e URL https ou caminho relativo)"
-    operator: "contatos do operador: name, email, whatsapp, url"
+    operator: "contatos do operador: name, email, whatsapp (telefone; vira whatsappUrl), url"
     legal: "privacyUrl e termsUrl (https ou caminho relativo)"
     madeWithBadge: "boolean; mostra 'feita com Imobiliária Aberta'"
   rules:
     - "Cores chegam às páginas só por /tema.css, gerado pela vitrine; nunca por estilo inline."
     - "URLs do theme.json aceitam só https: ou caminho relativo; javascript:, data: e outros esquemas são recusados."
-    - "A vitrine nunca se apresenta como site oficial do projeto; o selo diz só 'feita com Imobiliária Aberta'."
+    - "A vitrine nunca se apresenta como site oficial do projeto; o selo diz só 'feita com Imobiliária Aberta' e que a vitrine é independente."
+    - "Cores que reprovam o contraste AA geram aviso: text/background, primary/background e primaryContrast/primary a 4,5:1; accent/background (foco) a 3:1."
+    - "logo, favicon e stylesheet precisam existir em static/ com extensão aceita; senão, aviso e padrão. Sem favicon do tema, vale o embutido."
 
 # ─────────────────────────────────────────────────────────────────────────────
 # CATÁLOGO DE TEMPLATES (sobrescrevíveis)
 # ─────────────────────────────────────────────────────────────────────────────
 
 templates:
-  status: planned
+  status: planned # #9 implementou layout, home, not-found, error e os partials header, footer e search-form; os demais entram com a #6
   pages:
     layout.liquid: "estrutura comum (head, header, main, footer); recebe page"
     home.liquid: "início; recebe page e home"
-    search.liquid: "busca e páginas de município e município + tipo; recebe page e search"
-    offer.liquid: "página da oferta; recebe page e offer"
-    gone.liquid: "oferta retirada (410); recebe page e gone"
+    search.liquid: "(planned: #6) busca e páginas de município e município + tipo; recebe page e search"
+    offer.liquid: "(planned: #6) página da oferta; recebe page e offer"
+    gone.liquid: "(planned: #6) oferta retirada (410); recebe page e gone"
     not-found.liquid: "404; recebe page"
-    error.liquid: "erro inesperado (500); recebe page, sem detalhes internos"
+    error.liquid: "erro inesperado (500); recebe page, sem detalhes internos; se o template falhar, a vitrine responde texto puro"
   partials:
-    partials/header.liquid: "cabeçalho"
-    partials/footer.liquid: "rodapé, links legais e selo"
-    partials/search-form.liquid: "formulário de filtros; respeita search.textEnabled"
-    partials/offer-card.liquid: "cartão de oferta na lista"
-    partials/pagination.liquid: "anterior e próxima (keyset)"
-    partials/gallery.liquid: "galeria de fotos da oferta"
-    partials/contact.liquid: "botões de contato da oferta"
+    partials/header.liquid: "cabeçalho; recebe page (via render)"
+    partials/footer.liquid: "rodapé, contatos do operador, links legais e selo; recebe page"
+    partials/search-form.liquid: "formulário de busca; respeita page.search.textEnabled; recebe page (os filtros entram com a #6)"
+    partials/offer-card.liquid: "(planned: #6) cartão de oferta na lista"
+    partials/pagination.liquid: "(planned: #6) anterior e próxima (keyset)"
+    partials/gallery.liquid: "(planned: #6) galeria de fotos da oferta"
+    partials/contact.liquid: "(planned: #6) botões de contato da oferta"
   not_overridable:
     - "templates/panel/** (painel do operador)"
     - "sitemap.xml e robots.txt (gerados pela vitrine)"
@@ -97,7 +104,7 @@ templates:
 # ─────────────────────────────────────────────────────────────────────────────
 
 view_models:
-  status: planned
+  status: planned # #9 implementou page e home (src/views/) e o teste que os compara com este catálogo; search, OfferCard, offer e gone entram com a #6
   conventions:
     - "Nomes em inglês, camelCase; datas como string ISO e também formatadas (field e fieldLabel)."
     - "Dinheiro já formatado em pt-BR (priceLabel) e também em centavos (priceCents)."
@@ -106,10 +113,12 @@ view_models:
     - "URLs de contato e de navegação vêm prontas e validadas."
   page:
     site: "name, tagline, logoUrl, faviconUrl, stylesheetUrls[], footer{text, links[]}, operator{name, email, whatsappUrl, url}, legal{privacyUrl, termsUrl}, madeWithBadge"
-    seo: "title, headHtml (meta, canônica, Open Graph, robots e JSON-LD)"
+    seo: "title, headHtml (meta, canônica, Open Graph, robots e JSON-LD; a #9 monta só a meta description, o resto entra com a #8)"
     nav: "homeUrl, searchUrl, currentPath"
     search: "textEnabled"
   home:
+    title: "título da página inicial (theme.json home.title)"
+    intro: "introdução da página inicial | null (theme.json home.intro)"
     cities: "[{name, state, url, offerCount}] com oferta visível"
     types: "[{type, label, url}]"
     recentOffers: "[OfferCard]"
@@ -136,12 +145,13 @@ view_models:
 # ─────────────────────────────────────────────────────────────────────────────
 
 filters:
-  status: planned
+  status: implemented # #9
+  module: src/theme/filters.ts
   list:
-    asset_url: "caminho em static/ do tema para /tema/<arquivo>, com versão para cache"
-    money: "centavos para R$ em pt-BR"
-    area: "m² com uma casa decimal"
-    pluralize: "singular e plural por contagem"
+    asset_url: "caminho em static/ do tema para /tema/<arquivo>?v=<hash>; vazio se o arquivo não existe ou a extensão é recusada"
+    money: "centavos para R$ em pt-BR (123456 → R$ 1.234,56)"
+    area: "m² com uma casa decimal (72 → 72,0 m²)"
+    pluralize: "contagem com singular ou plural: {{ n | pluralize: 'quarto', 'quartos' }} → 3 quartos"
   rules:
     - "Os filtros padrão do LiquidJS continuam disponíveis; raw só em campos *Html."
     - "Nenhum filtro dá acesso a arquivo, rede, ambiente ou banco."
@@ -151,16 +161,19 @@ filters:
 # ─────────────────────────────────────────────────────────────────────────────
 
 static_files:
-  status: planned
+  status: implemented # #9
+  modules: [src/theme/static-files.ts, src/routes/public/theme.ts]
   allowed_extensions: [css, png, jpg, jpeg, webp, avif, ico, svg, woff2]
   rules:
     - "Qualquer outra extensão responde 404; JavaScript do tema não é servido (ADR-006)."
     - "Respostas de /tema/* com CSP sandbox, default-src 'none', style-src 'unsafe-inline', img-src 'self' data: e nosniff."
     - "Cache longo com versão no endereço (asset_url)."
-    - "Sem listagem de diretório; caminhos com .. ou absolutos recusados."
+    - "Sem listagem de diretório; caminhos com .., absolutos, ocultos (.arquivo) ou que saem de static/ por link simbólico recusados."
+    - "Os estáticos embutidos (assets/, em /assets/) seguem as mesmas regras e a mesma CSP."
+    - "/tema.css é gerado na inicialização a partir de colors, com versão por conteúdo."
 
 security:
-  status: planned
+  status: planned # #9 implementou as regras do tema público; a do painel entra com a #4
   rules:
     - "Sem código no servidor: só Liquid; include e render só na lista de diretórios."
     - "Sem script inline e sem script externo: a CSP das páginas públicas só libera /assets/ da vitrine."
@@ -172,7 +185,8 @@ security:
 # ─────────────────────────────────────────────────────────────────────────────
 
 accessibility:
-  status: planned
+  status: implemented # #9; as fotos (alt, width, height) entram com a #6
+  module: src/theme/contrast.ts
   rules:
     - "Contraste WCAG AA no tema padrão (critério da #9); as cores do theme.json que reprovam o contraste geram aviso no log."
     - "Foco visível, ordem de tabulação lógica, rótulos em todos os campos do formulário."
