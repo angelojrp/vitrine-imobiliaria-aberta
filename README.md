@@ -1,0 +1,58 @@
+# Vitrine Imobiliária Aberta
+
+Vitrine regional de imóveis para **desenvolvedores** que instalam, personalizam e mantêm sites feitos com o [Imobiliária Aberta](https://github.com/angelojrp/imobiliaria-aberta).
+
+Com ela, você monta o portal imobiliário da sua cidade ou região, reunindo as ofertas dos corretores e imobiliárias que já usam o Imobiliária Aberta. Cada site continua sendo do corretor. A vitrine lê as ofertas que ele autorizou divulgar e leva o visitante de volta ao site ou ao WhatsApp dele.
+
+> **Status:** em planejamento. Ainda não há código para instalar. Acompanhe as [issues](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues) e veja abaixo como contribuir.
+
+## Para quem é
+
+Para o desenvolvedor, a agência ou o profissional de TI que atende o mercado imobiliário da sua região e quer:
+
+- **oferecer um serviço:** instalação, identidade visual, personalização, hospedagem, atualização e suporte do site Imobiliária Aberta para corretores e imobiliárias que não querem ou não conseguem fazer isso sozinhos;
+- **ter uma vitrine própria** que mostra o seu trabalho e atrai clientes.
+
+A vitrine não é um produto para o corretor instalar sozinho. Ela pressupõe alguém com conhecimento técnico para hospedar, configurar e manter.
+
+## Por que ter uma vitrine
+
+A vitrine regional é uma **ferramenta de captação de clientes** para o seu serviço:
+
+- **Valor para quem você atende.** Além do site próprio, o corretor que contrata você aparece no portal da cidade, sem pagar por anúncio em portal grande.
+- **Argumento de venda.** "Cadastre os imóveis uma vez no seu site e eles aparecem no portal da região" é uma proposta concreta para o corretor de cidade pequena, onde os grandes portais oferecem pouco.
+- **Efeito de rede local.** Cada corretor que entra torna a vitrine mais útil para quem procura imóvel, e mais atraente para o próximo corretor.
+- **Vitrine do seu trabalho.** O portal mostra, na prática, a qualidade do que você entrega.
+
+O modelo de cobrança é seu: instalação, mensalidade de manutenção, personalização ou destaque na vitrine. O projeto não intermedeia nada disso.
+
+## Como funciona
+
+1. O corretor tem um site feito com o Imobiliária Aberta, instalado por ele ou por você.
+2. No painel do site, ele autoriza a vitrine a ler as ofertas que escolheu divulgar. O site gera uma chave de somente leitura, que pode ser revogada a qualquer momento.
+3. A vitrine lê periodicamente o [feed de ofertas](https://github.com/angelojrp/imobiliaria-aberta/blob/develop/docs/api/README.md) de cada site autorizado, guarda as ofertas e descarta as que saíram do feed.
+4. O visitante busca por município, tipo e preço. O contato **sempre** vai para o site ou o WhatsApp do corretor responsável pela oferta.
+
+O corretor pode autorizar a sua vitrine e outros destinos ao mesmo tempo, como portais e marketplaces. O suporte a vários destinos no Imobiliária Aberta está no [épico #325](https://github.com/angelojrp/imobiliaria-aberta/issues/325) e é pré-requisito desta vitrine.
+
+## Princípios
+
+- **Depende só do contrato público do feed.** A vitrine não importa código do Imobiliária Aberta. Ela lê o feed versionado (`/api/marketplace/v1/offers`), que só ganha campos opcionais dentro da mesma versão.
+- **O site do corretor é a fonte de verdade.** Preço, disponibilidade e detalhes vêm do feed. A vitrine não edita ofertas.
+- **Sem intermediação.** A vitrine não recebe propostas, não troca o contato do corretor e não cobra percentual de negócio.
+- **Só ofertas autorizadas.** Nada de raspar sites ou portais. Sem chave válida, a oferta não entra.
+- **Escopo pequeno.** Cadastro dos sites autorizados, leitura dos feeds, busca, página da oferta e SEO básico. Personalização visual por tema.
+
+## Responsabilidades de quem opera uma vitrine
+
+- **Dados pessoais.** Quem opera a vitrine é o controlador dos dados que ela trata, como os contatos dos corretores e eventuais registros de acesso, e responde por eles perante a LGPD. O projeto deve trazer modelos de política de privacidade e de termo de adesão, que você precisa revisar e adaptar.
+- **Termo com o corretor.** Antes de divulgar, o corretor declara que tem autorização do proprietário, informa o CRECI e confirma que tem direito sobre as fotos e os textos.
+- **Marca.** A sua vitrine tem nome próprio. Você pode dizer que ela é "feita com Imobiliária Aberta", mas não pode apresentá-la como site oficial do projeto.
+
+## Manutenção
+
+Este é um projeto **mantido pela comunidade**. O mantenedor do Imobiliária Aberta cuida do contrato do feed, mas não garante suporte, prazos nem evolução desta vitrine. Contribuições são bem-vindas: abra uma issue para propor mudanças, ou procure as marcadas como `good first issue`.
+
+## Licença
+
+[Apache-2.0](LICENSE).
