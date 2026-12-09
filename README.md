@@ -4,7 +4,7 @@ Vitrine regional de imóveis para **desenvolvedores** que instalam, personalizam
 
 Com ela, você monta o portal imobiliário da sua cidade ou região, reunindo as ofertas dos corretores e imobiliárias que já usam o Imobiliária Aberta. Cada site continua sendo do corretor. A vitrine lê as ofertas que ele autorizou divulgar e leva o visitante de volta ao site ou ao WhatsApp dele.
 
-> **Status:** em planejamento. Ainda não há código para instalar. Acompanhe as [issues](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues) e veja abaixo como contribuir.
+> **Status:** em planejamento. Ainda não há código para instalar. A hospedagem e a stack estão definidas no [ADR-001](docs/adr/adr-001-hospedagem-e-stack.md): VPS com Docker Compose, Node.js com TypeScript, Fastify, PostgreSQL (também na busca) e um worker para a leitura dos feeds. Acompanhe as [issues](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues) e veja abaixo como contribuir.
 
 ## Para quem é
 
@@ -42,6 +42,26 @@ O corretor pode autorizar a sua vitrine e outros destinos ao mesmo tempo, como p
 - **Sem intermediação.** A vitrine não recebe propostas, não troca o contato do corretor e não cobra percentual de negócio.
 - **Só ofertas autorizadas.** Nada de raspar sites ou portais. Sem chave válida, a oferta não entra.
 - **Escopo pequeno.** Cadastro dos sites autorizados, leitura dos feeds, busca, página da oferta e SEO básico. Personalização visual por tema.
+
+## Hospedagem mínima suportada
+
+A vitrine roda em **contêineres Docker num servidor Linux com processo persistente**: uma VPS, um servidor dedicado ou uma máquina virtual em nuvem. O processo persistente é necessário porque a leitura dos feeds é agendada e precisa rodar mesmo sem visitas.
+
+| Recurso | Mínimo | Referência para vitrines grandes |
+| --- | --- | --- |
+| CPU | 2 vCPU | 4 vCPU |
+| Memória | 4 GB | 8 GB |
+| Disco | 40 GB SSD | 80 GB NVMe |
+| Sistema | Linux x86_64 ou arm64, com Docker Engine 24+ e Docker Compose v2 | Distribuição com suporte de longo prazo |
+| Rede | IPv4 público, portas 80 e 443 e domínio próprio | IPv6 também |
+
+A instalação oficial usa o Docker Compose, com a aplicação, o worker de leitura dos feeds, o PostgreSQL e, opcionalmente, o Caddy para o HTTPS automático. Quem já tem um proxy reverso (Nginx, Traefik) pode usá-lo no lugar do Caddy.
+
+**Fora do suporte:** hospedagem compartilhada, plataformas serverless e funções sob demanda. Plataformas de contêiner que mantêm processos persistentes podem funcionar, mas não são testadas pelo projeto.
+
+**Por conta de quem opera:** o backup diário do banco e o da chave mestra que cifra as chaves do feed, guardado separado do backup do banco. Sem a chave mestra, os corretores precisam gerar chaves novas.
+
+Os motivos e as alternativas estão no [ADR-001](docs/adr/adr-001-hospedagem-e-stack.md).
 
 ## Responsabilidades de quem opera uma vitrine
 
