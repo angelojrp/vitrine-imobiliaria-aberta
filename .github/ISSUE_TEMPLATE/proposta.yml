@@ -1,0 +1,32 @@
+name: Propor uma melhoria
+description: Sugira uma funcionalidade ou mudança. Para mudanças grandes, abra a issue antes do código.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problema ou necessidade
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposta
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternativas consideradas
+  - type: textarea
+    id: criteria
+    attributes:
+      label: Critérios de aceite
+      placeholder: "- [ ] ..."
+  - type: checkboxes
+    id: adr
+    attributes:
+      label: Impacto
+      options:
+        - label: Afeta vários componentes e talvez precise de um ADR.
+        - label: Posso implementar esta proposta.
