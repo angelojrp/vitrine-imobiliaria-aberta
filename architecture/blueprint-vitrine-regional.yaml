@@ -33,6 +33,7 @@ variables:
   themeApiVersion: "1.0 (ADR-006)"
   services: [web, worker, migrate, db, "caddy (perfil proxy, opcional)"]
   roles: [admin, operator]
+  authModes: "local (padrão) | oidc (ADR-007)"
   language:
     docs: "português do Brasil"
     identifiers: "inglês (código, banco, contratos, campos dos modelos de visão)"
@@ -45,6 +46,7 @@ decisions:
   - ../docs/adr/adr-004-urls-canonica-e-indexacao.md
   - ../docs/adr/adr-005-municipios-pela-tabela-do-ibge.md
   - ../docs/adr/adr-006-contrato-do-tema.md
+  - ../docs/adr/adr-007-autenticacao-local-ou-oidc.md
 
 # ─────────────────────────────────────────────────────────────────────────────
 # DOCUMENTOS DE ESCOPO (fonte da verdade normativa)

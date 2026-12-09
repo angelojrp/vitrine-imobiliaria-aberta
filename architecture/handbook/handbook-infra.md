@@ -42,6 +42,7 @@ A lista completa e os padrões ficam em `config.variables` do [blueprint de back
 | Leitura do feed | `FEED_READ_INTERVAL`, `FEED_CONCURRENCY`, `FEED_TIMEOUT`, `FEED_MAX_RESPONSE_BYTES`, `FEED_MAX_OFFER_BYTES`, `FEED_ALLOW_PRIVATE` |
 | Visibilidade e retenção | `SITE_STALE_AFTER`, `SITE_STALE_RETIRE_AFTER`, `AVAILABILITY_MAX_AGE`, `TOMBSTONE_RETENTION_DAYS`, `READ_LOG_RETENTION_DAYS`, `AUDIT_RETENTION_DAYS` |
 | Rede e SEO | `TRUST_PROXY`, `ROBOTS_DISALLOW_ALL`, `PORT` |
+| Autenticação ([ADR-007](../../docs/adr/adr-007-autenticacao-local-ou-oidc.md)) | `AUTH_MODE`; no modo `oidc`: `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET_FILE` (ou `OIDC_CLIENT_SECRET`), `OIDC_SCOPES`, `OIDC_LABEL`, `OIDC_ROLE_CLAIM`, `OIDC_ROLE_ADMIN`, `OIDC_ROLE_OPERATOR`, `OIDC_ALLOWED_DOMAIN`, `OIDC_MFA` |
 | Diagnóstico | `LOG_LEVEL` |
 
 **Não faça:** versionar o `.env`; usar `FEED_ALLOW_PRIVATE=true` fora do ambiente local e dos testes.
@@ -82,6 +83,8 @@ Em cada PR para `develop`: lint (Biome), verificação de tipos, testes com cobe
 | --- | --- |
 | Primeiro acesso | `node dist/cli.js create-admin <usuario>` e ativação pelo link ([ADR-002](../../docs/adr/adr-002-autenticacao-e-papeis-do-painel.md)) |
 | Recuperação | `node dist/cli.js reset-access <usuario>` |
+| Modo de autenticação | `AUTH_MODE=local` (padrão) ou `oidc`, com o cliente cadastrado no IdP e retorno em `PUBLIC_URL/painel/oidc/retorno` ([ADR-007](../../docs/adr/adr-007-autenticacao-local-ou-oidc.md)) |
+| IdP fora do ar (modo `oidc`) | `AUTH_MODE=local`, reiniciar o `web`, `reset-access <usuario>`; voltar para `oidc` depois do incidente |
 | Backup do banco | `pg_dump` em formato custom, diário, fora do servidor, mantido por no máximo 30 dias ([ADR-003](../../docs/adr/adr-003-retencao-dos-dados-das-ofertas-e-dos-sites.md)) |
 | Backup da chave mestra | Separado do banco. Sem ela, as chaves do feed e os segredos TOTP ficam ilegíveis |
 | Atualização | Backup, troca da tag, `docker compose pull && docker compose up -d`, conferir o aviso de tema incompatível |
@@ -96,6 +99,7 @@ Em cada PR para `develop`: lint (Biome), verificação de tipos, testes com cobe
 Use este checklist em todo PR que toque a imagem, o Compose, o CI, a publicação ou o guia de operação.
 
 - [ ] Nenhum segredo no repositório, na imagem ou no log do CI. O `.env.example` só tem valores fictícios.
+- [ ] O segredo do cliente OIDC é lido por arquivo (`OIDC_CLIENT_SECRET_FILE`) nos exemplos de produção.
 - [ ] A imagem roda como usuário sem privilégios e só com dependências de execução.
 - [ ] A porta do banco não é publicada. A do `web` é publicada só em `127.0.0.1` sem o perfil `proxy`.
 - [ ] `web`, `worker` e `migrate` mantêm `read_only`, `cap_drop: [ALL]` e `no-new-privileges`.

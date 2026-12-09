@@ -133,6 +133,21 @@ Uma rota sem `permission` é **negada por padrão**, e o teste que percorre as r
 **Faça:** leia o papel do banco a cada requisição (vem junto com a sessão); esconda na tela o que o papel não pode fazer, mas confira sempre no servidor.
 **Não faça:** guardar o papel no cookie; criar papel ou permissão sem ADR; permitir bloquear ou rebaixar o último admin ativo.
 
+### Modo de autenticação: `local` ou `oidc` ([ADR-007](../../docs/adr/adr-007-autenticacao-local-ou-oidc.md))
+
+O `AUTH_MODE` só muda **como** a pessoa entra e **de onde** vem o papel. Permissões, auditoria e sessão são as mesmas nos dois modos.
+
+| | `local` (padrão) | `oidc` |
+| --- | --- | --- |
+| Entrada | Senha + TOTP | IdP (code flow + PKCE) + TOTP da vitrine (`OIDC_MFA=totp`, padrão) ou só o IdP (`OIDC_MFA=idp`) |
+| Identidade | `username` | `oidc_issuer` + `oidc_subject`, nunca o e-mail |
+| Papel | Painel | Painel, ou o claim de `OIDC_ROLE_CLAIM`, sincronizado a cada login |
+| Conta nova | Admin cria, link de ativação | Sem claim: admin cria e o link vincula o IdP. Com claim: nasce no primeiro login com papel válido |
+| Emergência | `reset-access` | `AUTH_MODE=local`, reiniciar, `reset-access` |
+
+**Faça:** guarde `state`, `nonce` e o verificador PKCE no cookie HMAC `SameSite=Lax`; termine o retorno com uma página que navega para `/painel` (um `302` perde o cookie `SameSite=Strict`); trate a falta de papel no claim como recusa auditada.
+**Não faça:** casar conta por e-mail; carregar script do IdP na página; aceitar um cabeçalho de proxy como identidade; deixar a rota de senha ativa no modo `oidc`.
+
 ---
 
 ## 8. Logs *(planned)*
@@ -177,6 +192,7 @@ Use este checklist em todo PR que toque **autenticação, painel, chaves do feed
 - [ ] A ação sensível entra na auditoria sem segredo.
 - [ ] A entrada e a ativação respeitam o limite por IP e a espera por conta, com mensagem de erro única.
 - [ ] A mudança de senha, de papel ou de acesso encerra as sessões da conta.
+- [ ] Modo `oidc`: `state`, `nonce`, PKCE, emissor e público validados; conta por emissor + `sub`; `sub` sem vínculo e claim sem papel são recusados; nenhum token nem segredo do cliente no log.
 
 **Dados pessoais ([ADR-003](../../docs/adr/adr-003-retencao-dos-dados-das-ofertas-e-dos-sites.md))**
 

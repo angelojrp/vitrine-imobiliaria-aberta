@@ -10,6 +10,7 @@ decisions:
   - ../../docs/adr/adr-004-urls-canonica-e-indexacao.md
   - ../../docs/adr/adr-005-municipios-pela-tabela-do-ibge.md
   - ../../docs/adr/adr-006-contrato-do-tema.md
+  - ../../docs/adr/adr-007-autenticacao-local-ou-oidc.md
 
 description: >
   Escopo backend: código em src/ dos três processos (web, worker e cli),
@@ -88,6 +89,17 @@ config:
     READ_LOG_RETENTION_DAYS: "padrão 30"
     AUDIT_RETENTION_DAYS: "padrão 365"
     TRUST_PROXY: "padrão vazio; endereços ou faixas do proxy confiável"
+    AUTH_MODE: "local (padrão) ou oidc (ADR-007)"
+    OIDC_ISSUER: "obrigatória com AUTH_MODE=oidc; https:// em produção"
+    OIDC_CLIENT_ID: "obrigatória com AUTH_MODE=oidc"
+    OIDC_CLIENT_SECRET_FILE: "obrigatória com AUTH_MODE=oidc (ou OIDC_CLIENT_SECRET)"
+    OIDC_SCOPES: "padrão openid email profile"
+    OIDC_LABEL: "texto do botão de entrada"
+    OIDC_ROLE_CLAIM: "opcional; caminho do claim de papéis (ex.: groups, realm_access.roles)"
+    OIDC_ROLE_ADMIN: "valor do claim que vira admin (obrigatória com OIDC_ROLE_CLAIM)"
+    OIDC_ROLE_OPERATOR: "valor do claim que vira operator (obrigatória com OIDC_ROLE_CLAIM)"
+    OIDC_ALLOWED_DOMAIN: "opcional; exige o claim hd (Google Workspace)"
+    OIDC_MFA: "totp (padrão) ou idp"
     ROBOTS_DISALLOW_ALL: "padrão false (ADR-004)"
     LOG_LEVEL: "padrão info"
     PORT: "padrão 3000"
@@ -143,7 +155,8 @@ database:
       purpose: "Contas do painel (ADR-002)"
       columns:
         - "id, username (único), display_name, role (CHECK admin | operator), status (pending | active | blocked)"
-        - "password_hash (scrypt$N$r$p$sal$hash), totp_secret_ciphertext (formato v1, AAD com o id), totp_last_step"
+        - "password_hash (scrypt$N$r$p$sal$hash; null no modo oidc), totp_secret_ciphertext (formato v1, AAD com o id), totp_last_step"
+        - "oidc_issuer, oidc_subject (únicos em conjunto; null no modo local), role_source (panel | claim) (ADR-007)"
         - "failed_attempts, retry_after, created_at, last_login_at"
     sessions: { columns: ["token_hash (SHA-256), account_id, created_at, last_seen_at, expires_at"] }
     activation_tokens: { columns: ["token_hash, account_id, created_by, expires_at, used_at"] }
@@ -279,7 +292,7 @@ sites:
 auth:
   status: planned
   module: src/auth/
-  routes: "GET/POST /painel/entrar (senha), POST /painel/entrar/codigo (TOTP), POST /painel/sair, GET/POST /painel/ativar/:token"
+  routes: "GET/POST /painel/entrar (senha, modo local), POST /painel/entrar/codigo (TOTP), POST /painel/sair, GET/POST /painel/ativar/:token; modo oidc: GET /painel/oidc/iniciar e GET /painel/oidc/retorno (ADR-007)"
   rules:
     - "scrypt com sal de 16 bytes e parâmetros no hash; comparação em tempo constante; senha de 12 a 128 caracteres (ADR-002)."
     - "TOTP RFC 6238 (SHA-1, 6 dígitos, 30 s, ±1 passo), segredo de 20 bytes cifrado, recusa de passo repetido."
@@ -289,6 +302,22 @@ auth:
     - "Link de ativação: 32 bytes, só o hash no banco, uso único, 24 h; a rota é redigida no log e responde com Referrer-Policy: no-referrer."
     - "Limite por IP com @fastify/rate-limit (10 tentativas / 15 min) em entrar, código e ativar; espera crescente por conta a partir de 5 falhas (1 min dobrando até 1 h)."
     - "CLI: create-admin <usuario> e reset-access <usuario> imprimem o link de ativação e entram na auditoria com ator cli."
+  oidc: # ADR-007
+    status: planned
+    rules:
+      - "AUTH_MODE escolhido na instalação; modos exclusivos: no oidc não há rota de senha, no local não há rotas /painel/oidc/*."
+      - "Authorization code flow com PKCE S256, state e nonce, pelo servidor, com openid-client; descoberta pelo emissor; nenhum script do IdP na página."
+      - "state, nonce e verificador PKCE num cookie HMAC (HKDF, info vitrine/oidc/v1), SameSite=Lax, 10 minutos."
+      - "O retorno grava a sessão e responde com página que navega para /painel, não com 302 (o cookie SameSite=Strict não acompanha a cadeia vinda do IdP)."
+      - "Conta identificada por oidc_issuer + oidc_subject, nunca por e-mail; a vitrine não guarda o e-mail."
+      - "Com OIDC_ROLE_CLAIM: conta criada no primeiro login só se o claim mapear para admin ou operator (os dois: admin; nenhum: recusa auditada); papel sincronizado a cada login; o painel não muda o papel, mas o bloqueio da vitrine prevalece."
+      - "Sem OIDC_ROLE_CLAIM: conta criada pelo admin; o link de ativação vincula o IdP; sub desconhecido é recusado e auditado."
+      - "OIDC_ALLOWED_DOMAIN: token sem hd igual ao domínio é recusado."
+      - "OIDC_MFA=totp (padrão): TOTP da vitrine depois do IdP; OIDC_MFA=idp: sem TOTP, com aviso no log de inicialização."
+      - "Sair encerra só a sessão da vitrine."
+      - "create-admin recusado com OIDC_ROLE_CLAIM; emergência: AUTH_MODE=local, reiniciar e reset-access."
+      - "Erros de IdP mostram mensagem genérica; o log registra o motivo sem tokens nem segredo do cliente."
+      - "Descoberta e troca do código por cliente HTTP próprio, sem o bloqueio de endereços privados da leitura dos feeds (o emissor é configurado pelo operador); https obrigatório em produção."
 
 authorization:
   status: planned
@@ -401,7 +430,7 @@ cli:
     generate-key: "gera uma chave mestra de 32 bytes em base64 com id (ADR-001)"
     reencrypt-keys: "recifra chaves do feed e segredos TOTP com FEED_KEY_ACTIVE"
     read-site: "read-site <id> lê um site sob demanda"
-    create-admin: "create-admin <usuario> cria um admin e imprime o link de ativação (ADR-002)"
+    create-admin: "create-admin <usuario> cria um admin e imprime o link de ativação (ADR-002); recusado com OIDC_ROLE_CLAIM (ADR-007)"
     reset-access: "reset-access <usuario> redefine o acesso, desbloqueia e imprime um link novo"
     healthcheck: "healthcheck web|worker para o HEALTHCHECK do Compose"
   rules:
@@ -426,6 +455,7 @@ testing:
     - "Teste de concorrência com dois workers simultâneos: um site nunca é lido duas vezes ao mesmo tempo."
     - "Cifragem, SSRF, leitura do feed, autenticação e autorização têm meta de cobertura própria no CI (números na #3)."
     - "TOTP testado com os vetores da RFC 6238."
+    - "Modo oidc testado contra um IdP simulado: state, nonce e emissor errados, sub desconhecido, claim sem papel, hd errado e os dois valores de OIDC_MFA."
     - "Dados de teste fictícios: domínios .test ou example.com, nomes e telefones inventados."
 
 dependencies:
@@ -435,6 +465,7 @@ dependencies:
     - "@sinclair/typebox (ou o pacote TypeBox vigente)"
     - "drizzle-orm, postgres, liquidjs, undici, pino (vem com o fastify)"
     - "gerador de QR em SVG, JavaScript puro e sem dependências transitivas (escolhido na #4, ADR-002)"
+    - "openid-client, JavaScript puro, para o modo oidc (ADR-007)"
   rules:
     - "Dependência nova de execução exige justificativa no PR e atualização desta lista."
     - "Cifragem, hash de senha, TOTP, HMAC e classificação de endereços só com node:crypto e node:net."

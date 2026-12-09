@@ -10,6 +10,7 @@ Cada ADR registra uma decisão com contexto, decisão, alternativas consideradas
 | [ADR-004](adr-004-urls-canonica-e-indexacao.md) | URLs, canônica e indexação das páginas públicas | Aceito |
 | [ADR-005](adr-005-municipios-pela-tabela-do-ibge.md) | Municípios pela tabela do IBGE (detalha os itens 3 e 7 do ADR-001) | Proposto |
 | [ADR-006](adr-006-contrato-do-tema.md) | Contrato do tema (detalha o item 2 do ADR-001) | Proposto |
+| [ADR-007](adr-007-autenticacao-local-ou-oidc.md) | Autenticação do painel: local ou OIDC (substitui a alternativa F do ADR-002) | Aceito |
 
 Para propor uma decisão, copie o [modelo](_ADR-TEMPLATE.md), use o próximo número livre e abra um PR.
 

@@ -8,6 +8,7 @@ decisions:
   - ../../docs/adr/adr-002-autenticacao-e-papeis-do-painel.md
   - ../../docs/adr/adr-003-retencao-dos-dados-das-ofertas-e-dos-sites.md
   - ../../docs/adr/adr-006-contrato-do-tema.md
+  - ../../docs/adr/adr-007-autenticacao-local-ou-oidc.md
 
 description: >
   Escopo infra: requisitos de hospedagem, imagem OCI, Docker Compose de
@@ -99,7 +100,7 @@ compose:
   hardening:
     - "web, worker e migrate: read_only: true, tmpfs em /tmp, cap_drop: [ALL], security_opt: [no-new-privileges:true]."
     - "Logs do Docker com rotação (driver local ou json-file com max-size e max-file) (ADR-003)."
-    - "Segredos por arquivo: FEED_KEYS_FILE com secrets do Docker é a forma recomendada; FEED_KEYS em variável continua aceito."
+    - "Segredos por arquivo: FEED_KEYS_FILE e OIDC_CLIENT_SECRET_FILE com secrets do Docker são a forma recomendada; as variáveis diretas continuam aceitas."
     - "Restringir /painel por IP é opcional e fica no proxy; o guia mostra como (ADR-002)."
 
 environment:
@@ -133,6 +134,9 @@ operations:
     - "Acrescentar chave em FEED_KEYS, apontar FEED_KEY_ACTIVE, reiniciar, rodar reencrypt-keys, retirar a chave antiga e reiniciar."
   account_recovery:
     - "reset-access <usuario> pelo CLI quando nenhum admin consegue entrar (ADR-002)."
+    - "Modo oidc: se o IdP estiver fora do ar, AUTH_MODE=local, reiniciar o web, reset-access <usuario> e voltar para oidc depois do incidente (ADR-007)."
+  auth_mode:
+    - "AUTH_MODE=local (padrão) ou oidc, escolhido na instalação; roteiros para Keycloak e Google e para a troca de modo numa vitrine em uso no guia (#11)."
 
 # ─────────────────────────────────────────────────────────────────────────────
 # DESENVOLVIMENTO LOCAL

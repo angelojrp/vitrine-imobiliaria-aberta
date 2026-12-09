@@ -4,7 +4,7 @@
 - **Data:** 2026-12-09
 - **Deciders:** angelojrp (dono do produto)
 - **Escopo:** backend
-- **Relacionado:** [ADR-001](adr-001-hospedagem-e-stack.md) (itens 5 e 10), issue [#15](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/15), issues [#4](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/4) e [#11](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/11)
+- **Relacionado:** [ADR-001](adr-001-hospedagem-e-stack.md) (itens 5 e 10), issue [#15](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/15), issues [#4](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/4) e [#11](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/11). O modo OIDC opcional está no [ADR-007](adr-007-autenticacao-local-ou-oidc.md).
 
 ---
 
@@ -101,7 +101,7 @@ Dois papéis iniciais. O identificador fica em inglês no código e no banco, e 
 
 ### E — Bloqueio definitivo da conta depois de N falhas — *rejeitada porque* permite trancar o admin do lado de fora só errando a senha dele. A espera crescente por conta, somada ao limite por IP, protege sem esse efeito.
 
-### F — Autenticação delegada (OIDC, "Entrar com Google") — *rejeitada porque* exige cadastrar a vitrine num provedor externo a cada instalação e foge do público, que opera servidores comuns.
+### F — Autenticação delegada (OIDC, "Entrar com Google") como único modo — *rejeitada porque* exige cadastrar a vitrine num provedor externo a cada instalação e foge do público típico, que opera servidores comuns. O [ADR-007](adr-007-autenticacao-local-ou-oidc.md) a acrescenta como **modo opcional** (`AUTH_MODE=oidc`), escolhido na instalação. O modo local deste ADR continua sendo o padrão.
 
 ---
 

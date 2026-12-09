@@ -32,5 +32,5 @@ Os links e os caminhos citados serão conferidos pelo `docs-check`, que entra co
 - Node.js 24 LTS · TypeScript estrito · Fastify 5 · TypeBox · LiquidJS · Drizzle com postgres.js · PostgreSQL 18 (mínimo 17)
 - ESM (`NodeNext`): imports relativos terminam em `.js`
 - API do tema: versão 1.0 ([ADR-006](../../docs/adr/adr-006-contrato-do-tema.md))
-- Papéis do painel: `admin` e `operator` ([ADR-002](../../docs/adr/adr-002-autenticacao-e-papeis-do-painel.md))
+- Papéis do painel: `admin` e `operator` ([ADR-002](../../docs/adr/adr-002-autenticacao-e-papeis-do-painel.md)); autenticação `local` (padrão) ou `oidc` ([ADR-007](../../docs/adr/adr-007-autenticacao-local-ou-oidc.md))
 - Documentação em português do Brasil. Identificadores, banco e contratos em inglês. Caminhos públicos em português ([ADR-004](../../docs/adr/adr-004-urls-canonica-e-indexacao.md))
