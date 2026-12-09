@@ -11,9 +11,10 @@ description: >
   e limpeza) e um serviço de migração, todos da mesma imagem.
 
   Este arquivo é só o ÍNDICE: guarda as variáveis compartilhadas e aponta para
-  os documentos de escopo (blueprint/) e para os handbooks (handbook/). Nada
-  aqui tem código ainda: as seções com status planned são preenchidas pelas
-  issues que as implementam, a começar pelo esqueleto (#3).
+  os documentos de escopo (blueprint/) e para os handbooks (handbook/). O
+  esqueleto (#3) implementou o layout, a imagem, o Compose, o ambiente local e
+  o CI; as seções com status planned são preenchidas pelas issues que as
+  implementam.
 
 # ─────────────────────────────────────────────────────────────────────────────
 # VARIÁVEIS COMPARTILHADAS

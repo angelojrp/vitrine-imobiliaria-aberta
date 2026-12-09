@@ -26,37 +26,38 @@ description: >
 # ─────────────────────────────────────────────────────────────────────────────
 
 project_structure:
-  status: planned # preenchido pela #3 conforme o código criado
+  status: implemented # #3; itens (planned) entram nas issues indicadas
   layout:
     - "src/web.ts — entrada do serviço web: carrega a config, monta a aplicação e escuta a porta"
-    - "src/worker.ts — entrada do worker: laço da fila, limpeza e batimento"
-    - "src/cli.ts — comandos de execução única (generate-key, reencrypt-keys, read-site, create-admin, reset-access, healthcheck)"
+    - "src/worker.ts — entrada do worker: laço do worker com o batimento (a fila entra na #5)"
+    - "src/cli.ts — comandos de execução única: migrate e healthcheck web|worker; generate-key, reencrypt-keys, read-site, create-admin e reset-access entram na #4 e na #5"
     - "src/app.ts — buildApp(): monta a aplicação Fastify sem abrir porta (usada pelos testes)"
     - "src/config.ts — schema TypeBox das variáveis de ambiente"
-    - "src/db/ — cliente postgres.js, schema Drizzle e helpers de transação"
-    - "src/crypto/ — cifragem v1 com a chave mestra, derivação HKDF e rotação"
-    - "src/net/ — cliente HTTP seguro (undici Agent com lookup validado e BlockList)"
-    - "src/feed/ — contrato v1 em TypeBox, leitura de um site e gravação das ofertas"
-    - "src/queue/ — reivindicação dos sites, concessão, espera crescente e laço do worker"
-    - "src/sites/ — cadastro, estado, termo e histórico de leituras dos sites"
-    - "src/auth/ — senha, TOTP, sessões, contas, ativação e limite por conta"
-    - "src/authz/ — mapa de papéis e permissões e o hook que nega por padrão"
-    - "src/audit/ — gravação e consulta da auditoria"
-    - "src/places/ — UFs e municípios do IBGE, slug e resolução do município"
-    - "src/offers/ — regra de visibilidade, marcadores e retenção"
-    - "src/search/ — filtros, ordenação, paginação por chave e busca textual"
-    - "src/seo/ — metadados, canônica, JSON-LD, sitemap e robots"
-    - "src/views/ — tipos e montadores dos modelos de visão (API do tema)"
-    - "src/theme/ — carga do theme.json, lista de diretórios, motor Liquid e filtros"
-    - "src/security/ — cabeçalhos e CSP, CSRF e limite de tentativas"
-    - "src/housekeeping/ — limpeza periódica (ADR-003)"
-    - "src/routes/ — um plugin por área: public/ (início, busca, município, oferta, sitemap, robots, tema, saúde) e panel/ (entrada, ativação, sites, contas, auditoria)"
-    - "templates/public/ — templates Liquid embutidos, sobrescrevíveis pelo tema"
-    - "templates/panel/ — templates Liquid do painel, nunca sobrescritos"
-    - "assets/ — CSS e scripts embutidos (sem build), servidos em /assets/"
+    - "src/logger.ts — logger pino do worker e do cli"
+    - "src/db/ — client.ts (postgres.js e Drizzle), schema.ts, migrate.ts (runMigrations, usado só pelo cli migrate)"
+    - "src/queue/ — heartbeat.ts (batimento e saúde do worker) e worker-loop.ts (laço a cada 15 s); reivindicação dos sites, concessão e espera crescente na #5"
+    - "src/places/ — normalize.ts (name_key e slug do município); resolução do município na #5"
+    - "src/views/ — page.ts e home.ts: tipos e montadores dos modelos de visão (API do tema)"
+    - "src/theme/ — engine.ts: motor Liquid público com a lista de diretórios; theme.json, estáticos e filtros na #9"
+    - "src/security/ — headers.ts: cabeçalhos e CSP por hook; CSRF e limite de tentativas na #4"
+    - "src/routes/ — public/home.ts (GET /) e public/health.ts (GET /healthz); demais rotas públicas e panel/ nas issues seguintes"
+    - "src/crypto/ — (planned: #4) cifragem v1 com a chave mestra, derivação HKDF e rotação"
+    - "src/net/ — (planned: #4) cliente HTTP seguro (undici Agent com lookup validado e BlockList)"
+    - "src/feed/ — (planned: #5) contrato v1 em TypeBox, leitura de um site e gravação das ofertas"
+    - "src/sites/ — (planned: #4) cadastro, estado, termo e histórico de leituras dos sites"
+    - "src/auth/ — (planned: #4) senha, TOTP, sessões, contas, ativação e limite por conta"
+    - "src/authz/ — (planned: #4) mapa de papéis e permissões e o hook que nega por padrão"
+    - "src/audit/ — (planned: #4) gravação e consulta da auditoria"
+    - "src/offers/ — (planned: #5) regra de visibilidade, marcadores e retenção"
+    - "src/search/ — (planned: #6) filtros, ordenação, paginação por chave e busca textual"
+    - "src/seo/ — (planned: #8) metadados, canônica, JSON-LD, sitemap e robots"
+    - "src/housekeeping/ — (planned: #5) limpeza periódica (ADR-003)"
+    - "templates/public/ — templates Liquid embutidos, sobrescrevíveis pelo tema (layout.liquid e home.liquid)"
+    - "templates/panel/ — (planned: #4) templates Liquid do painel, nunca sobrescritos"
+    - "assets/ — (planned: #9) CSS e scripts embutidos (sem build), servidos em /assets/"
     - "data/ibge/ — UFs e municípios em CSV versionado, com README de fonte e licença"
-    - "drizzle/ — migrações SQL geradas pelo drizzle-kit, versionadas"
-    - "test/ — Vitest; integração contra PostgreSQL real"
+    - "drizzle/ — migrações SQL versionadas: 0000 extensões, 0001 schema inicial, 0002 municípios do IBGE"
+    - "test/ — Vitest; integração contra PostgreSQL real (helpers/db.ts recria o banco de testes)"
   rules:
     - "Um processo, um arquivo de entrada: web.ts, worker.ts e cli.ts. O código compartilhado não sabe em qual processo roda."
     - "Imports relativos terminam em .js (NodeNext)."
@@ -67,11 +68,11 @@ project_structure:
 # ─────────────────────────────────────────────────────────────────────────────
 
 config:
-  status: planned
+  status: planned # #3 lê DATABASE_URL, PUBLIC_URL, PORT, LOG_LEVEL, THEME_DIR e SEARCH_TEXT_ENABLED; as demais entram com cada issue
   source: "Só variáveis de ambiente, validadas por um schema TypeBox em src/config.ts, e o THEME_DIR. Nada de configuração no banco: o painel gerencia só sites e contas."
   variables:
     DATABASE_URL: "obrigatória"
-    PUBLIC_URL: "obrigatória; origem pública com https:// em produção (canônicas, Origin do CSRF, links de ativação)"
+    PUBLIC_URL: "obrigatória; só a origem, com https:// (http:// só para localhost, 127.0.0.1 e .test) (canônicas, Origin do CSRF, links de ativação)"
     FEED_KEYS: "obrigatória (ou FEED_KEYS_FILE); ids e chaves de 32 bytes em base64 (ADR-001, item 5)"
     FEED_KEY_ACTIVE: "obrigatória; id da chave usada nas novas cifragens"
     THEME_DIR: "opcional; sem ela, só o tema embutido"
@@ -113,11 +114,12 @@ config:
 # ─────────────────────────────────────────────────────────────────────────────
 
 database:
-  status: planned
+  status: planned # #3 criou extensões, states, municipalities e worker_state; as demais tabelas entram com cada issue
   engine: "PostgreSQL >= 17, drizzle-orm com postgres.js; extensões unaccent e pg_trgm na primeira migração"
   migrations:
     - "SQL gerado pelo drizzle-kit, revisado no PR, em drizzle/."
-    - "Aplicadas só pelo serviço migrate (node dist/cli.js migrate ou o comando equivalente definido na #3); web e worker nunca migram."
+    - "Aplicadas só pelo serviço migrate (node dist/cli.js migrate, migrator do drizzle-orm); web e worker nunca migram."
+    - "A 0000 cria as extensões unaccent e pg_trgm; SQL que o drizzle-kit não gera usa drizzle-kit generate --custom."
     - "Só avançam. Mudança incompatível segue expandir e depois contrair, em versões separadas."
   tables:
     sites:
@@ -242,7 +244,7 @@ offers_model:
     - "O payload é gravado como veio do feed, depois da validação; a vitrine nunca edita ofertas."
 
 places:
-  status: planned
+  status: planned # #3 criou a tabela, o CSV, o script e normalize.ts; a resolução entra na #5
   module: src/places/
   rules:
     - "Dados em data/ibge/ carregados por migração; o script scripts/ibge-localidades.ts gera o CSV e a migração (ADR-005)."
@@ -384,7 +386,7 @@ seo:
     - "O bloco de metadados e o JSON-LD chegam ao template como HTML pronto (campo html do modelo de visão, ADR-006)."
 
 rendering:
-  status: planned
+  status: planned # #3 implementou o motor Liquid público (src/theme/engine.ts) com a lista de diretórios e outputEscape; painel na #4, catálogo e testes de modelos de visão na #9
   modules: [src/views/, src/theme/]
   rules:
     - "LiquidJS com outputEscape: escape; duas instâncias: pública (THEME_DIR/templates e depois templates/public) e painel (só templates/panel) (ADR-001, ADR-006)."
@@ -398,7 +400,7 @@ rendering:
 # ─────────────────────────────────────────────────────────────────────────────
 
 http_security:
-  status: planned
+  status: planned # #3 implementou o hook de cabeçalhos com a CSP pública; painel, /tema/* e CSRF nas issues seguintes
   module: src/security/
   headers:
     public_pages: "Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https: data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
@@ -413,7 +415,7 @@ http_security:
     - "Respostas de erro nunca ecoam stack, SQL, caminho do servidor ou resposta crua do feed."
 
 logging:
-  status: planned
+  status: planned # #3 implementou o log por requisição sem IP e sem query string e a redação de authorization, cookie e set-cookie
   rules:
     - "pino em JSON no stdout; redige authorization, cookie, set-cookie, chaves do feed, senha, código, token e a rota /painel/ativar/:token."
     - "Rotas públicas: método, padrão da rota, status e duração; sem IP do visitante e sem query string (ADR-003)."
@@ -424,9 +426,10 @@ logging:
 # ─────────────────────────────────────────────────────────────────────────────
 
 cli:
-  status: planned
+  status: planned # #3 implementou migrate e healthcheck
   entry: src/cli.ts
   commands:
+    migrate: "aplica as migrações pendentes; comando do serviço migrate (#3)"
     generate-key: "gera uma chave mestra de 32 bytes em base64 com id (ADR-001)"
     reencrypt-keys: "recifra chaves do feed e segredos TOTP com FEED_KEY_ACTIVE"
     read-site: "read-site <id> lê um site sob demanda"
@@ -438,7 +441,7 @@ cli:
     - "Comandos que mudam dados gravam na auditoria com ator cli."
 
 health:
-  status: planned
+  status: planned # #3 implementou /healthz e healthcheck web|worker; o painel entra na #4
   rules:
     - "GET /healthz no web: 200 com {status, database}; sem detalhes internos."
     - "healthcheck worker: falha se o batimento em worker_state for mais antigo que 2 minutos."
@@ -459,13 +462,15 @@ testing:
     - "Dados de teste fictícios: domínios .test ou example.com, nomes e telefones inventados."
 
 dependencies:
-  status: planned
+  status: planned # #3 instalou fastify, typebox, drizzle-orm, postgres, liquidjs e pino
   runtime:
     - "fastify, @fastify/static, @fastify/formbody, @fastify/cookie, @fastify/rate-limit"
-    - "@sinclair/typebox (ou o pacote TypeBox vigente)"
-    - "drizzle-orm, postgres, liquidjs, undici, pino (vem com o fastify)"
+    - "typebox (pacote TypeBox 1.x; o antigo @sinclair/typebox não é usado)"
+    - "drizzle-orm, postgres, liquidjs, undici"
+    - "pino, a mesma versão usada pelo fastify, declarada à parte porque o worker e o cli criam o próprio logger"
     - "gerador de QR em SVG, JavaScript puro e sem dependências transitivas (escolhido na #4, ADR-002)"
     - "openid-client, JavaScript puro, para o modo oidc (ADR-007)"
+  development: "typescript, @types/node 24, vitest e @vitest/coverage-v8, @biomejs/biome, drizzle-kit, tsx (scripts) e yaml (docs-check)"
   rules:
     - "Dependência nova de execução exige justificativa no PR e atualização desta lista."
     - "Cifragem, hash de senha, TOTP, HMAC e classificação de endereços só com node:crypto e node:net."

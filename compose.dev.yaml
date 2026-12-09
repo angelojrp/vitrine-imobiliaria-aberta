@@ -1,0 +1,63 @@
+# Sobreposição para desenvolvimento: imagem construída do código local, banco de
+# desenvolvimento menor, banco de testes separado e o contêiner de ferramentas.
+# Use pelo Makefile (`make up`, `make test`...), que combina os dois arquivos.
+name: vitrine-dev
+
+x-dev-image: &dev-image
+  image: vitrine-imobiliaria-aberta:dev
+
+services:
+  db:
+    command: ["postgres", "-c", "shared_buffers=128MB"]
+
+  migrate:
+    <<: *dev-image
+
+  web:
+    <<: *dev-image
+    build:
+      context: .
+      target: runtime
+    environment:
+      PUBLIC_URL: http://localhost:${WEB_PORT:-3000}
+      LOG_LEVEL: debug
+
+  worker:
+    <<: *dev-image
+    environment:
+      PUBLIC_URL: http://localhost:${WEB_PORT:-3000}
+      LOG_LEVEL: debug
+
+  # Banco de testes, separado do banco de desenvolvimento e sem volume (descartável).
+  db-test:
+    image: postgres:18
+    profiles: [tools]
+    environment:
+      POSTGRES_USER: vitrine
+      POSTGRES_PASSWORD: vitrine-teste
+      POSTGRES_DB: vitrine_test
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vitrine -d vitrine_test"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  # Node.js 24 para lint, tipos, testes, build e scripts; roda com o usuário do host
+  # para que node_modules/ e dist/ não fiquem com dono root.
+  tools:
+    image: node:24.24.0-bookworm-slim
+    profiles: [tools]
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    working_dir: /app
+    environment:
+      HOME: /tmp
+      NPM_CONFIG_UPDATE_NOTIFIER: "false"
+      CI: ${CI:-}
+      TEST_DATABASE_URL: postgres://vitrine:vitrine-teste@db-test:5432/vitrine_test
+    volumes:
+      - .:/app
+    depends_on:
+      db-test:
+        condition: service_healthy

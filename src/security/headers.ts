@@ -1,0 +1,35 @@
+import type { FastifyInstance } from "fastify";
+
+/** CSP das páginas públicas (blueprint de backend, http_security). */
+export const PUBLIC_CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self'",
+  "img-src 'self' https: data:",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join("; ");
+
+const PERMISSIONS_POLICY =
+  "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()";
+
+export interface SecurityHeadersOptions {
+  /** Liga o Strict-Transport-Security (PUBLIC_URL com https:). */
+  hsts: boolean;
+}
+
+/** Cabeçalhos de segurança aplicados a toda resposta, por hook próprio (sem helmet). */
+export function registerSecurityHeaders(app: FastifyInstance, options: SecurityHeadersOptions) {
+  app.addHook("onSend", async (_request, reply, payload) => {
+    reply.header("Content-Security-Policy", PUBLIC_CSP);
+    reply.header("X-Content-Type-Options", "nosniff");
+    reply.header("Referrer-Policy", "strict-origin-when-cross-origin");
+    reply.header("Permissions-Policy", PERMISSIONS_POLICY);
+    if (options.hsts) {
+      reply.header("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+    }
+    return payload;
+  });
+}

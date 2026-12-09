@@ -1,0 +1,37 @@
+# Imagem única da vitrine: roda web, worker e migrate com comandos diferentes
+# (ADR-001, item 9). Build em estágios; a imagem final tem só as dependências de
+# execução e roda como usuário sem privilégios.
+ARG NODE_IMAGE=node:24.24.0-bookworm-slim
+
+FROM ${NODE_IMAGE} AS base
+WORKDIR /app
+ENV NPM_CONFIG_UPDATE_NOTIFIER=false \
+    NPM_CONFIG_FUND=false \
+    NPM_CONFIG_AUDIT=false
+
+# Dependências completas, para compilar.
+FROM base AS deps
+COPY package.json package-lock.json ./
+RUN npm ci
+
+FROM deps AS build
+COPY tsconfig.json tsconfig.build.json ./
+COPY src ./src
+RUN npm run build
+
+# Só dependências de execução.
+FROM base AS prod-deps
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev && npm cache clean --force
+
+FROM ${NODE_IMAGE} AS runtime
+WORKDIR /app
+ENV NODE_ENV=production
+COPY --from=prod-deps /app/node_modules ./node_modules
+COPY --from=build /app/dist ./dist
+COPY package.json ./
+COPY templates ./templates
+COPY drizzle ./drizzle
+USER node
+EXPOSE 3000
+CMD ["node", "dist/web.js"]
