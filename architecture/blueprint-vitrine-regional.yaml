@@ -1,0 +1,126 @@
+blueprintName: vitrine-regional
+version: "0.1.0"
+kind: index
+
+description: >
+  Índice do blueprint vitrine-regional da Vitrine Imobiliária Aberta. A vitrine
+  lê o feed v1 público dos sites Imobiliária Aberta autorizados, guarda as
+  ofertas no PostgreSQL e as mostra por município, tipo e preço, levando o
+  visitante ao site ou ao WhatsApp do corretor. Roda em contêineres Docker numa
+  VPS: um serviço web (páginas públicas e painel), um worker (leitura dos feeds
+  e limpeza) e um serviço de migração, todos da mesma imagem.
+
+  Este arquivo é só o ÍNDICE: guarda as variáveis compartilhadas e aponta para
+  os documentos de escopo (blueprint/) e para os handbooks (handbook/). Nada
+  aqui tem código ainda: as seções com status planned são preenchidas pelas
+  issues que as implementam, a começar pelo esqueleto (#3).
+
+# ─────────────────────────────────────────────────────────────────────────────
+# VARIÁVEIS COMPARTILHADAS
+# ─────────────────────────────────────────────────────────────────────────────
+
+variables:
+  projectName: vitrine-imobiliaria-aberta
+  nodeVersion: "24 LTS (imagem, local e CI)"
+  typescript: "estrito"
+  fastifyVersion: "5"
+  templates: "LiquidJS, outputEscape: escape"
+  database: "PostgreSQL >= 17 (Compose oficial: 18, versão fixada)"
+  orm: "drizzle-orm com o driver postgres (postgres.js)"
+  moduleSystem: "ESM (NodeNext)"
+  feedContract: "feed v1 do Imobiliária Aberta, GET /api/marketplace/v1/offers"
+  feedContractRef: "https://github.com/angelojrp/imobiliaria-aberta/blob/develop/docs/api/marketplace-feed-v1.openapi.json"
+  themeApiVersion: "1.0 (ADR-006)"
+  services: [web, worker, migrate, db, "caddy (perfil proxy, opcional)"]
+  roles: [admin, operator]
+  authModes: "local (padrão) | oidc (ADR-007)"
+  language:
+    docs: "português do Brasil"
+    identifiers: "inglês (código, banco, contratos, campos dos modelos de visão)"
+    public_paths: "português (/busca, /imovel, /<uf>/<municipio>), ADR-004"
+
+decisions:
+  - ../docs/adr/adr-001-hospedagem-e-stack.md
+  - ../docs/adr/adr-002-autenticacao-e-papeis-do-painel.md
+  - ../docs/adr/adr-003-retencao-dos-dados-das-ofertas-e-dos-sites.md
+  - ../docs/adr/adr-004-urls-canonica-e-indexacao.md
+  - ../docs/adr/adr-005-municipios-pela-tabela-do-ibge.md
+  - ../docs/adr/adr-006-contrato-do-tema.md
+  - ../docs/adr/adr-007-autenticacao-local-ou-oidc.md
+
+# ─────────────────────────────────────────────────────────────────────────────
+# DOCUMENTOS DE ESCOPO (fonte da verdade normativa)
+# ─────────────────────────────────────────────────────────────────────────────
+
+documents:
+  backend:
+    file: blueprint/blueprint-backend.yaml
+    handbook: handbook/handbook-backend.md
+    summary: >-
+      Layout de src/, configuração, banco e modelo das ofertas, cifragem das
+      chaves, leitura segura do feed, worker e fila, sites, autenticação,
+      papéis e auditoria, municípios, visibilidade e retenção, busca, página
+      da oferta, SEO, renderização e modelos de visão, segurança HTTP, logs,
+      CLI e testes.
+
+  infra:
+    file: blueprint/blueprint-infra.yaml
+    handbook: handbook/handbook-infra.md
+    summary: >-
+      Requisitos de hospedagem, imagem OCI, Docker Compose de produção e de
+      desenvolvimento, variáveis de ambiente e segredos, migrações, backup,
+      atualização, CI, publicação e verificação da documentação.
+
+  tema:
+    file: blueprint/blueprint-tema.yaml
+    handbook: handbook/handbook-tema.md
+    summary: >-
+      Contrato do tema (API versionada): estrutura do THEME_DIR, theme.json,
+      catálogo de templates, modelos de visão, filtros Liquid, estáticos,
+      limites de segurança e acessibilidade do tema padrão.
+
+handbooks:
+  index: handbook/README.md
+  by_scope:
+    backend: handbook/handbook-backend.md
+    infra: handbook/handbook-infra.md
+    tema: handbook/handbook-tema.md
+
+# ─────────────────────────────────────────────────────────────────────────────
+# COMPONENTES DA PRIMEIRA VERSÃO (épico #13) E ONDE ESTÃO AS REGRAS
+# ─────────────────────────────────────────────────────────────────────────────
+
+components:
+  skeleton:          { issue: 3,  scopes: [infra, backend] }
+  sites_and_auth:    { issue: 4,  scopes: [backend], sections: [feed_keys, safe_fetch, sites, auth, authorization, audit] }
+  feed_reading:      { issue: 5,  scopes: [backend], sections: [feed_contract, worker_queue, offers_model, places, retention] }
+  search:            { issue: 6,  scopes: [backend, tema], sections: [visibility, search] }
+  offer_page:        { issue: 7,  scopes: [backend, tema], sections: [offer_page, visibility] }
+  seo:               { issue: 8,  scopes: [backend, tema], sections: [seo] }
+  theme:             { issue: 9,  scopes: [tema, backend], sections: [rendering] }
+  legal_templates:   { issue: 10, scopes: [], note: "documentos em docs/modelos/; regras de retenção do ADR-003 e auditoria do ADR-002" }
+  operations_guide:  { issue: 11, scopes: [infra] }
+  community:         { issue: 12, scopes: [], note: "CONTRIBUTING, SECURITY, templates do GitHub" }
+
+# ─────────────────────────────────────────────────────────────────────────────
+# COMO USAR
+# ─────────────────────────────────────────────────────────────────────────────
+
+usage:
+  precedence: >-
+    Em caso de conflito, os documentos de escopo em blueprint/ prevalecem sobre
+    os handbooks. Os ADRs registram o porquê; quando um ADR muda uma regra, o
+    blueprint e o handbook mudam no mesmo PR.
+  workflow:
+    - "1. Identifique o escopo da tarefa (backend, infra, tema)."
+    - "2. Leia o handbook do escopo antes de codificar."
+    - "3. Consulte o blueprint do escopo para as regras normativas."
+    - "4. Para mudanças que cruzam escopos, leia os handbooks de cada escopo afetado."
+    - "5. Decisão nova que afeta outros componentes: registre um ADR (docs/adr/_ADR-TEMPLATE.md) antes de codificar."
+    - "6. Ao implementar uma seção planned, siga a regra, preencha os detalhes reais e mude o status para implemented no mesmo PR."
+  status_values:
+    planned: "Regra decidida, ainda sem código."
+    implemented: "Regra com código no repositório; o blueprint descreve o código real."
+  consistency_check: >-
+    docs-check (a criar na #3) valida links relativos dos Markdown, os caminhos
+    citados nos blueprints e as âncoras, também no CI.

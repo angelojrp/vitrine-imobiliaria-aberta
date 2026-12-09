@@ -1,0 +1,99 @@
+# Handbook tema
+
+Guia prático para os templates públicos, o tema embutido, os modelos de visão e a criação de temas por quem opera uma vitrine. Fonte normativa: [`../blueprint/blueprint-tema.yaml`](../blueprint/blueprint-tema.yaml). Leia este handbook **antes** de mexer em `templates/public/`, `assets/` ou `src/views/`, ou de criar um tema.
+
+> **Status:** ainda não há código. O catálogo de templates e de modelos de visão é a proposta da versão 1.0 da API do tema. A #9 o confirma antes da primeira versão publicada.
+
+---
+
+## 1. Como o tema funciona
+
+O tema muda a aparência sem fork ([ADR-001](../../docs/adr/adr-001-hospedagem-e-stack.md), item 2; [ADR-006](../../docs/adr/adr-006-contrato-do-tema.md)):
+
+```text
+theme/                  # THEME_DIR, montado somente leitura no serviço web
+├── theme.json          # identidade e versão da API ("themeApi": "1.0")
+├── templates/          # só os .liquid que você quer sobrescrever
+└── static/             # logo, favicon, CSS, imagens e fontes, servidos em /tema/
+```
+
+Para cada template, a vitrine procura primeiro em `theme/templates/` e depois nos embutidos. Sobrescreva **só** o que precisa: cada template sobrescrito deixa de receber as melhorias do embutido.
+
+---
+
+## 2. Criar um tema (passo a passo)
+
+1. Crie `theme/theme.json` com `themeApi`, `name`, `colors` e `logo`. Os campos estão no blueprint, em `theme_json`.
+2. Ponha o logo e o favicon em `theme/static/`.
+3. Para ajustes visuais, crie um CSS em `static/` e aponte-o em `stylesheet`. Prefira CSS a sobrescrever templates.
+4. Se precisar mudar a estrutura de uma página, copie o template embutido para `theme/templates/` com o **mesmo nome** e edite a cópia.
+5. Reinicie o serviço `web` e confira o log de inicialização: campos inválidos do `theme.json` e tema incompatível aparecem ali e no painel.
+6. A cada atualização da vitrine, leia nas notas da versão a lista de templates embutidos que mudaram e compare com os que você sobrescreveu.
+
+---
+
+## 3. Versão da API do tema
+
+| Mudança na vitrine | Versão da API | O que acontece com o seu tema |
+| --- | --- | --- |
+| Novo template, campo ou filtro | MINOR (1.0 → 1.1) | Continua funcionando |
+| Campo, template ou filtro removido ou renomeado | MAJOR (1.x → 2.0), com versão maior da vitrine | Os templates do tema são ignorados até você atualizá-los. A identidade e os estáticos continuam valendo |
+
+Compatível = mesmo MAJOR, e o MINOR declarado pelo tema é menor ou igual ao da vitrine.
+
+**Para quem contribui com a vitrine:** mudar um modelo de visão ou um template embutido é mudar a API do tema. Atualize o catálogo do blueprint, a versão da API e as notas no mesmo PR.
+
+---
+
+## 4. O que o template recebe
+
+Cada página recebe `page` (identidade, SEO, navegação e modo da busca) e o modelo da própria página (`home`, `search`, `offer` ou `gone`). O catálogo completo está em `view_models`, no blueprint.
+
+**Faça:**
+
+- trate `null` em todo campo opcional (`{% if offer.location.neighborhood %}`);
+- use as URLs prontas do modelo de visão (`offer.contact.whatsappUrl`, `offer.contact.listingUrl`, `card.url`);
+- respeite `page.search.textEnabled`: sem ele, não mostre o campo de texto;
+- use `{{ page.seo.headHtml | raw }}` dentro do `<head>` do `layout.liquid`;
+- use os filtros `money`, `area`, `pluralize` e `asset_url`.
+
+**Não faça:**
+
+- usar `raw` em qualquer campo que não termine em `Html`;
+- montar link de WhatsApp ou de contato a partir de dados crus. O contato **sempre** vai ao corretor e nunca à vitrine;
+- mostrar a localização com mais precisão do que a que chega no modelo;
+- remover o bloco de SEO (`headHtml`): é ele que traz a canônica no site do corretor ([ADR-004](../../docs/adr/adr-004-urls-canonica-e-indexacao.md)).
+
+---
+
+## 5. O que o tema não pode
+
+- **JavaScript:** o tema não serve `.js`, e a CSP só libera os scripts embutidos da vitrine. Script inline também é bloqueado.
+- **Estilo inline** (`style="..."`): bloqueado pela CSP. Use o CSS em `static/`.
+- **Código no servidor:** Liquid não executa JavaScript. `include` e `render` só alcançam os diretórios de templates.
+- **Painel:** o painel não usa os templates nem o CSS do tema.
+- **Arquivos fora da lista:** `static/` aceita só `css`, `png`, `jpg`, `jpeg`, `webp`, `avif`, `ico`, `svg` e `woff2`.
+
+---
+
+## 6. Acessibilidade e qualidade
+
+- Contraste WCAG AA. Se as cores do `theme.json` reprovam, o log avisa.
+- Foco visível, rótulos em todos os campos, ordem de tabulação lógica.
+- Páginas que funcionam sem JavaScript e são legíveis no celular.
+- Fotos com `alt`, `width` e `height`, que vêm prontos do modelo de visão, e `loading="lazy"`.
+- Selo opcional "feita com Imobiliária Aberta" (`madeWithBadge`). A vitrine nunca se apresenta como site oficial do projeto.
+
+---
+
+## 7. Checklist de segurança
+
+Use este checklist em todo PR que toque templates públicos, `assets/`, `src/views/` ou o carregamento do tema, e ao revisar um tema de terceiros.
+
+- [ ] Nenhum `raw` fora de campos `*Html`.
+- [ ] Nenhum `<script>`, `on*=""` ou `style=""` nos templates.
+- [ ] Os links de contato vêm de `offer.contact` e levam ao corretor.
+- [ ] As URLs do `theme.json` são `https:` ou caminhos relativos.
+- [ ] O modelo de visão novo ou alterado não expõe payload, config ou dados do painel, e está no catálogo do blueprint.
+- [ ] A resposta de `/tema/*` mantém a CSP com `sandbox` e o `nosniff`, e recusa extensões fora da lista.
+- [ ] A mudança na API do tema subiu a versão certa (MINOR ou MAJOR) e entrou nas notas da versão.
