@@ -93,7 +93,7 @@ O passo a passo, os alvos do `Makefile` e as armadilhas conhecidas estão no [gu
 
 ## Manutenção
 
-Este é um projeto **mantido pela comunidade**. O mantenedor do Imobiliária Aberta cuida do contrato do feed, mas não garante suporte, prazos nem evolução desta vitrine. Contribuições são bem-vindas: abra uma issue para propor mudanças, ou procure as marcadas como `good first issue`.
+Este é um projeto **mantido pela comunidade**. O mantenedor do Imobiliária Aberta cuida do contrato do feed, mas não garante suporte, prazos nem evolução desta vitrine. Contribuições são bem-vindas: leia o [guia de contribuição](CONTRIBUTING.md), abra uma issue para propor mudanças, ou procure as marcadas como `good first issue`. Vulnerabilidades seguem o [SECURITY.md](SECURITY.md).
 
 ## Licença
 
