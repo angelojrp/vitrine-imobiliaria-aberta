@@ -4,7 +4,7 @@ Vitrine regional de imóveis para **desenvolvedores** que instalam, personalizam
 
 Com ela, você monta o portal imobiliário da sua cidade ou região, reunindo as ofertas dos corretores e imobiliárias que já usam o Imobiliária Aberta. Cada site continua sendo do corretor. A vitrine lê as ofertas que ele autorizou divulgar e leva o visitante de volta ao site ou ao WhatsApp dele.
 
-> **Status:** em planejamento. Ainda não há código para instalar. A hospedagem e a stack estão definidas no [ADR-001](docs/adr/adr-001-hospedagem-e-stack.md): VPS com Docker Compose, Node.js com TypeScript, Fastify, PostgreSQL (também na busca) e um worker para a leitura dos feeds. Acompanhe as [issues](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues) e veja abaixo como contribuir.
+> **Status:** em desenvolvimento. O esqueleto da aplicação existe (página inicial, worker, migrações e CI), mas a vitrine ainda não lê feeds nem tem painel: não há versão para instalar. A hospedagem e a stack estão definidas no [ADR-001](docs/adr/adr-001-hospedagem-e-stack.md): VPS com Docker Compose, Node.js com TypeScript, Fastify, PostgreSQL (também na busca) e um worker para a leitura dos feeds. Acompanhe as [issues](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues) e veja abaixo como contribuir.
 
 ## Para quem é
 
@@ -78,6 +78,17 @@ A documentação de arquitetura tem três camadas:
 - **[Handbooks](architecture/handbook/README.md):** passos, checklists e "faça / não faça" para quem vai codificar ou criar um tema.
 
 Antes de contribuir com código, leia o [`AGENTS.md`](AGENTS.md) e o handbook do escopo da sua tarefa.
+
+## Desenvolvimento
+
+Com Docker, `make` e `git` instalados, um comando sobe o ambiente local:
+
+```sh
+make up        # banco, migrações, web e worker; a página inicial abre em http://localhost:3000
+make check     # lint, tipos, testes com PostgreSQL e docs-check, como no CI
+```
+
+O passo a passo, os alvos do `Makefile` e as armadilhas conhecidas estão no [guia de desenvolvimento](docs/desenvolvimento.md).
 
 ## Manutenção
 

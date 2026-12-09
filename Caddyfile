@@ -1,0 +1,8 @@
+# Perfil proxy: HTTPS automático para o domínio de PUBLIC_URL (ex.: https://vitrine.example.com).
+{$PUBLIC_URL} {
+	encode zstd gzip
+	reverse_proxy web:3000
+	log {
+		output stdout
+	}
+}

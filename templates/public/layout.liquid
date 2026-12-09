@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ page.seo.title }} | {{ page.site.name }}</title>
+</head>
+<body>
+  <header>
+    <a href="{{ page.nav.homeUrl }}">{{ page.site.name }}</a>
+  </header>
+  <main id="conteudo">
+    {% block content %}{% endblock %}
+  </main>
+  <footer>
+    <p>Feita com Imobiliária Aberta.</p>
+  </footer>
+</body>
+</html>

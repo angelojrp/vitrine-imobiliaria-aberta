@@ -2,7 +2,7 @@
 
 Guia prático para os templates públicos, o tema embutido, os modelos de visão e a criação de temas por quem opera uma vitrine. Fonte normativa: [`../blueprint/blueprint-tema.yaml`](../blueprint/blueprint-tema.yaml). Leia este handbook **antes** de mexer em `templates/public/`, `assets/` ou `src/views/`, ou de criar um tema.
 
-> **Status:** ainda não há código. O catálogo de templates e de modelos de visão é a proposta da versão 1.0 da API do tema. A #9 o confirma antes da primeira versão publicada.
+> **Status:** o esqueleto (#3) criou o motor Liquid com a lista de diretórios (`THEME_DIR/templates` antes de `templates/public/`) e os templates embutidos `layout.liquid` e `home.liquid`, com um subconjunto dos modelos de visão. O catálogo de templates e de modelos de visão é a proposta da versão 1.0 da API do tema. A #9 o confirma antes da primeira versão publicada.
 
 ---
 

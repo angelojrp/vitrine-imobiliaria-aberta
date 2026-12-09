@@ -1,0 +1,77 @@
+# Guia de desenvolvimento
+
+Como rodar a vitrine na sua máquina, testar e contribuir com código. As regras de arquitetura ficam nos [handbooks](../architecture/handbook/README.md): leia o do escopo da sua tarefa antes de codificar.
+
+## Pré-requisitos
+
+Só três ferramentas no host:
+
+- **Docker** Engine 24+ com o Docker Compose v2;
+- **make**;
+- **git**.
+
+O Node.js 24 roda dentro do contêiner `tools`. Se você preferir usar o Node.js do host, rode `nvm use` (há um `.nvmrc`) e passe `RUN=` aos alvos, como faz o CI.
+
+## Subir o ambiente
+
+```sh
+git clone https://github.com/angelojrp/vitrine-imobiliaria-aberta.git
+cd vitrine-imobiliaria-aberta
+make up
+```
+
+O `make up`:
+
+1. cria o `.env` a partir do `.env.example`, se ele não existir;
+2. constrói a imagem da aplicação a partir do código local (`vitrine-imobiliaria-aberta:dev`);
+3. sobe o `db` (PostgreSQL 18), roda o `migrate` (execução única) e, depois dele, o `web` e o `worker`;
+4. espera os healthchecks passarem.
+
+A página inicial abre em <http://localhost:3000> e a saúde em <http://localhost:3000/healthz>. A porta fica só em `127.0.0.1`; mude com `WEB_PORT` no `.env`.
+
+Depois de mudar o código, rode `make up` de novo: ele reconstrói a imagem e recria os serviços alterados.
+
+## Comandos
+
+| Comando | O que faz |
+| --- | --- |
+| `make up` | Sobe o ambiente local |
+| `make down` | Para o ambiente, mantendo o banco |
+| `make clean` | Para o ambiente e apaga o banco de desenvolvimento |
+| `make logs` / `make ps` | Logs e estado dos serviços |
+| `make install` | Reinstala as dependências (`npm ci` no contêiner `tools`); os alvos abaixo já instalam quando faltam ou quando o `package-lock.json` muda |
+| `make lint` / `make format` | Biome: confere ou corrige lint e formatação |
+| `make typecheck` | `tsc --noEmit` |
+| `make test` | Vitest com cobertura, contra o banco de testes `db-test` |
+| `make docs-check` | Links relativos e âncoras dos Markdown e caminhos citados nos blueprints |
+| `make check` | `lint`, `typecheck`, `test` e `docs-check`, como no CI |
+| `make build` | Compila para `dist/` |
+| `make image` | Constrói só a imagem |
+| `make db-generate` | Gera a migração SQL a partir do schema Drizzle |
+| `make ibge` | Atualiza `data/ibge/` e gera a migração dos municípios ([ADR-005](adr/adr-005-municipios-pela-tabela-do-ibge.md)) |
+
+`make help` lista todos os alvos.
+
+## Testes
+
+- Os testes ficam em `test/` e usam o Vitest. As rotas são testadas com `fastify.inject()` sobre `buildApp()`.
+- O banco de testes é o serviço `db-test`, separado do banco de desenvolvimento e sem volume: cada arquivo de teste que usa o banco apaga o schema e aplica as migrações do zero.
+- A cobertura mínima é de 70% no geral e de 90% nos módulos de cifragem, SSRF, leitura do feed, autenticação e autorização. O CI falha abaixo disso.
+- Use dados fictícios: domínios `example.com` ou `.test`, nomes e telefones inventados.
+
+## Banco e migrações
+
+1. Altere o schema em `src/db/schema.ts`.
+2. Rode `make db-generate` e **revise o SQL** gerado em `drizzle/`.
+3. Para SQL que o Drizzle não gera (extensões, dados), use `npx drizzle-kit generate --custom --name <nome>` dentro do `tools` e escreva o SQL no arquivo criado.
+
+Só o serviço `migrate` aplica migrações (`node dist/cli.js migrate`). O `web` e o `worker` nunca migram.
+
+## Armadilhas conhecidas
+
+- **`POSTGRES_PASSWORD` obrigatória.** O Compose recusa subir sem ela. O `make` cria o `.env` com um valor fictício; em produção, troque por uma senha forte.
+- **Senha trocada depois do primeiro `make up`.** O PostgreSQL só lê `POSTGRES_PASSWORD` ao criar o volume. Para trocar a senha local, rode `make clean` e suba de novo.
+- **`PUBLIC_URL` com `http://`.** A aplicação só aceita `http://` para `localhost`, `127.0.0.1` e domínios `.test`. O `compose.dev.yaml` já usa `http://localhost:3000`.
+- **Pasta `theme/`.** O `web` monta `./theme` em `/theme`, somente leitura. O `make up` cria a pasta vazia, que fica fora do Git; sem `theme/templates/`, vale só o tema embutido.
+- **`node_modules` do host.** O contêiner `tools` grava `node_modules/` e `dist/` na pasta do projeto com o seu usuário. Se você alternar entre o Node.js do host e o contêiner, rode `make install` de novo.
+- **Prettier ou outro formatador.** O projeto usa só o Biome, e só para TypeScript e JSON. Markdown e YAML não são reformatados.
