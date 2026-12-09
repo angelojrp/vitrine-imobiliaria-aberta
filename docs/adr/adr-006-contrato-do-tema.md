@@ -1,8 +1,8 @@
 # ADR-006 — Contrato do tema
 
-- **Status:** Proposto
+- **Status:** Aceito
 - **Data:** 2026-12-09
-- **Deciders:** a confirmar na revisão do PR da issue #15
+- **Deciders:** angelojrp (dono do produto)
 - **Escopo:** transversal
 - **Relacionado:** [ADR-001](adr-001-hospedagem-e-stack.md) (itens 2 e 9), [ADR-002](adr-002-autenticacao-e-papeis-do-painel.md), issue [#15](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/15), issue [#9](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/9)
 

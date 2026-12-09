@@ -1,8 +1,8 @@
 # ADR-005 — Municípios pela tabela do IBGE
 
-- **Status:** Proposto
+- **Status:** Aceito
 - **Data:** 2026-12-09
-- **Deciders:** a confirmar na revisão do PR da issue #15
+- **Deciders:** angelojrp (dono do produto)
 - **Escopo:** backend
 - **Relacionado:** [ADR-001](adr-001-hospedagem-e-stack.md) (itens 3 e 7), [ADR-004](adr-004-urls-canonica-e-indexacao.md), issue [#15](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/15), issues [#5](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/5), [#6](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/6) e [#8](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/8)
 
