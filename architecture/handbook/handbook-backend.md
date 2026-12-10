@@ -240,6 +240,7 @@ O `AUTH_MODE` só muda **como** a pessoa entra e **de onde** vem o papel. Permis
 ## 8. Logs *(planned)*
 
 - Use o logger do Fastify (pino). Os caminhos redigidos estão no blueprint (`logging`).
+- Registre erros como `{ err }`: o serializador de `src/logger.ts` tira os parâmetros das consultas do Drizzle que falharam. Não ponha o erro do banco, a mensagem dele ou `params` em outro campo do log.
 - Nas rotas públicas, registre o método, o padrão da rota, o status e a duração. Não registre o IP do visitante nem a query string.
 - Nunca registre chave, senha, código, token, cookie ou o corpo cru de uma resposta do feed.
 

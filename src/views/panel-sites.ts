@@ -170,13 +170,13 @@ export interface SiteDetailView extends SiteRowView {
   maxMessageLength: number;
 }
 
-export function siteDetail(site: SiteDetail, now: Date, revocationFailed: boolean): SiteDetailView {
+export function siteDetail(site: SiteDetail, now: Date): SiteDetailView {
   const closed = CLOSED_STATUSES.includes(site.status);
   const keyState: SiteDetailView["keyState"] = !closed
     ? "active"
     : site.revocationPending
       ? "revocation_pending"
-      : revocationFailed
+      : site.revocationFailedAt !== null
         ? "revocation_failed"
         : "revoked";
   const leased = site.leaseUntil !== null && site.leaseUntil.getTime() > now.getTime();

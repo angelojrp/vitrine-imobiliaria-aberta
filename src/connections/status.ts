@@ -60,7 +60,9 @@ export async function connectionStatusFor(
 
 /**
  * Limite por token em memória: janela fixa, com teto de entradas para não crescer sem
- * limite (o limite por IP vem antes). A chave é o hash do token, nunca o token.
+ * limite (o limite por IP vem antes). A chave é o hash do token, nunca o token. Cheio,
+ * o mapa descarta as janelas vencidas e depois a usada há mais tempo: um token usado
+ * sem parar fica entre as recentes, e muitos tokens novos não zeram o seu contador.
  */
 export class TokenRateLimiter {
   private readonly windows = new Map<string, { start: number; count: number }>();
@@ -74,20 +76,26 @@ export class TokenRateLimiter {
   /** true se o pedido cabe no limite (e o conta). */
   allow(key: string, now = Date.now()): boolean {
     const current = this.windows.get(key);
+    // Reinsere para manter a ordem do Map do menos ao mais recentemente usado.
+    if (current) this.windows.delete(key);
     if (!current || now - current.start >= this.windowMs) {
-      if (!current && this.windows.size >= this.maxEntries) this.prune(now);
-      // Ainda cheio (muitos tokens numa janela): recomeça; o limite por IP segue valendo.
-      if (!current && this.windows.size >= this.maxEntries) this.windows.clear();
+      if (!current && this.windows.size >= this.maxEntries) this.evict(now);
       this.windows.set(key, { start: now, count: 1 });
       return true;
     }
     current.count++;
+    this.windows.set(key, current);
     return current.count <= this.max;
   }
 
-  private prune(now: number): void {
+  private evict(now: number): void {
     for (const [key, window] of this.windows) {
       if (now - window.start >= this.windowMs) this.windows.delete(key);
+    }
+    while (this.windows.size >= this.maxEntries) {
+      const oldest = this.windows.keys().next().value;
+      if (oldest === undefined) break;
+      this.windows.delete(oldest);
     }
   }
 }

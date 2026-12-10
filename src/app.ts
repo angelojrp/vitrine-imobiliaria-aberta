@@ -7,6 +7,7 @@ import type { Config, ConnectionApproval, MarketplaceConfig } from "./config.js"
 import { CONNECT_PATH, clientIdFor, resolveMarketplace } from "./connections/documents.js";
 import type { Keyring } from "./crypto/keyring.js";
 import type { Db } from "./db/client.js";
+import { LOG_SERIALIZERS } from "./logger.js";
 import type { SafeFetch } from "./net/safe-fetch.js";
 import { panelCookieNames } from "./routes/panel/context.js";
 import { panelRoutes } from "./routes/panel/index.js";
@@ -85,6 +86,8 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     logger: {
       level: deps.config.logLevel,
       redact: { paths: LOG_REDACT_PATHS, censor: "[redigido]" },
+      // Sem os parâmetros das consultas que falharam (hash de senha, segredo cifrado).
+      serializers: LOG_SERIALIZERS,
       ...(deps.logStream ? { stream: deps.logStream } : {}),
     },
     // O log por requisição é feito abaixo, sem IP e sem query string (ADR-003).

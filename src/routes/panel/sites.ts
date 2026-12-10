@@ -1,5 +1,4 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
-import { listAudit } from "../../audit/log.js";
 import type { LoadedSession } from "../../auth/sessions.js";
 import { hasPermission, type Permission } from "../../authz/permissions.js";
 import {
@@ -82,28 +81,6 @@ type IdRequest = FastifyRequest<{ Params: { id: string } }>;
 export async function siteRoutes(app: FastifyInstance, ctx: PanelContext) {
   const role = (request: FastifyRequest) => (request.panelSession as LoadedSession).account.role;
 
-  /** A última tentativa de revogação desistiu (pela auditoria do site). */
-  const revocationFailed = async (id: string) => {
-    const [failed] = (
-      await listAudit(ctx.db, {
-        targetType: "site",
-        targetId: id,
-        action: "site.revocation_failed",
-        limit: 1,
-      })
-    ).rows;
-    if (!failed) return false;
-    const [revoked] = (
-      await listAudit(ctx.db, {
-        targetType: "site",
-        targetId: id,
-        action: "site.key_revoked",
-        limit: 1,
-      })
-    ).rows;
-    return !revoked || revoked.id < failed.id;
-  };
-
   const renderSite = async (
     request: FastifyRequest,
     reply: FastifyReply,
@@ -114,7 +91,7 @@ export async function siteRoutes(app: FastifyInstance, ctx: PanelContext) {
     const site = await getSite(ctx.db, id);
     if (!site) return renderList(request, reply, 404, ERROR_MESSAGES.not_found);
     const now = ctx.now();
-    const view = siteDetail(site, now, await revocationFailed(site.id));
+    const view = siteDetail(site, now);
     return renderPanel(ctx, reply, status, "site", {
       shell: sessionLayout(ctx, request, view.host, SITES_PATH),
       site: view,

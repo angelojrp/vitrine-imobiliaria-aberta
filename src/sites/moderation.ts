@@ -135,6 +135,7 @@ export async function changeStatus(
               leaseUntil: null,
               revocationPending: site.hasKey,
               revocationAttempts: 0,
+              revocationFailedAt: null,
             }
           : {}),
         ...(action === "reactivate" ? { nextReadAt: now } : {}),
@@ -282,6 +283,7 @@ export interface SiteDetail extends SiteSummary {
   keyLast4: string | null;
   hasKey: boolean;
   revocationAttempts: number;
+  revocationFailedAt: Date | null;
   termsVersion: string;
   termsAcceptedAt: Date;
   connectedAt: Date;
@@ -302,6 +304,7 @@ export async function getSite(db: Db, id: string): Promise<SiteDetail | null> {
       keyLast4: siteConnections.keyLast4,
       hasKey: sql<boolean>`${siteConnections.keyCiphertext} is not null`,
       revocationAttempts: siteConnections.revocationAttempts,
+      revocationFailedAt: siteConnections.revocationFailedAt,
       termsVersion: siteConnections.termsVersion,
       termsAcceptedAt: siteConnections.termsAcceptedAt,
       connectedAt: siteConnections.connectedAt,

@@ -134,7 +134,13 @@ async function finish(
   return db.transaction(async (tx) => {
     const updated = await tx
       .update(siteConnections)
-      .set({ keyCiphertext: null, keyLast4: null, revocationPending: false, updatedAt: now })
+      .set({
+        keyCiphertext: null,
+        keyLast4: null,
+        revocationPending: false,
+        revocationFailedAt: action === "site.revocation_failed" ? now : null,
+        updatedAt: now,
+      })
       .where(
         and(
           eq(siteConnections.id, id),

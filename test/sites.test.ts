@@ -220,10 +220,22 @@ describe("GET /api/conexoes/status", () => {
     expect(limiter.allow("a", 1)).toBe(true);
     expect(limiter.allow("a", 2)).toBe(false);
     expect(limiter.allow("a", 1000)).toBe(true);
-    // Cheio: limpa as janelas vencidas e, se ainda cheio, recomeça.
+    // Cheio: limpa as janelas vencidas e, se ainda cheio, descarta a menos recente.
     expect(limiter.allow("b", 1001)).toBe(true);
     expect(limiter.allow("c", 1002)).toBe(true);
     expect(limiter.allow("a", 1003)).toBe(true);
+  });
+
+  it("muitos tokens novos não zeram o contador do token em uso", () => {
+    const limiter = new TokenRateLimiter(3, 60_000, 100);
+    let now = 0;
+    for (let i = 0; i < 3; i++) expect(limiter.allow("abusado", now++)).toBe(true);
+    for (let i = 0; i < 1000; i++) {
+      limiter.allow(`aleatorio-${i}`, now++);
+      // O token abusado continua pedindo e segue recusado.
+      if (i % 50 === 0) expect(limiter.allow("abusado", now++)).toBe(false);
+    }
+    expect(limiter.allow("abusado", now)).toBe(false);
   });
 });
 
@@ -429,6 +441,13 @@ describe("moderação no painel", () => {
     const later = await activeAccount(ctx, "oper2", "operator");
     const page = await later.browser.get(`/painel/sites/${site.id}`);
     expect(page.body).toContain("não conseguiu revogar a chave");
+
+    // A auditoria é podada (AUDIT_RETENTION_DAYS); o aviso vem da conexão e continua.
+    expect((await siteRow(site.id))?.revocationFailedAt).not.toBeNull();
+    await ctx.database.db.delete(auditLog);
+    const pruned = await later.browser.get(`/painel/sites/${site.id}`);
+    expect(pruned.body).toContain("não conseguiu revogar a chave");
+    expect(pruned.body).toContain("Revogação sem sucesso");
   });
 
   it("chave que não decifra (chave mestra perdida): desiste na hora e audita", async () => {
