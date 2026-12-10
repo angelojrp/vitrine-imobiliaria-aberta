@@ -7,8 +7,13 @@
 # As variáveis ficam no .env (copie do .env.example). Veja o handbook de infra.
 name: vitrine
 
+# A URL não leva credenciais nem nome do banco: o postgres.js lê PGUSER, PGPASSWORD e
+# PGDATABASE crus, então a senha pode ter /, #, %, @ ou : sem codificação.
 x-app-environment: &app-environment
-  DATABASE_URL: postgres://${POSTGRES_USER:-vitrine}:${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}@db:5432/${POSTGRES_DB:-vitrine}
+  DATABASE_URL: postgres://db:5432
+  PGUSER: ${POSTGRES_USER:-vitrine}
+  PGPASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
+  PGDATABASE: ${POSTGRES_DB:-vitrine}
 
 x-logging: &logging
   driver: local

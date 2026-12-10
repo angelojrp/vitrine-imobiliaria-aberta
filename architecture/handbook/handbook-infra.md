@@ -28,12 +28,12 @@ O [`compose.yaml`](../../compose.yaml) é o arquivo de produção. O [`compose.d
 | `worker` | `node dist/worker.js` | — | Healthcheck `node dist/cli.js healthcheck worker` (batimento com menos de 2 minutos) |
 | `caddy` | `caddy:2.11`, perfil `proxy` | 80 e 443 | [`Caddyfile`](../../Caddyfile) com HTTPS automático para `PUBLIC_URL` |
 
-`web` e `worker` esperam o `migrate` terminar com sucesso (`service_completed_successfully`). O `DATABASE_URL` dos três é montado pelo Compose a partir de `POSTGRES_USER`, `POSTGRES_PASSWORD` e `POSTGRES_DB`.
+`web` e `worker` esperam o `migrate` terminar com sucesso (`service_completed_successfully`). O `DATABASE_URL` dos três é `postgres://db:5432`, sem credenciais. O Compose passa `POSTGRES_USER`, `POSTGRES_PASSWORD` e `POSTGRES_DB` como `PGUSER`, `PGPASSWORD` e `PGDATABASE`, que o postgres.js lê quando a URL não os traz. Assim a senha pode ter `/`, `#`, `%`, `@` ou `:` sem codificação.
 
 Com o perfil `proxy`, a porta do `web` continua publicada em `127.0.0.1`, porque o Compose não remove uma porta por perfil. Ela não fica exposta para fora do servidor.
 
 **Faça:** use `read_only: true`, `tmpfs: /tmp`, `cap_drop: [ALL]` e `no-new-privileges` em `web`, `worker` e `migrate`; ative a rotação de logs do Docker; prefira `FEED_KEYS_FILE` com os secrets do Docker.
-**Não faça:** publicar a porta do banco; aplicar migração no `web` ou no `worker`; pôr o tema, o `.env` ou chaves dentro da imagem; instalar `curl` na imagem só para o healthcheck (use `node dist/cli.js healthcheck`).
+**Não faça:** pôr a senha do banco dentro do `DATABASE_URL` no Compose (caracteres como `/`, `#` e `%` quebram a URL); publicar a porta do banco; aplicar migração no `web` ou no `worker`; pôr o tema, o `.env` ou chaves dentro da imagem; instalar `curl` na imagem só para o healthcheck (use `node dist/cli.js healthcheck`).
 
 ---
 

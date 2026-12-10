@@ -91,7 +91,7 @@ compose:
         - "Com perfil proxy, o Caddy fala com ele pela rede interna; a porta em 127.0.0.1 continua publicada, porque o Compose não remove porta por perfil, e não fica exposta para fora do servidor."
         - "THEME_DIR montado somente leitura (./theme:/theme:ro)."
         - "restart: unless-stopped; healthcheck node dist/cli.js healthcheck web (/healthz)."
-        - "DATABASE_URL montada pelo Compose a partir de POSTGRES_USER, POSTGRES_PASSWORD e POSTGRES_DB (também no worker e no migrate)."
+        - "DATABASE_URL=postgres://db:5432, sem credenciais; o Compose passa POSTGRES_USER, POSTGRES_PASSWORD e POSTGRES_DB como PGUSER, PGPASSWORD e PGDATABASE (também no worker e no migrate), para que a senha não precise de codificação na URL."
     worker:
       rules:
         - "restart: unless-stopped; healthcheck node dist/cli.js healthcheck worker, pelo batimento em worker_state (ADR-001, item 4)."
