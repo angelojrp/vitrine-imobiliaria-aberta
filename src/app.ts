@@ -1,20 +1,44 @@
 import Fastify, { type FastifyInstance, LogController } from "fastify";
-import type { Config } from "./config.js";
+import type { DestinationStream } from "pino";
+import type { Config, ConnectionApproval, MarketplaceConfig } from "./config.js";
+import { CONNECT_PATH, resolveMarketplace } from "./connections/documents.js";
+import type { Keyring } from "./crypto/keyring.js";
+import type { Db } from "./db/client.js";
+import type { SafeFetch } from "./net/safe-fetch.js";
+import { connectionRoutes } from "./routes/public/connections.js";
 import { healthRoutes } from "./routes/public/health.js";
 import { homeRoutes } from "./routes/public/home.js";
+import { legalRoutes } from "./routes/public/legal.js";
 import { themeRoutes } from "./routes/public/theme.js";
 import { registerSecurityHeaders } from "./security/headers.js";
 import { createPublicEngine } from "./theme/engine.js";
 import { type LoadedTheme, loadTheme } from "./theme/identity.js";
 import { BUILTIN_ASSETS, buildPresentation } from "./theme/presentation.js";
-import { buildPageView } from "./views/page.js";
+import { buildPageView, type PageContext } from "./views/page.js";
+
+/** O que a conexão dos sites precisa (ADR-008): banco, cifragem e cliente seguro. */
+export interface ConnectionDependencies {
+  db: Db;
+  keyring: Keyring;
+  safeFetch: SafeFetch;
+  publicUrl: string;
+  approval: ConnectionApproval;
+  marketplace: MarketplaceConfig;
+  /** Relógio (testes). */
+  now?: () => Date;
+}
 
 export interface AppDependencies {
-  config: Pick<Config, "logLevel" | "themeDir" | "searchTextEnabled" | "publicUrlIsHttps">;
+  config: Pick<Config, "logLevel" | "themeDir" | "searchTextEnabled" | "publicUrlIsHttps"> &
+    Partial<Pick<Config, "trustProxy">>;
   /** Confere se o banco responde (usado pelo /healthz). */
   checkDatabase: () => Promise<boolean>;
   /** Tema já carregado (testes); por padrão, lido de config.themeDir. */
   theme?: LoadedTheme;
+  /** Conexão dos sites; sem ela, /conectar e os documentos do protocolo não existem. */
+  connections?: ConnectionDependencies;
+  /** Destino do log (testes conferem que segredos não aparecem). */
+  logStream?: DestinationStream;
 }
 
 /** Caminhos redigidos no log (blueprint de backend, logging). */
@@ -29,14 +53,17 @@ export const LOG_REDACT_PATHS = [
  * inject().
  */
 export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> {
+  const trustProxy = deps.config.trustProxy ?? [];
   const app = Fastify({
     logger: {
       level: deps.config.logLevel,
       redact: { paths: LOG_REDACT_PATHS, censor: "[redigido]" },
+      ...(deps.logStream ? { stream: deps.logStream } : {}),
     },
     // O log por requisição é feito abaixo, sem IP e sem query string (ADR-003).
     logController: new LogController({ disableRequestLogging: true }),
-    trustProxy: false,
+    // Só o proxy confiável informa o IP do visitante (limite por IP de /conectar).
+    trustProxy: trustProxy.length > 0 ? trustProxy : false,
   });
 
   app.addHook("onResponse", async (request, reply) => {
@@ -60,6 +87,30 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     themeAssetUrl: presentation.themeAssetUrl,
   });
 
+  const connections = deps.connections;
+  const availability = connections
+    ? resolveMarketplace({
+        publicUrl: connections.publicUrl,
+        marketplace: connections.marketplace,
+        siteName: theme.identity.name,
+        logoUrl: presentation.site.logoUrl,
+        legal: theme.identity.legal,
+      })
+    : null;
+  if (availability && !availability.available) {
+    app.log.warn(
+      { missing: availability.missing },
+      "conexão de sites indisponível: configure no theme.json o que falta",
+    );
+  }
+  const connectUrl = availability?.available ? CONNECT_PATH : null;
+  const pageContext = (currentPath: string): PageContext => ({
+    currentPath,
+    searchTextEnabled: deps.config.searchTextEnabled,
+    site: presentation.site,
+    connectUrl,
+  });
+
   /** Página de status (404, 500) pelo tema; texto puro se o template falhar. */
   const renderStatusPage = async (
     template: "not-found" | "error",
@@ -67,10 +118,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     currentPath: string,
   ): Promise<string | null> => {
     try {
-      const page = buildPageView(
-        { currentPath, searchTextEnabled: deps.config.searchTextEnabled, site: presentation.site },
-        title,
-      );
+      const page = buildPageView(pageContext(currentPath), title);
       return await engine.renderFile(template, { page });
     } catch (err) {
       app.log.error({ err }, "falha ao renderizar a página de status");
@@ -82,6 +130,12 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     request.log.error({ err: error }, "erro na requisição");
     const status = (error as { statusCode?: number }).statusCode;
     const code = status !== undefined && status >= 400 && status < 500 ? status : 500;
+    if (code === 429) {
+      return reply
+        .code(429)
+        .type("text/plain; charset=utf-8")
+        .send("Muitos pedidos. Tente de novo em alguns minutos.");
+    }
     if (code === 500) {
       const path = request.url.split("?")[0] ?? "/";
       const html = await renderStatusPage("error", "Erro inesperado", path);
@@ -110,11 +164,25 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     themeStatic: theme.staticDir,
     builtinAssets: BUILTIN_ASSETS,
   });
-  await app.register(homeRoutes, {
-    engine,
-    searchTextEnabled: deps.config.searchTextEnabled,
-    presentation,
-  });
+  await app.register(homeRoutes, { engine, presentation, pageContext });
+  await app.register(legalRoutes, { engine, pageContext, pages: theme.legalPages });
+  if (connections && availability) {
+    await app.register(connectionRoutes, {
+      engine,
+      pageContext,
+      availability,
+      publicUrl: connections.publicUrl,
+      secureCookie: deps.config.publicUrlIsHttps,
+      flow: {
+        db: connections.db,
+        keyring: connections.keyring,
+        safeFetch: connections.safeFetch,
+        approval: connections.approval,
+        warn: (details, message) => app.log.warn(details, message),
+        ...(connections.now ? { now: connections.now } : {}),
+      },
+    });
+  }
   await app.register(healthRoutes, { checkDatabase: deps.checkDatabase });
 
   return app;

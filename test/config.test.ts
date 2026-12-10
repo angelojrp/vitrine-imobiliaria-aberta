@@ -1,9 +1,16 @@
+import { randomBytes } from "node:crypto";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { ConfigError, loadConfig } from "../src/config.js";
 
+const masterKey = randomBytes(32);
 const base = {
   DATABASE_URL: "postgres://vitrine:senha-ficticia@db.test:5432/vitrine",
   PUBLIC_URL: "https://vitrine.example.com",
+  FEED_KEYS: `k1:${masterKey.toString("base64")}`,
+  FEED_KEY_ACTIVE: "k1",
 };
 
 function problemsOf(env: Record<string, string>): string[] {
@@ -26,6 +33,12 @@ describe("loadConfig", () => {
       logLevel: "info",
       themeDir: null,
       searchTextEnabled: true,
+      masterKeys: [{ id: "k1", key: masterKey }],
+      masterKeyActive: "k1",
+      feedAllowPrivate: false,
+      connectionApproval: "manual",
+      marketplace: { name: null, regionStates: [], regionCities: [] },
+      trustProxy: [],
     });
   });
 
@@ -90,5 +103,92 @@ describe("loadConfig", () => {
     expect(loadConfig({ ...base, PUBLIC_URL: "https://vitrine.example.com/" }).publicUrl).toBe(
       "https://vitrine.example.com",
     );
+  });
+
+  it("exige a chave mestra e não ecoa o valor", () => {
+    const { FEED_KEYS: _, FEED_KEY_ACTIVE: __, ...noKeys } = base;
+    expect(problemsOf(noKeys)).toEqual([
+      "FEED_KEYS: obrigatória (ou FEED_KEYS_FILE); gere com `node dist/cli.js generate-key`",
+      "FEED_KEY_ACTIVE: obrigatória",
+    ]);
+    const short = randomBytes(16).toString("base64");
+    const invalid = problemsOf({ ...base, FEED_KEYS: `k1:${short}` });
+    expect(invalid).toEqual(["FEED_KEYS: chave 1: precisa ter 32 bytes"]);
+    expect(invalid.join()).not.toContain(short);
+    expect(problemsOf({ ...base, FEED_KEY_ACTIVE: "k2" })).toEqual([
+      "FEED_KEY_ACTIVE: o id não está em FEED_KEYS",
+    ]);
+  });
+
+  it("lê a chave de FEED_KEYS_FILE", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "vitrine-chaves-"));
+    try {
+      const file = path.join(dir, "feed_keys");
+      writeFileSync(file, `${base.FEED_KEYS}\n`);
+      const { FEED_KEYS: _, ...withoutInline } = base;
+      expect(loadConfig({ ...withoutInline, FEED_KEYS_FILE: file }).masterKeys[0]?.id).toBe("k1");
+      expect(problemsOf({ ...base, FEED_KEYS_FILE: file })).toEqual([
+        "FEED_KEYS: use FEED_KEYS ou FEED_KEYS_FILE, não as duas",
+      ]);
+      expect(
+        problemsOf({ ...withoutInline, FEED_KEYS_FILE: path.join(dir, "nao-existe") }),
+      ).toEqual(["FEED_KEYS_FILE: não foi possível ler o arquivo"]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("lê a conexão dos sites e a região", () => {
+    const config = loadConfig({
+      ...base,
+      CONNECTION_APPROVAL: "auto",
+      MARKETPLACE_NAME: "  Vitrine Fictícia  ",
+      MARKETPLACE_REGION_STATES: "ba, se,BA",
+      MARKETPLACE_REGION_CITIES: "2927408, 2800308",
+    });
+    expect(config.connectionApproval).toBe("auto");
+    expect(config.marketplace).toEqual({
+      name: "Vitrine Fictícia",
+      regionStates: ["BA", "SE"],
+      regionCities: [2927408, 2800308],
+    });
+    expect(problemsOf({ ...base, CONNECTION_APPROVAL: "sempre" })).toEqual([
+      "CONNECTION_APPROVAL: valor inválido",
+    ]);
+    expect(problemsOf({ ...base, MARKETPLACE_NAME: "x".repeat(101) })).toEqual([
+      "MARKETPLACE_NAME: valor inválido",
+    ]);
+    expect(
+      problemsOf({
+        ...base,
+        MARKETPLACE_REGION_STATES: "Bahia",
+        MARKETPLACE_REGION_CITIES: "123",
+      }).map((p) => p.split(":")[0]),
+    ).toEqual(["MARKETPLACE_REGION_STATES", "MARKETPLACE_REGION_CITIES"]);
+  });
+
+  it("FEED_ALLOW_PRIVATE só com PUBLIC_URL local ou .test", () => {
+    expect(problemsOf({ ...base, FEED_ALLOW_PRIVATE: "true" })).toEqual([
+      "FEED_ALLOW_PRIVATE: só em desenvolvimento e testes (PUBLIC_URL em localhost ou .test)",
+    ]);
+    const local = loadConfig({
+      ...base,
+      PUBLIC_URL: "http://localhost:3000",
+      FEED_ALLOW_PRIVATE: "true",
+    });
+    expect(local.feedAllowPrivate).toBe(true);
+  });
+
+  it("TRUST_PROXY aceita endereços e faixas", () => {
+    expect(loadConfig({ ...base, TRUST_PROXY: "10.0.0.2, 172.18.0.0/16,::1" }).trustProxy).toEqual([
+      "10.0.0.2",
+      "172.18.0.0/16",
+      "::1",
+    ]);
+    for (const value of ["proxy.example.com", "10.0.0.0/33", "10.0.0.0/8/1", "::1/x"]) {
+      expect(problemsOf({ ...base, TRUST_PROXY: value })).toEqual([
+        "TRUST_PROXY: use endereços IP ou faixas CIDR separados por vírgula",
+      ]);
+    }
   });
 });

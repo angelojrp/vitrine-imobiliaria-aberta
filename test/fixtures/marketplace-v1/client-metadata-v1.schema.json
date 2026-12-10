@@ -1,0 +1,187 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Documento de metadados do cliente (marketplace) · protocolo de conexão a marketplaces 1",
+  "description": "Documento de metadados do cliente publicado pelo marketplace no endereço do client_id. Campos desconhecidos são ignorados. Publicado em <client_id>. Gerado por npm run marketplace:schema a partir de src/marketplace/protocol.ts.",
+  "type": "object",
+  "required": [
+    "client_id",
+    "client_name",
+    "client_uri",
+    "policy_uri",
+    "redirect_uris",
+    "scope",
+    "imobiliaria_aberta"
+  ],
+  "properties": {
+    "client_id": {
+      "type": "string",
+      "pattern": "^https://[^\\s]+$",
+      "maxLength": 2000,
+      "description": "Endereço exato deste documento."
+    },
+    "client_name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100,
+      "description": "Nome do marketplace, mostrado como informado por ele."
+    },
+    "client_uri": {
+      "type": "string",
+      "pattern": "^https://[^\\s]+$",
+      "maxLength": 2000,
+      "description": "Página inicial do marketplace, na origem do client_id."
+    },
+    "policy_uri": {
+      "type": "string",
+      "pattern": "^https://[^\\s]+$",
+      "maxLength": 2000,
+      "description": "Política de privacidade do marketplace."
+    },
+    "logo_uri": {
+      "type": "string",
+      "pattern": "^https://[^\\s]+$",
+      "maxLength": 2000,
+      "description": "Logotipo, na origem do client_id. A instalação pode não mostrar."
+    },
+    "redirect_uris": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^https://[^\\s]+$",
+        "maxLength": 2000,
+        "description": "Endereço de retorno, na origem do client_id."
+      },
+      "minItems": 1,
+      "maxItems": 10,
+      "uniqueItems": true,
+      "description": "Endereços de retorno aceitos, comparados por igualdade exata."
+    },
+    "scope": {
+      "type": "string",
+      "pattern": "(^| )feed\\.read( |$)",
+      "maxLength": 200,
+      "description": "Escopos que o marketplace pede, separados por espaço. Precisa conter \"feed.read\"."
+    },
+    "grant_types": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "contains": {
+        "const": "authorization_code"
+      },
+      "description": "Se presente, contém \"authorization_code\"."
+    },
+    "response_types": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "contains": {
+        "const": "code"
+      },
+      "description": "Se presente, contém \"code\"."
+    },
+    "token_endpoint_auth_method": {
+      "type": "string",
+      "const": "none",
+      "description": "Se presente, none: cliente público, sem segredo."
+    },
+    "imobiliaria_aberta": {
+      "type": "object",
+      "required": ["protocol_versions", "capabilities", "connection_status_endpoint"],
+      "properties": {
+        "protocol_versions": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,3}$"
+          },
+          "minItems": 1,
+          "maxItems": 10,
+          "uniqueItems": true,
+          "contains": {
+            "const": "1"
+          },
+          "description": "Versões do protocolo que o marketplace implementa. Precisa conter \"1\"."
+        },
+        "capabilities": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+          },
+          "minItems": 1,
+          "maxItems": 32,
+          "uniqueItems": true,
+          "contains": {
+            "const": "feed.read"
+          },
+          "description": "O que o marketplace implementa. Na versão 1, precisa conter \"feed.read\"; capacidades desconhecidas são ignoradas."
+        },
+        "connection_status_endpoint": {
+          "type": "string",
+          "pattern": "^https://[^\\s]+$",
+          "maxLength": 2000,
+          "description": "Endpoint de status da conexão (GET com Authorization: Bearer <connection_token>), na origem do client_id."
+        },
+        "region": {
+          "type": "object",
+          "properties": {
+            "states": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "AC",
+                  "AL",
+                  "AM",
+                  "AP",
+                  "BA",
+                  "CE",
+                  "DF",
+                  "ES",
+                  "GO",
+                  "MA",
+                  "MG",
+                  "MS",
+                  "MT",
+                  "PA",
+                  "PB",
+                  "PE",
+                  "PI",
+                  "PR",
+                  "RJ",
+                  "RN",
+                  "RO",
+                  "RR",
+                  "RS",
+                  "SC",
+                  "SE",
+                  "SP",
+                  "TO"
+                ]
+              },
+              "minItems": 1,
+              "uniqueItems": true,
+              "description": "UFs atendidas (siglas)."
+            },
+            "cities": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 1000000,
+                "maximum": 9999999
+              },
+              "minItems": 1,
+              "maxItems": 1000,
+              "uniqueItems": true,
+              "description": "Municípios atendidos (código IBGE de 7 dígitos)."
+            }
+          },
+          "description": "Região de atuação. Sem o campo, a região não foi informada."
+        }
+      },
+      "description": "Extensões da Imobiliária Aberta no documento do cliente."
+    }
+  }
+}

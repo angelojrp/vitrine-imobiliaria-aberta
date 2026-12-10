@@ -18,7 +18,7 @@ import { isSafeRelativePath, StaticDir } from "../src/theme/static-files.js";
 
 describe("versão da API do tema", () => {
   it("compatível com o mesmo MAJOR e MINOR menor ou igual", () => {
-    expect(THEME_API_VERSION).toBe("1.0");
+    expect(THEME_API_VERSION).toBe("1.1");
     expect(isCompatibleApi("1.0")).toBe(true);
     expect(isCompatibleApi("1.0", "1.3")).toBe(true);
     expect(isCompatibleApi("1.4", "1.3")).toBe(false);
@@ -187,11 +187,20 @@ describe("loadTheme", () => {
         whatsapp: "+55 11 90000-0000",
         url: "https://associacao.example.com",
       },
-      legal: { privacyUrl: "/privacidade", termsUrl: "https://vitrine.example.com/termos" },
+      legal: {
+        privacyUrl: "/privacidade",
+        termsUrl: "https://vitrine.example.com/termos",
+        adhesionTermsVersion: "2026-12-10",
+      },
       madeWithBadge: false,
     });
+    mkdirSync(path.join(themeDir, "templates", "legal"), { recursive: true });
+    for (const page of ["privacy", "adhesion-terms"]) {
+      writeFileSync(path.join(themeDir, "templates", "legal", `${page}.liquid`), "<p>texto</p>");
+    }
     const theme = loadTheme(themeDir);
     expect(theme.warnings).toEqual([]);
+    expect(theme.legalPages).toEqual({ privacy: true, adhesionTerms: true });
     expect(theme.templatesEnabled).toBe(true);
     expect(theme.identity).toEqual({
       name: "Imóveis do Vale",
@@ -211,7 +220,13 @@ describe("loadTheme", () => {
         whatsappUrl: "https://wa.me/5511900000000",
         url: "https://associacao.example.com/",
       },
-      legal: { privacyUrl: "/privacidade", termsUrl: "https://vitrine.example.com/termos" },
+      legal: {
+        privacyUrl: "/privacidade",
+        termsUrl: "https://vitrine.example.com/termos",
+        // Sem URL no theme.json, a página do tema vale como a URL do termo.
+        adhesionTermsUrl: "/termo-de-adesao",
+        adhesionTermsVersion: "2026-12-10",
+      },
       madeWithBadge: false,
     });
     const site = buildPresentation(theme).site;
@@ -221,6 +236,21 @@ describe("loadTheme", () => {
     expect(site.stylesheetUrls[0]).toMatch(/^\/assets\/base\.css\?v=/);
     expect(site.stylesheetUrls[1]).toMatch(/^\/tema\.css\?v=/);
     expect(site.stylesheetUrls[2]).toMatch(/^\/tema\/tema\.css\?v=/);
+  });
+
+  it("avisa quando a página legal ou a versão do termo faltam", () => {
+    writeTheme({
+      themeApi: "1.1",
+      legal: { privacyUrl: "/privacidade", adhesionTermsUrl: "https://vitrine.example.com/termo" },
+    });
+    const theme = loadTheme(themeDir);
+    expect(theme.identity.legal.privacyUrl).toBe("/privacidade");
+    expect(theme.warnings).toEqual([
+      "theme.json: legal.privacyUrl aponta para /privacidade, mas o tema não tem templates/legal/privacy.liquid (a página responde 404)",
+      "theme.json: informe legal.adhesionTermsVersion, a versão do termo de adesão",
+    ]);
+    writeTheme({ themeApi: "1.1", legal: { adhesionTermsVersion: "versão com espaço" } });
+    expect(loadTheme(themeDir).warnings).toContain("theme.json: campo legal inválido, ignorado");
   });
 
   it("ignora campos inválidos com aviso e mantém os válidos", () => {

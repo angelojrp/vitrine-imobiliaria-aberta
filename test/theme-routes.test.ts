@@ -5,8 +5,10 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { parse as parseYaml } from "yaml";
 import { buildApp } from "../src/app.js";
 import { PUBLIC_CSP, STATIC_CSP } from "../src/security/headers.js";
+import { createPublicEngine } from "../src/theme/engine.js";
 import { loadTheme } from "../src/theme/identity.js";
 import { buildPresentation } from "../src/theme/presentation.js";
+import { buildConnectView, buildRedirectView, buildResultView } from "../src/views/connect.js";
 import { buildHomeView } from "../src/views/home.js";
 
 const config = {
@@ -223,5 +225,104 @@ describe("catálogo de modelos de visão (blueprint de tema)", () => {
     expectMatches(shapeOf(data.page), pageCatalog, "page");
     const homeCatalog: Fields = new Map(Object.keys(catalog.home ?? {}).map((k) => [k, null]));
     expectMatches(shapeOf(data.home), homeCatalog, "home");
+  });
+
+  it("connect, redirect e result trazem só os campos do catálogo", () => {
+    const presentation = buildPresentation(loadTheme(null));
+    const context = { currentPath: "/conectar", searchTextEnabled: true, site: presentation.site };
+    const connect = buildConnectView(context, {
+      available: true,
+      marketplaceName: "Vitrine",
+      formAction: "/conectar",
+      site: "https://imobiliaria.test",
+      confirmHost: "imobiliaria.test",
+      terms: { url: "/termo-de-adesao", version: "1" },
+      error: { title: "t", message: "m", hint: null },
+    });
+    const redirect = buildRedirectView(context, { url: "https://imobiliaria.test/a", host: "h" });
+    const result = buildResultView(context, {
+      success: true,
+      title: "t",
+      message: "m",
+      nextStep: null,
+      host: null,
+      status: "pending",
+      errorCode: null,
+      retryUrl: "/conectar",
+    });
+    const fieldsOf = (name: string) => parseFields(catalog[name]?.fields ?? "");
+    expectMatches(shapeOf(connect.connect), fieldsOf("connect"), "connect");
+    expectMatches(shapeOf(redirect.redirect), fieldsOf("redirect"), "redirect");
+    expectMatches(shapeOf(result.result), fieldsOf("result"), "result");
+    expect([...fieldsOf("connect").keys()]).toContain("confirmHost");
+  });
+});
+
+describe("páginas de conexão e páginas legais", () => {
+  let themeDir: string;
+
+  beforeEach(() => {
+    themeDir = mkdtempSync(path.join(tmpdir(), "vitrine-tema-legal-"));
+    mkdirSync(path.join(themeDir, "templates", "legal"), { recursive: true });
+    writeFileSync(
+      path.join(themeDir, "theme.json"),
+      JSON.stringify({ themeApi: "1.1", legal: { adhesionTermsVersion: "2026-12-10" } }),
+    );
+  });
+
+  afterEach(() => rmSync(themeDir, { recursive: true, force: true }));
+
+  it("serve as páginas legais do tema e responde 404 sem o template", async () => {
+    writeFileSync(
+      path.join(themeDir, "templates", "legal", "privacy.liquid"),
+      "{% layout 'layout' %}{% block content %}<h1>Política fictícia</h1>{% endblock %}",
+    );
+    const app = await buildApp({
+      config: { ...config, themeDir },
+      checkDatabase: async () => true,
+    });
+    const privacy = await app.inject({ method: "GET", url: "/privacidade" });
+    expect(privacy.statusCode).toBe(200);
+    expect(privacy.body).toContain("<h1>Política fictícia</h1>");
+    expect(privacy.body).toContain("<title>Política de privacidade |");
+    expect(privacy.body).toContain('<a href="/privacidade">Política de privacidade</a>');
+    const terms = await app.inject({ method: "GET", url: "/termo-de-adesao" });
+    expect(terms.statusCode).toBe(404);
+    await app.close();
+  });
+
+  it("os templates de conexão renderizam com campos null", async () => {
+    const engine = createPublicEngine({ themeDir: null });
+    const presentation = buildPresentation(loadTheme(null));
+    const context = { currentPath: "/conectar", searchTextEnabled: true, site: presentation.site };
+    const unavailable = await engine.renderFile(
+      "connect",
+      buildConnectView(context, {
+        available: false,
+        marketplaceName: "",
+        formAction: "/conectar",
+        site: null,
+        confirmHost: null,
+        terms: null,
+        error: { title: "Conexão indisponível", message: "<b>indisponível</b>", hint: null },
+      }),
+    );
+    expect(unavailable).toContain("&lt;b&gt;indisponível&lt;/b&gt;");
+    expect(unavailable).not.toContain("<form");
+    const failure = await engine.renderFile(
+      "connect-result",
+      buildResultView(context, {
+        success: false,
+        title: "Falhou",
+        message: "m",
+        nextStep: null,
+        host: null,
+        status: null,
+        errorCode: null,
+        retryUrl: "/conectar",
+      }),
+    );
+    expect(failure).toContain('href="/conectar"');
+    expect(failure).not.toMatch(/<script|style="|\son\w+="/);
   });
 });

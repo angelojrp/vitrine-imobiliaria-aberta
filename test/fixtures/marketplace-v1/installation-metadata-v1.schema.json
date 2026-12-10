@@ -1,0 +1,155 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Metadados da instalação (RFC 8414) · protocolo de conexão a marketplaces 1",
+  "description": "Metadados do servidor de autorização (RFC 8414) publicados pela instalação. Campos desconhecidos são ignorados. Publicado em <site>/.well-known/oauth-authorization-server. Gerado por npm run marketplace:schema a partir de src/marketplace/protocol.ts.",
+  "type": "object",
+  "required": [
+    "issuer",
+    "authorization_endpoint",
+    "token_endpoint",
+    "revocation_endpoint",
+    "response_types_supported",
+    "grant_types_supported",
+    "scopes_supported",
+    "code_challenge_methods_supported",
+    "token_endpoint_auth_methods_supported",
+    "authorization_response_iss_parameter_supported",
+    "client_id_metadata_document_supported",
+    "imobiliaria_aberta"
+  ],
+  "properties": {
+    "issuer": {
+      "type": "string",
+      "pattern": "^https://[^/?#\\s]+$",
+      "maxLength": 2000,
+      "description": "Origem do site, igual à usada para buscar este documento."
+    },
+    "authorization_endpoint": {
+      "type": "string",
+      "pattern": "^https://[^\\s]+$",
+      "maxLength": 2000,
+      "description": "Endpoint de autorização (navegador do dono)."
+    },
+    "token_endpoint": {
+      "type": "string",
+      "pattern": "^https://[^\\s]+$",
+      "maxLength": 2000,
+      "description": "Endpoint de token (chamada direta do marketplace)."
+    },
+    "revocation_endpoint": {
+      "type": "string",
+      "pattern": "^https://[^\\s]+$",
+      "maxLength": 2000,
+      "description": "Endpoint de revogação (RFC 7009)."
+    },
+    "response_types_supported": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "uniqueItems": true,
+      "contains": {
+        "const": "code"
+      },
+      "description": "Contém \"code\"."
+    },
+    "grant_types_supported": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "uniqueItems": true,
+      "contains": {
+        "const": "authorization_code"
+      },
+      "description": "Contém \"authorization_code\". A instalação não emite refresh token."
+    },
+    "scopes_supported": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "uniqueItems": true,
+      "contains": {
+        "const": "feed.read"
+      },
+      "description": "Contém \"feed.read\"."
+    },
+    "code_challenge_methods_supported": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "uniqueItems": true,
+      "contains": {
+        "const": "S256"
+      },
+      "description": "Contém \"S256\", o único método aceito."
+    },
+    "token_endpoint_auth_methods_supported": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "uniqueItems": true,
+      "contains": {
+        "const": "none"
+      },
+      "description": "Contém \"none\": o marketplace é cliente público."
+    },
+    "revocation_endpoint_auth_methods_supported": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "uniqueItems": true,
+      "contains": {
+        "const": "none"
+      },
+      "description": "Contém \"none\"."
+    },
+    "authorization_response_iss_parameter_supported": {
+      "type": "boolean",
+      "const": true,
+      "description": "A resposta da autorização traz iss (RFC 9207)."
+    },
+    "client_id_metadata_document_supported": {
+      "type": "boolean",
+      "const": true,
+      "description": "O client_id é o endereço https do documento de metadados do cliente."
+    },
+    "service_documentation": {
+      "type": "string",
+      "pattern": "^https://[^\\s]+$",
+      "maxLength": 2000,
+      "description": "Especificação do protocolo."
+    },
+    "imobiliaria_aberta": {
+      "type": "object",
+      "required": ["protocol_versions", "feed_endpoint"],
+      "properties": {
+        "protocol_versions": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,3}$"
+          },
+          "minItems": 1,
+          "maxItems": 10,
+          "uniqueItems": true,
+          "contains": {
+            "const": "1"
+          },
+          "description": "Versões do protocolo de conexão que a instalação aceita. Hoje, [\"1\"]."
+        },
+        "feed_endpoint": {
+          "type": "string",
+          "pattern": "^https://[^\\s]+$",
+          "maxLength": 2000,
+          "description": "Endereço do feed v1 de ofertas (GET com Authorization: Bearer <access_token>)."
+        }
+      },
+      "description": "Extensões da Imobiliária Aberta. A presença do objeto identifica a instalação."
+    }
+  }
+}
