@@ -34,6 +34,7 @@ export interface PanelChrome {
 
 const NAV: { label: string; url: string; allowed: (role: Role) => boolean }[] = [
   { label: "Início", url: "/painel", allowed: () => true },
+  { label: "Sites", url: "/painel/sites", allowed: (r) => hasPermission(r, "sites:read") },
   { label: "Contas", url: "/painel/contas", allowed: (r) => hasPermission(r, "accounts:manage") },
   { label: "Auditoria", url: "/painel/auditoria", allowed: (r) => hasPermission(r, "audit:read") },
 ];

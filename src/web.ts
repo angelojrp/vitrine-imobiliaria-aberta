@@ -17,18 +17,25 @@ async function main() {
     throw new ConfigError(regionProblems);
   }
 
+  const safeFetch = createSafeFetch({ allowPrivate: config.feedAllowPrivate });
   const app = await buildApp({
     config,
     checkDatabase: () => pingDatabase(database.sql),
     connections: {
       db: database.db,
       keyring,
-      safeFetch: createSafeFetch({ allowPrivate: config.feedAllowPrivate }),
+      safeFetch,
       publicUrl: config.publicUrl,
       approval: config.connectionApproval,
       marketplace: config.marketplace,
     },
-    panel: { db: database.db, keyring, publicUrl: config.publicUrl },
+    panel: {
+      db: database.db,
+      keyring,
+      publicUrl: config.publicUrl,
+      safeFetch,
+      approval: config.connectionApproval,
+    },
   });
   app.addHook("onClose", async () => database.close());
   app.log.info({ authMode: config.authMode }, "modo de entrada no painel");

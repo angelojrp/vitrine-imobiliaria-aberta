@@ -28,6 +28,7 @@ export default defineConfig({
         "src/feed/**": SENSITIVE,
         "src/auth/**": SENSITIVE,
         "src/authz/**": SENSITIVE,
+        "src/sites/**": SENSITIVE,
       },
     },
   },
