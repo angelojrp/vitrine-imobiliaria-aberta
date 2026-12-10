@@ -75,3 +75,22 @@ Só o serviço `migrate` aplica migrações (`node dist/cli.js migrate`). O `web
 - **Pasta `theme/`.** O `web` monta `./theme` em `/theme`, somente leitura. O `make up` cria a pasta vazia, que fica fora do Git; sem `theme/theme.json`, vale só o tema embutido. Para testar um tema, copie o [exemplo](exemplos/tema/theme.json) para `theme/` (veja [como criar um tema](tema.md)).
 - **`node_modules` do host.** O contêiner `tools` grava `node_modules/` e `dist/` na pasta do projeto com o seu usuário. Se você alternar entre o Node.js do host e o contêiner, rode `make install` de novo.
 - **Prettier ou outro formatador.** O projeto usa só o Biome, e só para TypeScript e JSON. Markdown e YAML não são reformatados.
+
+## Exemplo de feed v1
+
+O [exemplo de resposta do feed v1](exemplos/feed-v1.json) representa um `200 OK` de `GET /api/marketplace/v1/offers`. As três ofertas, os contatos e as URLs são fictícios; os telefones têm DDD inválido de propósito e os endereços em `example.com` não precisam funcionar. Use o arquivo como amostra local, sem consultar um site real. O [OpenAPI do produtor](https://github.com/angelojrp/imobiliaria-aberta/blob/develop/docs/api/marketplace-feed-v1.openapi.json) é a referência do contrato.
+
+Na resposta, `version` é a versão do feed, `generatedAt` é o instante de geração e `installationVersion` é a versão instalada do site (aqui, desconhecida). `advertiser` reúne o nome público (`name`), o site (`url`), o registro (`creci`) e os contatos (`whatsapp` e `email`). `offers` é a lista completa de ofertas divulgadas pelo site.
+
+| Campo da oferta | Significado |
+| --- | --- |
+| `id`, `propertyId`, `url` | Identificam a oferta, o imóvel e a página do anúncio. No exemplo, a venda e o aluguel do apartamento têm IDs diferentes e o mesmo `propertyId`. |
+| `purpose`, `priceCents`, `currency` | Finalidade (`sale` ou `rent`), preço em centavos (mensal no aluguel) e moeda, sempre `BRL`. |
+| `condoFeeCents`, `iptu` | Condomínio mensal em centavos e IPTU com valor em centavos (`amountCents`) e período (`period`: `month` ou `year`); `null` quando não informado. |
+| `conditions` | Condições marcadas para a finalidade. A ausência de uma condição não significa que ela foi negada. |
+| `property` | Tipo, título e descrição (`type`, `title`, `description`); quartos, banheiros e vagas (`bedrooms`, `bathrooms`, `parkingSpaces`); áreas construída e do terreno em m² (`builtArea`, `landArea`). |
+| `location` | Precisão autorizada (`precision`), código IBGE (`cityCode`), município e UF (`city`, `state`). Bairro, referência e coordenadas (`neighborhood`, `reference`, `latitude`, `longitude`) ficam `null` quando não divulgados. |
+| `photos` | Galeria em ordem, com endereço público (`url`), posição (`position`, começando em 1) e dimensões em pixels (`width`, `height`). |
+| `attributes` | Campos extras públicos: rótulo (`label`), valor (`value`) e unidade (`unit`), quando houver. |
+| `responsible` | Corretor responsável visível no site: nome (`name`), CRECI (`creci`) e WhatsApp (`whatsapp`); `null` quando não divulgado. |
+| `publishedAt`, `availabilityCheckedAt`, `updatedAt` | Última publicação, última confirmação de disponibilidade (ou `null`) e última atualização da oferta. |
