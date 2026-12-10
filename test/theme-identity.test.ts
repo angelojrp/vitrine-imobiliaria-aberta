@@ -338,5 +338,9 @@ describe("tema de exemplo da documentação", () => {
     expect(theme.templatesEnabled).toBe(true);
     expect(theme.identity.logo).toBe("logo.svg");
     expect(theme.identity.stylesheet).toBe("tema.css");
+    // O termo de adesão vem do template do tema, servido em /termo-de-adesao.
+    expect(theme.legalPages).toEqual({ privacy: false, adhesionTerms: true });
+    expect(theme.identity.legal.adhesionTermsUrl).toBe("/termo-de-adesao");
+    expect(theme.identity.legal.adhesionTermsVersion).toBe("2026-12-10");
   });
 });

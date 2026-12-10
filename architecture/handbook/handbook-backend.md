@@ -2,7 +2,7 @@
 
 Guia prático para o código em `src/`, os templates do painel, as migrações e os testes. Fonte normativa: [`../blueprint/blueprint-backend.yaml`](../blueprint/blueprint-backend.yaml). Leia este handbook **antes** de codificar.
 
-> **Status:** o esqueleto (#3) criou os três processos, a configuração, o banco com as migrações iniciais (extensões, municípios do IBGE e batimento do worker), o motor Liquid, a página inicial e o `/healthz`. As seções marcadas como *planned* descrevem as regras decididas; as issues seguintes preenchem os detalhes reais e mudam o status. O layout de `src/` está em `project_structure` do [blueprint de backend](../blueprint/blueprint-backend.yaml), e os comandos no [guia de desenvolvimento](../../docs/desenvolvimento.md).
+> **Status:** o esqueleto (#3) criou os três processos, a configuração, o banco com as migrações iniciais (extensões, municípios do IBGE e batimento do worker), o motor Liquid, a página inicial e o `/healthz`. A #33 trouxe a cifragem (`src/crypto/`), o cliente seguro (`src/net/`) e a conexão dos sites pelo protocolo de marketplace v1 (`src/connections/`). As seções marcadas como *planned* descrevem as regras decididas; as issues seguintes preenchem os detalhes reais e mudam o status. O layout de `src/` está em `project_structure` do [blueprint de backend](../blueprint/blueprint-backend.yaml), e os comandos no [guia de desenvolvimento](../../docs/desenvolvimento.md).
 
 ---
 
@@ -24,6 +24,7 @@ A mesma imagem roda três processos ([ADR-001](../../docs/adr/adr-001-hospedagem
 ## 2. Configuração *(planned)*
 
 - Toda variável passa pelo schema TypeBox em `src/config.ts`. Variável nova entra no schema, no `.env.example` (com valor fictício) e na tabela do [handbook de infra](handbook-infra.md#3-variáveis-de-ambiente) no mesmo PR.
+- Conferência que precisa do banco (como `MARKETPLACE_REGION_*` contra a tabela do IBGE) roda no `web.ts`, depois de abrir o banco, e falha com `ConfigError`, como as demais.
 - A configuração não fica no banco. O painel cuida só de sites e contas.
 - O erro de configuração diz **qual** variável falhou, sem ecoar o valor.
 
@@ -68,7 +69,7 @@ A mesma imagem roda três processos ([ADR-001](../../docs/adr/adr-001-hospedagem
 **Faça:** use o mesmo código para o worker, o `read-site` do CLI e o "Ler agora" do painel, respeitando a concessão.
 **Não faça:** apagar ofertas numa falha temporária; seguir redirecionamento; pôr a chave na URL; usar `fetch` global ou outro cliente HTTP para falar com um site.
 
-### Conexão dos sites *(planned: #33, #34)*
+### Conexão dos sites *(#33; status e moderação: #34)*
 
 Os sites se conectam pelo **protocolo de marketplace v1** da Imobiliária Aberta ([ADR-008](../../docs/adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md)). A vitrine é cliente OAuth público; o operador **não cadastra** sites nem cola chaves.
 
@@ -100,6 +101,20 @@ Os sites se conectam pelo **protocolo de marketplace v1** da Imobiliária Aberta
 - trate o `401` do feed como fim da conexão.
 
 **Não faça:** montar o endereço do feed; buscar a instalação no `GET /conectar`; guardar a chave em claro ou o `connection_token` cifrado; seguir redirecionamento; mostrar a chave ou o token na tela, no log ou na resposta; criar rota de cadastro de chave.
+
+#### Onde está no código
+
+| Arquivo | O que faz |
+| --- | --- |
+| `src/connections/documents.ts` | `/oauth/client.json`, `/.well-known/imobiliaria-aberta` e a disponibilidade (política, termo e versão do termo no `theme.json`) |
+| `src/connections/installation.ts` | Busca e confere os metadados da instalação; classifica a recusa (`no_metadata`, `incompatible_protocol`, `invalid_metadata`, `unreachable`) |
+| `src/connections/oauth.ts` | `openid-client` em modo oauth2: pedido de autorização, troca do código (com o `connection_token`), `revokeKey` e `revokeKeyAtOrigin` (para a #34) |
+| `src/connections/flow.ts` | Início (`startConnection`) e retorno (`completeConnection`), sem HTTP |
+| `src/connections/requests.ts` e `store.ts` | Pedidos de conexão (cookie de uso único, 10 minutos) e gravação da conexão com as regras de reconexão |
+| `src/connections/messages.ts` | Textos ao corretor: motivo e o que fazer |
+| `src/routes/public/connections.ts` | HTTP: cookie, `Origin`, limites, página de passagem e renderização |
+
+Os erros da biblioteca carregam o corpo da resposta e os parâmetros do retorno (inclusive o `code`). Por isso `oauth.ts` os converte em `ExchangeError` e `RevocationError`, só com o tipo e o código OAuth, e nada de fora desse módulo registra o erro original.
 
 ---
 
@@ -195,7 +210,8 @@ O `AUTH_MODE` só muda **como** a pessoa entra e **de onde** vem o papel. Permis
 
 - Rotas com `fastify.inject()`, sobre `buildApp()`.
 - Feed simulado com o `MockAgent` do undici: campos desconhecidos, oferta acima do limite, `401`, `429`, `5xx` e envelope inválido.
-- Conexão contra uma instalação simulada que segue a especificação v1: fluxo completo, reconexão com troca de chave, `state` ou `iss` errados, `issuer` diferente da origem, endpoint fora da origem, `invalid_grant` e `access_denied`.
+- Conexão contra uma instalação simulada que segue a especificação v1 (`test/helpers/mock-installation.ts`, sobre o `MockAgent`): fluxo completo, reconexão com troca de chave, `state` ou `iss` errados, `issuer` diferente da origem, endpoint fora da origem, `invalid_grant` e `access_denied`. Os documentos publicados passam nos JSON Schemas da especificação (`test/fixtures/marketplace-v1/`), e o teste do fluxo confere que a chave e o `connection_token` não aparecem no log, nas respostas nem no banco em claro.
+- SSRF: IP literal privado e nome que resolve para IP privado (o `Agent` real com `resolve` simulado, que falha no `lookup` antes de conectar).
 - PostgreSQL real para as consultas, a busca (ligada e desligada), a fila (dois workers simultâneos) e a visibilidade.
 - TOTP com os vetores da RFC 6238.
 - Renderização com campos `null`, e cada modelo de visão comparado ao catálogo do tema.

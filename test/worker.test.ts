@@ -1,5 +1,5 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { randomBytes } from "node:crypto";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { deleteExpiredRequests, saveRequest } from "../src/connections/requests.js";
 import { Keyring } from "../src/crypto/keyring.js";
 import { createDatabase, type Database } from "../src/db/client.js";

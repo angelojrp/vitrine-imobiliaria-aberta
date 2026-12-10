@@ -39,7 +39,7 @@ Com o perfil `proxy`, a porta do `web` continua publicada em `127.0.0.1`, porque
 
 ## 3. Variáveis de ambiente
 
-A lista completa e os padrões ficam em `config.variables` do [blueprint de backend](../blueprint/blueprint-backend.yaml). O [`.env.example`](../../.env.example) documenta todas, com valores fictícios, e marca as que o código ainda não lê com a issue que as implementa. Hoje o `src/config.ts` lê `DATABASE_URL`, `PUBLIC_URL`, `PORT`, `LOG_LEVEL`, `THEME_DIR` e `SEARCH_TEXT_ENABLED`. `PUBLIC_URL` só aceita `http://` para `localhost`, `127.0.0.1` e domínios `.test`.
+A lista completa e os padrões ficam em `config.variables` do [blueprint de backend](../blueprint/blueprint-backend.yaml). O [`.env.example`](../../.env.example) documenta todas, com valores fictícios, e marca as que o código ainda não lê com a issue que as implementa. Hoje o `src/config.ts` lê `DATABASE_URL`, `PUBLIC_URL`, `PORT`, `LOG_LEVEL`, `THEME_DIR`, `SEARCH_TEXT_ENABLED`, `FEED_KEYS` (ou `FEED_KEYS_FILE`), `FEED_KEY_ACTIVE`, `FEED_ALLOW_PRIVATE`, `CONNECTION_APPROVAL`, `MARKETPLACE_NAME`, `MARKETPLACE_REGION_STATES`, `MARKETPLACE_REGION_CITIES` e `TRUST_PROXY`. `PUBLIC_URL` só aceita `http://` para `localhost`, `127.0.0.1` e domínios `.test`, e `FEED_ALLOW_PRIVATE=true` só é aceito com um desses `PUBLIC_URL`. O `web` confere `MARKETPLACE_REGION_*` contra a tabela do IBGE ao iniciar.
 
 Só o Compose lê estas: `POSTGRES_USER`, `POSTGRES_PASSWORD` (obrigatória), `POSTGRES_DB`, `POSTGRES_SHARED_BUFFERS`, `VITRINE_IMAGE` e `WEB_PORT`.
 
@@ -53,6 +53,8 @@ Só o Compose lê estas: `POSTGRES_USER`, `POSTGRES_PASSWORD` (obrigatória), `P
 | Rede e SEO | `TRUST_PROXY`, `ROBOTS_DISALLOW_ALL`, `PORT` |
 | Autenticação ([ADR-007](../../docs/adr/adr-007-autenticacao-local-ou-oidc.md)) | `AUTH_MODE`; no modo `oidc`: `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET_FILE` (ou `OIDC_CLIENT_SECRET`), `OIDC_SCOPES`, `OIDC_LABEL`, `OIDC_ROLE_CLAIM`, `OIDC_ROLE_ADMIN`, `OIDC_ROLE_OPERATOR`, `OIDC_ALLOWED_DOMAIN`, `OIDC_MFA` |
 | Diagnóstico | `LOG_LEVEL` |
+
+**Faça:** gere a chave mestra com `node dist/cli.js generate-key` e guarde o backup dela longe do backup do banco; atrás de um proxy, ponha em `TRUST_PROXY` o endereço dele (no Compose com o perfil `proxy`, a faixa da rede do Compose), senão o limite por IP de `/conectar` vale para todos os visitantes juntos.
 
 **Não faça:** versionar o `.env`; usar `FEED_ALLOW_PRIVATE=true` fora do ambiente local e dos testes.
 
@@ -72,6 +74,7 @@ A página inicial responde em `http://localhost:3000`. O passo a passo para quem
 - Portas publicadas só em `127.0.0.1`.
 - O banco de testes (`db-test`, sem volume) é separado do banco de desenvolvimento (`db`, volume `db-data`). Os dois ficam no projeto `vitrine-dev`.
 - O contêiner `tools` (perfil `tools`) roda o Node.js 24 com o usuário do host e a pasta do projeto montada. Os alvos de qualidade rodam nele.
+- O `.env` criado pelo `make` já traz uma chave mestra gerada na hora (`FEED_KEYS=k1:…` e `FEED_KEY_ACTIVE=k1`).
 - Para ler um Imobiliária Aberta local, use `FEED_ALLOW_PRIVATE=true`, só no ambiente local (#5).
 - Teste de ponta a ponta com uma **instalação real**: os dois lados precisam de `https` público (um túnel), porque a instalação só aceita endereço privado nos dublês de teste dela e busca o documento do cliente da vitrine pela internet ([ADR-008](../../docs/adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md), item 9). Os testes automáticos usam uma instalação simulada.
 
@@ -94,7 +97,8 @@ O [`Makefile`](../../Makefile) é a fonte única dos comandos. A variável `RUN`
 
 ### Armadilhas
 
-- **`.env` ausente.** O `compose.yaml` exige o `.env` e `POSTGRES_PASSWORD`. Todo alvo do `make` cria o `.env` a partir do `.env.example` quando ele falta, inclusive os de qualidade, porque o `tools` está no mesmo projeto do Compose.
+- **`.env` ausente.** O `compose.yaml` exige o `.env` e `POSTGRES_PASSWORD`. Todo alvo do `make` cria o `.env` a partir do `.env.example` quando ele falta, inclusive os de qualidade, porque o `tools` está no mesmo projeto do Compose. Ao criar, o `make` gera a chave mestra.
+- **`.env` antigo, sem `FEED_KEYS`.** A partir da #33, `web`, `worker` e `migrate` não iniciam sem a chave mestra. Gere uma com `docker compose run --rm --no-deps web node dist/cli.js generate-key` e ponha `FEED_KEYS=k1:…` e `FEED_KEY_ACTIVE=k1` no `.env`.
 - **Senha do banco.** O PostgreSQL só lê `POSTGRES_PASSWORD` ao criar o volume. Trocar a senha depois exige `ALTER ROLE` ou `make clean`.
 - **Pasta `./theme`.** Se ela não existir, o Docker a cria como `root`. O `make up` cria a pasta antes com o usuário do host. Ela fica fora do Git.
 - **Healthcheck sem `curl`.** A imagem não tem `curl`; os healthchecks usam `node dist/cli.js healthcheck web|worker`. A primeira verificação roda 15 segundos depois do início, então o `make up --wait` leva pelo menos esse tempo.

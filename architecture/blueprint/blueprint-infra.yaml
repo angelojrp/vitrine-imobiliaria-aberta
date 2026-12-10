@@ -105,7 +105,7 @@ compose:
   hardening:
     - "web, worker e migrate: read_only: true, tmpfs em /tmp, cap_drop: [ALL], security_opt: [no-new-privileges:true]."
     - "Logs do Docker com rotação: driver local, max-size 10m, max-file 5 (ADR-003)."
-    - "Segredos por arquivo (a partir da #4): FEED_KEYS_FILE e OIDC_CLIENT_SECRET_FILE com secrets do Docker são a forma recomendada; as variáveis diretas continuam aceitas."
+    - "Segredos por arquivo: FEED_KEYS_FILE (lido desde a #33) e OIDC_CLIENT_SECRET_FILE com secrets do Docker são a forma recomendada; as variáveis diretas continuam aceitas."
     - "Restringir /painel por IP é opcional e fica no proxy; o guia mostra como (ADR-002)."
 
 environment:
