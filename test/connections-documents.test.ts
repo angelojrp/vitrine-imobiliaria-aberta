@@ -10,7 +10,7 @@ import {
   type DiscoveryErrorKind,
 } from "../src/connections/installation.js";
 import { normalizeSiteOrigin } from "../src/connections/site-origin.js";
-import { initialStatus, statusAfterReconnect } from "../src/connections/store.js";
+import { initialStatus, keyHint, statusAfterReconnect } from "../src/connections/store.js";
 import { connectionApp, PUBLIC_URL, themeWithLegal } from "./helpers/connection-app.js";
 import { schemaErrors } from "./helpers/marketplace-schemas.js";
 import { INSTALLATION_ORIGIN, MockInstallation } from "./helpers/mock-installation.js";
@@ -139,6 +139,8 @@ describe("normalizeSiteOrigin", () => {
     ["imobiliaria.example.com", "https://imobiliaria.example.com"],
     ["  HTTPS://Imobiliaria.Example.com:8443/  ", "https://imobiliaria.example.com:8443"],
     ["https://imobiliaria.example.com:443", "https://imobiliaria.example.com"],
+    ["imobiliaria.example.com:8443", "https://imobiliaria.example.com:8443"],
+    ["imobiliaria.example.com:8443/painel", "https://imobiliaria.example.com:8443"],
   ])("%s → %s", (input, origin) => {
     expect(normalizeSiteOrigin(input)).toMatchObject({ origin });
   });
@@ -148,6 +150,8 @@ describe("normalizeSiteOrigin", () => {
     ["", "site_empty"],
     ["http://imobiliaria.example.com", "site_not_https"],
     ["ftp://imobiliaria.example.com", "site_invalid"],
+    ["javascript:alert(1)", "site_invalid"],
+    ["mailto:corretor@example.com", "site_invalid"],
     ["https://usuario:senha@imobiliaria.example.com", "site_invalid"],
     ["https://com espaço.example.com", "site_invalid"],
     ["https://", "site_invalid"],
@@ -225,6 +229,14 @@ describe("checkInstallationMetadata", () => {
   it("aceita revocation_endpoint_auth_methods_supported ausente", () => {
     const { revocation_endpoint_auth_methods_supported: _, ...doc } = base;
     expect(kindOf(doc)).toBe("ok");
+  });
+});
+
+describe("final da chave para exibição", () => {
+  it("guarda os 4 últimos caracteres só de chave longa", () => {
+    expect(keyHint("imobiliaria_aberta_feed_abcd1234")).toBe("1234");
+    expect(keyHint("k9Zq")).toBe("");
+    expect(keyHint("chave-de-15-car")).toBe("");
   });
 });
 

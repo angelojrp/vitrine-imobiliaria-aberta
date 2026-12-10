@@ -66,6 +66,20 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     trustProxy: trustProxy.length > 0 ? trustProxy : false,
   });
 
+  // Sem TRUST_PROXY, um proxy na frente faz todos os visitantes terem o mesmo IP, e o
+  // limite por IP de /conectar vale para todos juntos. Avisa uma vez.
+  if (trustProxy.length === 0) {
+    let warned = false;
+    app.addHook("onRequest", async (request) => {
+      if (!warned && request.headers["x-forwarded-for"] !== undefined) {
+        warned = true;
+        app.log.warn(
+          "requisição com X-Forwarded-For e TRUST_PROXY vazia: configure TRUST_PROXY com o endereço do proxy",
+        );
+      }
+    });
+  }
+
   app.addHook("onResponse", async (request, reply) => {
     request.log.info(
       {

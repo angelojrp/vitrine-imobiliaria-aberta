@@ -284,6 +284,19 @@ describe("conexão pelo protocolo v1 (instalação simulada)", () => {
     expect(ctx.logs.join("\n")).not.toContain(issued);
   });
 
+  it("resposta 200 que a biblioteca recusa também revoga a chave emitida", async () => {
+    ctx.installation.tokenReply = () => ({
+      statusCode: 200,
+      data: { access_token: "chave-com-token-type-mac", token_type: "mac", scope: "feed.read" },
+    });
+    const { cookie, back } = await startAndAuthorize(ctx);
+    const done = await callback(ctx.app, back, cookie);
+    expect(done.statusCode).toBe(400);
+    expect(done.body).toContain("O site respondeu com dados de conexão inválidos.");
+    expect(ctx.installation.revocations[0]?.get("token")).toBe("chave-com-token-type-mac");
+    expect(await connections(ctx)).toHaveLength(0);
+  });
+
   it("sem cookie, ou com o pedido vencido, pede para começar de novo", async () => {
     const { cookie, back } = await startAndAuthorize(ctx);
     const without = await callback(ctx.app, back, null);

@@ -100,7 +100,7 @@ function hasSafeFetchError(err: unknown, depth = 0): boolean {
 
 const OAUTH_ERROR_CODE = /^[\x20-\x21\x23-\x5b\x5d-\x7e]{1,64}$/;
 
-function toExchangeError(err: unknown): ExchangeError {
+function toExchangeError(err: unknown, issuedKey: string | null): ExchangeError {
   if (err instanceof ExchangeError) return err;
   if (hasSafeFetchError(err)) return new ExchangeError("unreachable");
   if (err instanceof oauth.ResponseBodyError) {
@@ -108,7 +108,18 @@ function toExchangeError(err: unknown): ExchangeError {
       typeof err.error === "string" && OAUTH_ERROR_CODE.test(err.error) ? err.error : null;
     return new ExchangeError(code === "invalid_grant" ? "invalid_grant" : "rejected", code);
   }
-  return new ExchangeError("invalid_response");
+  return new ExchangeError("invalid_response", null, issuedKey);
+}
+
+/** access_token de uma resposta 200 do /oauth/token, antes de a biblioteca validá-la. */
+function accessTokenOf(body: Buffer): string | null {
+  try {
+    const parsed: unknown = JSON.parse(body.toString("utf8"));
+    const token = (parsed as { access_token?: unknown } | null)?.access_token;
+    return typeof token === "string" && token.length > 0 ? token : null;
+  } catch {
+    return null;
+  }
 }
 
 export interface CodeExchange {
@@ -128,7 +139,23 @@ export interface CodeExchange {
  * a carrega em `issuedKey` para quem chama revogá-la.
  */
 export async function exchangeCode(exchange: CodeExchange, safeFetch: SafeFetch): Promise<string> {
-  const config = configuration(exchange.metadata, exchange.client.clientId, safeFetch);
+  // Guarda a chave de uma resposta 200 antes da validação da biblioteca: se ela recusar
+  // a resposta (token_type desconhecido, campo de tipo errado), a chave já foi emitida
+  // e precisa ser revogada.
+  let issued: string | null = null;
+  const tokenEndpoint = new URL(exchange.metadata.token_endpoint).href;
+  const recording: SafeFetch = async (request) => {
+    const response = await safeFetch(request);
+    if (
+      request.method === "POST" &&
+      new URL(request.url).href === tokenEndpoint &&
+      response.status === 200
+    ) {
+      issued = accessTokenOf(response.body);
+    }
+    return response;
+  };
+  const config = configuration(exchange.metadata, exchange.client.clientId, recording);
   let tokens: oauth.TokenEndpointResponse;
   try {
     tokens = await oauth.authorizationCodeGrant(
@@ -138,7 +165,7 @@ export async function exchangeCode(exchange: CodeExchange, safeFetch: SafeFetch)
       { connection_token: exchange.connectionToken },
     );
   } catch (err) {
-    throw toExchangeError(err);
+    throw toExchangeError(err, issued);
   }
   const key = typeof tokens.access_token === "string" ? tokens.access_token : "";
   const scopes = typeof tokens.scope === "string" ? tokens.scope.split(" ") : [];

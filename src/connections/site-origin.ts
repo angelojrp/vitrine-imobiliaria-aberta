@@ -18,7 +18,8 @@ export function normalizeSiteOrigin(input: string | undefined): SiteOrigin | Sit
   const text = (input ?? "").trim();
   if (text === "") return "site_empty";
   if (text.length > MAX_INPUT || /[\s\0]/.test(text)) return "site_invalid";
-  const withScheme = /^[a-z][a-z0-9+.-]*:/i.test(text) ? text : `https://${text}`;
+  // Só "esquema://" conta como esquema: "site.example.com:8443" é host e porta.
+  const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `https://${text}`;
   let url: URL;
   try {
     url = new URL(withScheme);
