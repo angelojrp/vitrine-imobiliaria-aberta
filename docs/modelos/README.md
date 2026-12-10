@@ -7,7 +7,7 @@ Modelos para quem opera uma vitrine baseada neste projeto.
 | Modelo | Para quem | Onde usar |
 | --- | --- | --- |
 | [Política de privacidade da vitrine](politica-de-privacidade.md) | Visitantes e titulares dos dados | Página pública da vitrine |
-| [Termo de adesão do corretor ou imobiliária](termo-de-adesao.md) | Corretor ou imobiliária que divulga ofertas | Aceite antes de cadastrar o site e a chave do feed |
+| [Termo de adesão do corretor ou imobiliária](termo-de-adesao.md) | Corretor ou imobiliária que divulga ofertas | Aceite na página `/conectar`, antes de conectar o site |
 | [Termos de uso para o visitante](termos-de-uso.md) | Quem navega na vitrine | Página pública da vitrine |
 
 ## Campos a preencher

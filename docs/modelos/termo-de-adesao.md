@@ -14,7 +14,7 @@
 
 ## 1. Objeto
 
-O Aderente autoriza a Vitrine a ler o feed público do site dele e a exibir, em [NOME DA VITRINE], as ofertas e os dados de contato que o feed traz, para que visitantes encontrem os imóveis e falem com o Aderente. A leitura usa uma chave de acesso emitida pelo Aderente.
+O Aderente autoriza a Vitrine a ler o feed público do site dele e a exibir, em [NOME DA VITRINE], as ofertas e os dados de contato que o feed traz, para que visitantes encontrem os imóveis e falem com o Aderente. A leitura usa uma chave de acesso que o site do Aderente emite quando ele autoriza a conexão.
 
 ## 2. Declarações do Aderente
 
@@ -33,8 +33,8 @@ A Vitrine é um **canal de divulgação**. Ela **não intermedeia** negócios, *
 
 ## 4. Chave do feed
 
-- O Aderente fornece a chave do feed e pode **revogá-la a qualquer momento** no site dele.
-- Com a chave revogada, a leitura passa a falhar, o site fica suspenso na Vitrine e as ofertas são retiradas.
+- A chave do feed é emitida pelo site do Aderente, quando ele autoriza a conexão, e ele pode **revogá-la a qualquer momento** no site dele.
+- Com a chave revogada, a leitura passa a falhar, a conexão é encerrada na Vitrine e as ofertas são retiradas. Para voltar, o Aderente autoriza a conexão de novo.
 - A Vitrine guarda a chave cifrada, usa-a só para ler o feed e não a repassa a terceiros.
 
 ## 5. Remoção a pedido

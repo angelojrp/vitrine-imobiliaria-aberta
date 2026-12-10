@@ -4,19 +4,19 @@
 - **Data:** 2026-12-09
 - **Deciders:** angelojrp (dono do produto)
 - **Escopo:** backend
-- **Relacionado:** [ADR-001](adr-001-hospedagem-e-stack.md) (itens 5 e 10), issue [#15](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/15), issues [#4](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/4) e [#11](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/11). O modo OIDC opcional está no [ADR-007](adr-007-autenticacao-local-ou-oidc.md).
+- **Relacionado:** [ADR-001](adr-001-hospedagem-e-stack.md) (itens 5 e 10), issue [#15](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/15), issues [#4](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/4) e [#11](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/11). O modo OIDC opcional está no [ADR-007](adr-007-autenticacao-local-ou-oidc.md). As permissões `sites:*` e as ações auditadas dos sites foram revistas pelo [ADR-008](adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md).
 
 ---
 
 ## Contexto
 
-O painel da vitrine é onde se cadastram os sites autorizados e as chaves do feed (#4). O ADR-001 trata da cifragem dessas chaves, mas não diz quem entra no painel nem como. A única pista é o item 10: "hash de senha" com o `node:crypto`.
+O painel da vitrine é onde se moderam os sites conectados (#4, #34). [Nota do ADR-008: os sites se conectam pelo protocolo de marketplace v1, sem cadastro de chaves pelo operador.] O ADR-001 trata da cifragem dessas chaves, mas não diz quem entra no painel nem como. A única pista é o item 10: "hash de senha" com o `node:crypto`.
 
 As forças em jogo:
 
-- **Impacto de uma invasão.** Quem entra no painel pode cadastrar um site falso e publicar ofertas de golpe no portal da cidade, ou remover sites legítimos. As chaves nunca voltam à tela (ADR-001, item 5), mas a vitrine continua lendo com elas.
+- **Impacto de uma invasão.** Quem entra no painel pode aprovar um site falso e publicar ofertas de golpe no portal da cidade, ou encerrar e remover sites legítimos. As chaves nunca voltam à tela (ADR-001, item 5), mas a vitrine continua lendo com elas.
 - **Sem e-mail.** A vitrine não envia e-mail e não tem SMTP. Convite, recuperação de senha e "link mágico" por e-mail não estão disponíveis.
-- **Mais de uma pessoa.** Uma agência costuma ter quem cuida do dia a dia (cadastrar corretores, acompanhar leituras com falha) e quem responde pela vitrine. Remover um site apaga as ofertas e os marcadores dele (ADR-003), e isso não deveria estar ao alcance de todos.
+- **Mais de uma pessoa.** Uma agência costuma ter quem cuida do dia a dia (moderar as conexões, acompanhar leituras com falha) e quem responde pela vitrine. Remover um site apaga as ofertas e os marcadores dele (ADR-003), e isso não deveria estar ao alcance de todos.
 - **Papéis futuros.** Acrescentar papéis a um painel que só confere "está logado?" exige rever todas as rotas, e a rota esquecida vira escalada de privilégio.
 - **Poucas dependências** (ADR-001, item 10) e **revisão de segurança simples**.
 
@@ -45,12 +45,11 @@ Dois papéis iniciais. O identificador fica em inglês no código e no banco, e 
 | Permissão | O que libera | `operator` (Operador) | `admin` (Administrador) |
 | --- | --- | --- | --- |
 | `sites:read` | Ver a lista de sites, o estado, as leituras e os erros | ✓ | ✓ |
-| `sites:write` | Cadastrar, editar e trocar a chave do feed | ✓ | ✓ |
-| `sites:test` | Testar a conexão | ✓ | ✓ |
-| `sites:read_now` | Pedir leitura imediata | ✓ | ✓ |
+| `sites:approve` | Aprovar e recusar uma conexão pendente | ✓ | ✓ |
 | `sites:suspend` | Suspender e reativar | ✓ | ✓ |
-| `sites:terms` | Registrar o aceite do termo de adesão | ✓ | ✓ |
-| `sites:delete` | Remover o site, com as ofertas e os marcadores (ADR-003) | | ✓ |
+| `sites:read_now` | Pedir leitura imediata | ✓ | ✓ |
+| `sites:end` | Encerrar a conexão, com revogação da chave na instalação | ✓ | ✓ |
+| `sites:delete` | Remover o registro de uma conexão já recusada ou encerrada, com as ofertas e os marcadores (ADR-003) | | ✓ |
 | `accounts:manage` | Criar e bloquear contas, mudar o papel e redefinir o acesso | | ✓ |
 | `audit:read` | Ver o registro de auditoria | | ✓ |
 
@@ -78,8 +77,8 @@ Dois papéis iniciais. O identificador fica em inglês no código e no banco, e 
 
 ### 6. Auditoria
 
-- A tabela `audit_log` registra: entrada e falha de entrada, saída, criação, ativação, bloqueio, mudança de papel e redefinição de contas, e cadastro, edição, troca de chave, suspensão, reativação, aceite do termo, leitura imediata e remoção de sites.
-- Cada registro tem o momento, o ator (conta ou `cli`), a ação, o tipo e o id do alvo, o IP de quem agiu e detalhes em `jsonb`. **Nunca** guarda segredo: nem senha, nem código, nem chave do feed (no máximo o prefixo e o final, como na tela), nem token.
+- A tabela `audit_log` registra: entrada e falha de entrada, saída, criação, ativação, bloqueio, mudança de papel e redefinição de contas, e, nos sites, conexão e reconexão, aprovação, recusa, suspensão, reativação, encerramento, revogação, leitura imediata e remoção ([ADR-008](adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md), item 8).
+- Cada registro tem o momento, o ator (conta, `cli` ou `system`, para o que acontece sem conta, como a conexão feita pelo corretor, e sem IP), a ação, o tipo e o id do alvo, o IP de quem agiu e detalhes em `jsonb`. **Nunca** guarda segredo: nem senha, nem código, nem chave do feed (no máximo o final, como na tela), nem token.
 - Só quem tem `audit:read` vê. A retenção padrão é de 365 dias (`AUDIT_RETENTION_DAYS`), e a limpeza roda no worker (ADR-003).
 
 ### 7. CSRF

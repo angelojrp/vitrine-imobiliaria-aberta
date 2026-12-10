@@ -4,7 +4,7 @@
 - **Data:** 2026-12-09
 - **Deciders:** angelojrp (dono do produto)
 - **Escopo:** backend
-- **Relacionado:** [ADR-001](adr-001-hospedagem-e-stack.md) (itens 3 e 4), [ADR-002](adr-002-autenticacao-e-papeis-do-painel.md), issue [#15](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/15), issues [#5](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/5), [#7](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/7) e [#10](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/10)
+- **Relacionado:** [ADR-001](adr-001-hospedagem-e-stack.md) (itens 3 e 4), [ADR-002](adr-002-autenticacao-e-papeis-do-painel.md), issue [#15](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/15), issues [#5](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/5), [#7](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/7) e [#10](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/10). O item 2 foi revisto pelo [ADR-008](adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md).
 
 ---
 
@@ -36,9 +36,10 @@ A página da oferta retirada responde **`410`**, com links para a busca do mesmo
 
 ### 2. Site que deixa de estar ativo
 
-- **Suspensão por chave revogada (`401`)** e **suspensão manual** pelo painel retiram todas as ofertas do site, como no item 1. Os dados do site (URL, chave cifrada, `advertiser`, termo) ficam guardados, porque o operador precisa identificá-lo e pode reativá-lo. Na reativação, o site é lido na hora e as ofertas voltam.
+- **Conexão `rejected` ou `ended`** retira todas as ofertas do site, como no item 1, na mesma transação da mudança de estado. Um `401` do feed encerra a conexão (`ended`). A chave cifrada é apagada quando a chave é revogada na instalação. Os demais dados do site (URL, `advertiser`, termo, estado e mensagem) ficam guardados, porque o operador precisa identificá-lo, até um admin remover o registro. Para voltar, o corretor autoriza de novo ([ADR-008](adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md)).
+- **Conexão `suspended`** (suspensão manual, temporária) **esconde** as ofertas sem retirá-las: a leitura continua, e a reativação as mostra na hora, com uma leitura imediata. O mesmo vale para `pending`, que guarda as ofertas para o operador moderar, sem exibi-las.
 - **Site sem leitura bem-sucedida há mais que `SITE_STALE_AFTER`** (padrão de 72 horas) tem as ofertas **ocultadas** das páginas públicas, sem retirá-las: é uma falha temporária, e a próxima leitura bem-sucedida volta a mostrá-las. Se a falha durar mais que `SITE_STALE_RETIRE_AFTER` (padrão de 30 dias), as ofertas são retiradas como no item 1.
-- **Remoção do site** (só admin, ADR-002) apaga o site, as ofertas, os marcadores e o histórico de leituras dele. A auditoria guarda só o id e o domínio do site.
+- **Remoção do site** (só admin, ADR-002, e só de conexão `rejected` ou `ended`) apaga o site, as ofertas, os marcadores e o histórico de leituras dele. A auditoria guarda só o id e o domínio do site.
 
 ### 3. Prazos de retenção
 
@@ -48,6 +49,7 @@ A página da oferta retirada responde **`410`**, com links para a busca do mesmo
 | Marcador de oferta retirada | 180 dias depois de `removed_at` (`TOMBSTONE_RETENTION_DAYS`) | Apagado. A URL passa a responder `404` |
 | Histórico de leituras do site (`site_reads`) | 30 dias (`READ_LOG_RETENTION_DAYS`) | Apagado. O site guarda só o resultado da última leitura |
 | Sessões e links de ativação expirados | Até expirar | Apagados |
+| Pedido de conexão em aberto (`connection_requests`) | 10 minutos | Apagado |
 | Auditoria do painel | 365 dias (`AUDIT_RETENTION_DAYS`) | Apagada |
 | Log da aplicação (stdout) | Rotação do Docker, configurada no Compose | Descartado pela rotação |
 
@@ -57,7 +59,7 @@ A página da oferta retirada responde **`410`**, com links para a busca do mesmo
 
 ### 4. Pedidos de titulares
 
-Um corretor que pede a remoção dos próprios dados é atendido na fonte: ele retira a oferta ou o próprio nome do site dele, e a leitura seguinte reflete a mudança. Para a remoção imediata, o operador suspende ou remove o site no painel. Não há edição manual de ofertas (o README não permite que a vitrine edite ofertas).
+Um corretor que pede a remoção dos próprios dados é atendido na fonte: ele retira a oferta ou o próprio nome do site dele, e a leitura seguinte reflete a mudança. Para a remoção imediata, o operador suspende ou encerra a conexão no painel, e um admin remove o registro. Não há edição manual de ofertas (o README não permite que a vitrine edite ofertas).
 
 ---
 
@@ -69,7 +71,7 @@ Um corretor que pede a remoção dos próprios dados é atendido na fonte: ele r
 
 ### C — Marcador permanente — *rejeitada porque* acumula linhas sem fim. Em 180 dias, os buscadores já entenderam o `410`.
 
-### D — Ocultar as ofertas de um site suspenso sem retirá-las — *rejeitada porque* a suspensão pode durar indefinidamente, e os dados pessoais ficariam guardados sem uso. Reativar o site faz uma leitura imediata, que repõe tudo.
+### D — Ocultar as ofertas de um site suspenso sem retirá-las — *rejeitada porque* a suspensão pode durar indefinidamente, e os dados pessoais ficariam guardados sem uso. Reativar o site faz uma leitura imediata, que repõe tudo. *Revista pelo [ADR-008](adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md):* a suspensão do protocolo de marketplace v1 é temporária, a leitura continua e o estado `suspended` apenas esconde as ofertas. O risco de dados parados fica no painel, que mostra a idade do estado.
 
 ---
 
@@ -93,7 +95,7 @@ Um corretor que pede a remoção dos próprios dados é atendido na fonte: ele r
 
 | Issue | O que segue deste ADR |
 | --- | --- |
-| [#4](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/4) | Suspensão, reativação com leitura imediata e remoção do site com as ofertas e os marcadores. |
+| [#34](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/34) | Aprovação, recusa, suspensão, reativação com leitura imediata, encerramento e remoção do site com as ofertas e os marcadores. |
 | [#5](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/5) | Retirada como marcador na leitura, regra de `SITE_STALE_AFTER` e `SITE_STALE_RETIRE_AFTER`, histórico de leituras e a limpeza no worker. |
 | [#7](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/7) | Página `410` a partir do marcador. |
 | [#10](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/10) | Prazos de retenção e atendimento a titulares na política de privacidade. |
