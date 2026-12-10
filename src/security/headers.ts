@@ -13,6 +13,12 @@ export const PUBLIC_CSP = [
 ].join("; ");
 
 /**
+ * CSP do painel: a mesma das páginas públicas, com imagens só da vitrine e `data:` (o
+ * QR code do TOTP). O painel não carrega nada do tema.
+ */
+export const PANEL_CSP = PUBLIC_CSP.replace("img-src 'self' https: data:", "img-src 'self' data:");
+
+/**
  * CSP dos estáticos (/tema/* e /assets/*): isolados em sandbox, sem script
  * (ADR-006, item 3).
  */
@@ -35,7 +41,10 @@ export function registerSecurityHeaders(app: FastifyInstance, options: SecurityH
       reply.header("Content-Security-Policy", PUBLIC_CSP);
     }
     reply.header("X-Content-Type-Options", "nosniff");
-    reply.header("Referrer-Policy", "strict-origin-when-cross-origin");
+    // O retorno da conexão usa no-referrer (ADR-008, item 2).
+    if (!reply.hasHeader("Referrer-Policy")) {
+      reply.header("Referrer-Policy", "strict-origin-when-cross-origin");
+    }
     reply.header("Permissions-Policy", PERMISSIONS_POLICY);
     if (options.hsts) {
       reply.header("Strict-Transport-Security", "max-age=31536000; includeSubDomains");

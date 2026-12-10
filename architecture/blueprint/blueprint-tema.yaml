@@ -1,5 +1,5 @@
 blueprintName: vitrine-regional-tema
-version: "0.1.0"
+version: "0.2.0"
 scope: tema
 parent: ../blueprint-vitrine-regional.yaml
 handbook: ../handbook/handbook-tema.md
@@ -7,6 +7,7 @@ decisions:
   - ../../docs/adr/adr-001-hospedagem-e-stack.md
   - ../../docs/adr/adr-004-urls-canonica-e-indexacao.md
   - ../../docs/adr/adr-006-contrato-do-tema.md
+  - ../../docs/adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md
 
 description: >
   Escopo tema: o contrato entre a vitrine e um tema (API do tema), a estrutura
@@ -14,25 +15,28 @@ description: >
   modelos de visão, os filtros Liquid, os estáticos, os limites de segurança e
   a acessibilidade do tema padrão. A #9 confirmou o catálogo como a versão 1.0
   da API. Os templates e modelos das páginas de busca, oferta e oferta retirada
-  já fazem parte da 1.0 e entram com a #6; a partir daqui o catálogo só muda
-  pelas regras de versão.
+  já fazem parte da 1.0 e entram com a #6. A #33 subiu a API para 1.1: páginas
+  de conexão dos sites (ADR-008), páginas legais do tema e os campos novos de
+  legal e nav. O catálogo só muda pelas regras de versão.
 
 # ─────────────────────────────────────────────────────────────────────────────
 # VERSÃO DA API DO TEMA
 # ─────────────────────────────────────────────────────────────────────────────
 
 theme_api:
-  status: implemented # #9
+  status: implemented # #9; 1.1 na #33
   module: src/theme/api.ts
-  version: "1.0"
+  version: "1.1"
   rules:
     - "Acrescentar template, campo ou filtro: sobe o MINOR."
     - "Remover, renomear, mudar tipo ou sentido de campo, template ou filtro: sobe o MAJOR e exige versão maior da vitrine."
     - "Compatível: mesmo MAJOR e MINOR do tema <= MINOR da vitrine."
-    - "Incompatível: templates do tema ignorados, embutidos usados, identidade e estáticos mantidos se válidos, aviso no log de inicialização e no painel (o aviso no painel entra com o painel, #4)."
+    - "Incompatível: templates do tema ignorados, embutidos usados, identidade e estáticos mantidos se válidos, aviso no log de inicialização e no início do painel (#4)."
     - "Sem theme.json ou sem themeApi válida: a compatibilidade não pode ser conferida, então os templates do tema também são ignorados, com aviso."
     - "As notas de cada versão listam os templates embutidos que mudaram."
     - "Campo de modelo de visão fora deste catálogo reprova os testes de renderização."
+  changelog:
+    "1.1": "#33 (ADR-008): templates connect, connect-redirect e connect-result; templates só do tema legal/privacy e legal/adhesion-terms; page.site.legal.adhesionTermsUrl; page.nav.connectUrl; theme.json legal.adhesionTermsUrl e legal.adhesionTermsVersion. Embutidos que mudaram: partials/footer.liquid (links de /conectar e do termo de adesão) e assets/base.css (avisos e formulário de conexão)."
 
 # ─────────────────────────────────────────────────────────────────────────────
 # ESTRUTURA DO TEMA
@@ -64,7 +68,7 @@ theme_json:
     home: "textos da página inicial: title, intro"
     footer: "text e links (rótulo e URL https ou caminho relativo)"
     operator: "contatos do operador: name, email, whatsapp (telefone; vira whatsappUrl), url"
-    legal: "privacyUrl e termsUrl (https ou caminho relativo)"
+    legal: "privacyUrl e termsUrl (https ou caminho relativo); adhesionTermsUrl (termo de adesão, https ou caminho relativo) e adhesionTermsVersion (versão do termo, até 40 caracteres: letras, números, ponto, _ e -) (1.1)"
     madeWithBadge: "boolean; mostra 'feita com Imobiliária Aberta'"
   rules:
     - "Cores chegam às páginas só por /tema.css, gerado pela vitrine; nunca por estilo inline."
@@ -72,13 +76,15 @@ theme_json:
     - "A vitrine nunca se apresenta como site oficial do projeto; o selo diz só 'feita com Imobiliária Aberta' e que a vitrine é independente."
     - "Cores que reprovam o contraste AA geram aviso: text/background, primary/background e primaryContrast/primary a 4,5:1; accent/background (foco) a 3:1."
     - "logo, favicon e stylesheet precisam existir em static/ com extensão aceita; senão, aviso e padrão. Sem favicon do tema, vale o embutido."
+    - "Sem legal.privacyUrl ou legal.adhesionTermsUrl, a página legal do tema (templates/legal/) vale como a URL; uma URL que aponta para /privacidade ou /termo-de-adesao sem o template correspondente gera aviso."
+    - "A conexão dos sites (/conectar) só fica disponível com privacyUrl, adhesionTermsUrl e adhesionTermsVersion; sem eles, aviso no log e /conectar indisponível (ADR-008, item 3)."
 
 # ─────────────────────────────────────────────────────────────────────────────
 # CATÁLOGO DE TEMPLATES (sobrescrevíveis)
 # ─────────────────────────────────────────────────────────────────────────────
 
 templates:
-  status: planned # #9 implementou layout, home, not-found, error e os partials header, footer e search-form; os demais entram com a #6
+  status: planned # #9 implementou layout, home, not-found, error e os partials header, footer e search-form; a #33, connect, connect-redirect, connect-result e as páginas legais; os demais entram com a #6
   pages:
     layout.liquid: "estrutura comum (head, header, main, footer); recebe page"
     home.liquid: "início; recebe page e home"
@@ -87,6 +93,12 @@ templates:
     gone.liquid: "(planned: #6) oferta retirada (410); recebe page e gone"
     not-found.liquid: "404; recebe page"
     error.liquid: "erro inesperado (500); recebe page, sem detalhes internos; se o template falhar, a vitrine responde texto puro"
+    connect.liquid: "(1.1) /conectar: formulário com o endereço do site e o aceite do termo, confirmação quando o endereço vem da instalação (?site=) e as recusas; recebe page e connect"
+    connect-redirect.liquid: "(1.1) página de passagem para a autorização na instalação (a vitrine manda o cabeçalho Refresh; o template traz o link); recebe page e redirect"
+    connect-result.liquid: "(1.1) resultado de /conectar/retorno: conexão feita ou o motivo da falha e o que fazer; recebe page e result"
+  theme_only:
+    legal/privacy.liquid: "(1.1) política de privacidade do operador, servida em /privacidade; recebe page. Sem versão embutida: sem o template, /privacidade responde 404. Modelo em docs/modelos/"
+    legal/adhesion-terms.liquid: "(1.1) termo de adesão do corretor, servido em /termo-de-adesao; recebe page. Sem versão embutida. Modelo em docs/modelos/"
   partials:
     partials/header.liquid: "cabeçalho; recebe page (via render)"
     partials/footer.liquid: "rodapé, contatos do operador, links legais e selo; recebe page"
@@ -112,9 +124,9 @@ view_models:
     - "Campos com sufixo Html são HTML pronto e escapado pela vitrine; são os únicos que podem usar o filtro raw."
     - "URLs de contato e de navegação vêm prontas e validadas."
   page:
-    site: "name, tagline, logoUrl, faviconUrl, stylesheetUrls[], footer{text, links[]}, operator{name, email, whatsappUrl, url}, legal{privacyUrl, termsUrl}, madeWithBadge"
+    site: "name, tagline, logoUrl, faviconUrl, stylesheetUrls[], footer{text, links[]}, operator{name, email, whatsappUrl, url}, legal{privacyUrl, termsUrl, adhesionTermsUrl}, madeWithBadge"
     seo: "title, headHtml (meta, canônica, Open Graph, robots e JSON-LD; a #9 monta só a meta description, o resto entra com a #8)"
-    nav: "homeUrl, searchUrl, currentPath"
+    nav: "homeUrl, searchUrl, connectUrl (/conectar ou null, 1.1), currentPath"
     search: "textEnabled"
   home:
     title: "título da página inicial (theme.json home.title)"
@@ -139,6 +151,19 @@ view_models:
       - "contact.listingUrl é sempre a url da oferta no site do corretor; whatsappUrl é do responsável ou do anunciante; nunca da vitrine."
   gone:
     fields: "searchUrl, cityUrl | null, typeUrl | null"
+  connect: # 1.1 (#33)
+    fields: "available, marketplaceName, formAction, site | null, confirmHost | null, terms{url, version} | null, error{title, message, hint} | null"
+    rules:
+      - "Sem script: o envio é um formulário POST comum; o campo terms é um checkbox com o valor de terms.version."
+      - "Com confirmHost, o endereço vai num campo hidden e a página pergunta 'Conectar o site X à vitrine?'."
+  redirect: # 1.1 (#33)
+    fields: "url, host"
+    rules:
+      - "url é o endereço de autorização na instalação; a vitrine também o manda no cabeçalho Refresh (não 302, ADR-008)."
+  result: # 1.1 (#33)
+    fields: "success, title, message, nextStep | null, host | null, status | null, errorCode | null, retryUrl"
+    rules:
+      - "Nunca traz state, code, chave do feed nem connection_token."
 
 # ─────────────────────────────────────────────────────────────────────────────
 # FILTROS LIQUID PRÓPRIOS
@@ -173,7 +198,7 @@ static_files:
     - "/tema.css é gerado na inicialização a partir de colors, com versão por conteúdo."
 
 security:
-  status: planned # #9 implementou as regras do tema público; a do painel entra com a #4
+  status: implemented # #9 implementou as regras do tema público; a #4, as do painel (motor e CSS próprios)
   rules:
     - "Sem código no servidor: só Liquid; include e render só na lista de diretórios."
     - "Sem script inline e sem script externo: a CSP das páginas públicas só libera /assets/ da vitrine."

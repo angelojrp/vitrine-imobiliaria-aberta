@@ -1,0 +1,41 @@
+{% layout "layout" %}
+{% block content %}
+<h1>Contas</h1>
+<div class="table-wrap">
+<table>
+  <thead>
+    <tr><th scope="col">Usuário</th><th scope="col">Nome</th><th scope="col">Papel</th><th scope="col">Estado</th><th scope="col">Última entrada</th></tr>
+  </thead>
+  <tbody>
+    {%- for account in accounts %}
+    <tr>
+      <td><a href="{{ account.url }}">{{ account.username }}</a></td>
+      <td>{{ account.displayName }}</td>
+      <td>{{ account.roleLabel }}</td>
+      <td>{{ account.statusLabel }}</td>
+      <td>{% if account.lastLoginAt %}{{ account.lastLoginAt }}{% else %}—{% endif %}</td>
+    </tr>
+    {%- endfor %}
+  </tbody>
+</table>
+</div>
+<section class="panel-card">
+  <h2>Nova conta</h2>
+  <p class="hint">A conta nasce aguardando ativação. Você recebe um link de uso único, válido por 24 horas, para entregar à pessoa.</p>
+  {% render "partials/error", message: form.error %}
+  <form action="{{ form.action }}" method="post" class="panel-form">
+    <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+    <label for="conta-usuario">Usuário</label>
+    <input id="conta-usuario" name="username" type="text" autocapitalize="none" spellcheck="false" required maxlength="64" pattern="[a-z0-9][a-z0-9._\-]{2,63}" value="{{ form.username }}">
+    <label for="conta-nome">Nome (opcional)</label>
+    <input id="conta-nome" name="display_name" type="text" maxlength="100" value="{{ form.displayName }}">
+    <label for="conta-papel">Papel</label>
+    <select id="conta-papel" name="role">
+      {%- for role in roles %}
+      <option value="{{ role.value }}"{% if role.value == form.role %} selected{% endif %}>{{ role.label }}</option>
+      {%- endfor %}
+    </select>
+    <button type="submit">Criar a conta</button>
+  </form>
+</section>
+{% endblock %}

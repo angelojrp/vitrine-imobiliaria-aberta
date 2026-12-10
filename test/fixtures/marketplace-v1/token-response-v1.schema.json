@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Resposta do token · protocolo de conexão a marketplaces 1",
+  "description": "Resposta do token: sem expires_in e sem refresh_token. Publicado em <site>/oauth/token. Gerado por npm run marketplace:schema a partir de src/marketplace/protocol.ts.",
+  "type": "object",
+  "required": ["access_token", "token_type", "scope"],
+  "properties": {
+    "access_token": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 255,
+      "description": "Chave do feed, opaca para o marketplace. Não expira."
+    },
+    "token_type": {
+      "type": "string",
+      "const": "Bearer"
+    },
+    "scope": {
+      "type": "string",
+      "description": "Escopos concedidos. Na versão 1, \"feed.read\"."
+    }
+  }
+}

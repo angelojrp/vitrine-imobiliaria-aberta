@@ -161,6 +161,76 @@ button,
   cursor: pointer;
 }
 
+.notice {
+  margin: 0 0 var(--space);
+  padding: 0.75rem var(--space);
+  border: 2px solid currentColor;
+  border-left-width: 0.5rem;
+  border-radius: var(--radius);
+}
+
+.notice h2 {
+  font-size: 1.125rem;
+  margin: 0 0 0.5rem;
+}
+
+.notice p {
+  margin: 0.25rem 0;
+}
+
+.notice-error {
+  border-color: var(--color-accent);
+}
+
+.notice-success {
+  border-color: var(--color-primary);
+}
+
+.connect-form {
+  max-width: 40rem;
+  margin-bottom: calc(var(--space) * 1.5);
+}
+
+.connect-form label {
+  font-weight: 600;
+}
+
+.connect-form input[type="text"] {
+  display: block;
+  width: 100%;
+  min-height: 2.75rem;
+  margin: 0.25rem 0 var(--space);
+  padding: 0.5rem 0.75rem;
+  font: inherit;
+  color: var(--color-text);
+  background: var(--color-background);
+  border: 1px solid currentColor;
+  border-radius: var(--radius);
+}
+
+.connect-terms {
+  display: flex;
+  gap: 0.5rem;
+  align-items: baseline;
+}
+
+.connect-terms label {
+  font-weight: 400;
+}
+
+.connect-terms input {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: none;
+}
+
+.connect-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space);
+  align-items: center;
+}
+
 .site-footer {
   border-top: 1px solid currentColor;
   font-size: 0.9375rem;

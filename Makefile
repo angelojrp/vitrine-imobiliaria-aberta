@@ -17,9 +17,12 @@ export HOST_GID := $(shell id -g)
 help: ## Lista os alvos
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
 
-# O Compose lê o .env; na primeira execução ele é criado a partir do .env.example.
+# O Compose lê o .env; na primeira execução ele é criado a partir do .env.example,
+# com uma chave mestra nova gerada na hora (FEED_KEYS, ADR-001 item 5).
 .env:
-	cp .env.example .env
+	key="$$(head -c 32 /dev/urandom | base64 | tr -d '\n')" && \
+	  sed -e "s|^FEED_KEYS=$$|FEED_KEYS=k1:$$key|" -e "s|^FEED_KEY_ACTIVE=$$|FEED_KEY_ACTIVE=k1|" \
+	  .env.example > .env
 
 # ── Ambiente local ──────────────────────────────────────────────────────────────
 

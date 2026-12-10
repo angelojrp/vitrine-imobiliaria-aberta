@@ -11,7 +11,7 @@
       {%- if page.site.operator.url %} <a href="{{ page.site.operator.url }}" rel="noopener">Site do operador</a>{% endif %}
     </address>
     {%- endif %}
-    {%- if page.site.footer.links.size > 0 or page.site.legal.privacyUrl or page.site.legal.termsUrl %}
+    {%- if page.site.footer.links.size > 0 or page.site.legal.privacyUrl or page.site.legal.termsUrl or page.site.legal.adhesionTermsUrl or page.nav.connectUrl %}
     <ul class="footer-links">
       {%- for link in page.site.footer.links %}
       <li><a href="{{ link.url }}">{{ link.label }}</a></li>
@@ -21,6 +21,12 @@
       {%- endif %}
       {%- if page.site.legal.termsUrl %}
       <li><a href="{{ page.site.legal.termsUrl }}">Termos de uso</a></li>
+      {%- endif %}
+      {%- if page.nav.connectUrl %}
+      <li><a href="{{ page.nav.connectUrl }}">Conecte o site da sua imobiliária</a></li>
+      {%- endif %}
+      {%- if page.site.legal.adhesionTermsUrl %}
+      <li><a href="{{ page.site.legal.adhesionTermsUrl }}">Termo de adesão</a></li>
       {%- endif %}
     </ul>
     {%- endif %}

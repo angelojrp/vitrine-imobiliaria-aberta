@@ -1,0 +1,87 @@
+import type { FastifyReply, FastifyRequest } from "fastify";
+import type { Liquid } from "liquidjs";
+import type { LoadedSession } from "../../auth/sessions.js";
+import type { Keyring } from "../../crypto/keyring.js";
+import type { Db } from "../../db/client.js";
+import type { Csrf } from "../../security/csrf.js";
+import { buildLayout, type PanelChrome } from "../../views/panel.js";
+
+/** Dependências compartilhadas pelas rotas do painel. */
+export interface PanelContext {
+  db: Db;
+  keyring: Keyring;
+  csrf: Csrf;
+  engine: Liquid;
+  publicUrl: string;
+  chrome: PanelChrome;
+  cookies: PanelCookies;
+  /** Avisos do tema mostrados no início do painel (ADR-006). */
+  themeWarnings: string[];
+  now: () => Date;
+}
+
+export interface PanelCookies {
+  /** Sessão (etapa totp ou ativa). */
+  session: string;
+  /** Vínculo do CSRF da tela de entrada, antes de haver sessão. */
+  login: string;
+  secure: boolean;
+}
+
+export function panelCookieNames(secure: boolean): PanelCookies {
+  return secure
+    ? { session: "__Host-vitrine-sessao", login: "__Host-vitrine-entrada", secure }
+    : { session: "vitrine-sessao", login: "vitrine-entrada", secure };
+}
+
+/** Atributos dos cookies do painel: __Host- exige Secure e Path=/ sem Domain. */
+export function cookieOptions(cookies: PanelCookies, maxAgeSeconds?: number) {
+  return {
+    path: "/",
+    httpOnly: true,
+    secure: cookies.secure,
+    sameSite: "strict" as const,
+    ...(maxAgeSeconds !== undefined ? { maxAge: maxAgeSeconds } : {}),
+  };
+}
+
+const HTML = "text/html; charset=utf-8";
+
+export async function renderPanel(
+  ctx: PanelContext,
+  reply: FastifyReply,
+  status: number,
+  template: string,
+  data: object,
+): Promise<FastifyReply> {
+  const html = await ctx.engine.renderFile(template, data);
+  return reply.code(status).type(HTML).send(html);
+}
+
+/** Layout das telas com sessão, já com o token de CSRF dela. */
+export function sessionLayout(
+  ctx: PanelContext,
+  request: FastifyRequest,
+  title: string,
+  currentPath: string,
+) {
+  const session = request.panelSession as LoadedSession;
+  return buildLayout(
+    ctx.chrome,
+    title,
+    currentPath,
+    session,
+    ctx.csrf.token(`session:${session.tokenHash}`),
+  );
+}
+
+export function bodyField(body: unknown, name: string): string | undefined {
+  if (!body || typeof body !== "object") return undefined;
+  const value = (body as Record<string, unknown>)[name];
+  return typeof value === "string" ? value : undefined;
+}
+
+/** IP de quem agiu, para a auditoria (vem do proxy só com TRUST_PROXY). */
+export function clientIp(request: FastifyRequest): string | null {
+  return request.ip || null;
+}

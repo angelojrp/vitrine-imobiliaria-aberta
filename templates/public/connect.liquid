@@ -1,0 +1,42 @@
+{% layout "layout" %}
+{% block content %}
+<h1>Conectar seu site</h1>
+{%- if connect.error %}
+<div class="notice notice-error" role="alert">
+  <h2>{{ connect.error.title }}</h2>
+  <p>{{ connect.error.message }}</p>
+  {%- if connect.error.hint %}
+  <p>{{ connect.error.hint }}</p>
+  {%- endif %}
+</div>
+{%- endif %}
+{%- if connect.available %}
+<p class="intro">Conecte o site da sua imobiliária, feito com a Imobiliária Aberta 0.8.0 ou superior, para as ofertas aparecerem em {{ connect.marketplaceName }}. Você autoriza a conexão no painel do seu site: a vitrine não pede senha nem cadastro.</p>
+<form class="connect-form" action="{{ connect.formAction }}" method="post">
+  {%- if connect.confirmHost %}
+  <p class="connect-confirm">Conectar o site <strong>{{ connect.confirmHost }}</strong> à vitrine?</p>
+  <input type="hidden" name="site" value="{{ connect.site }}">
+  <input type="hidden" name="confirm" value="1">
+  {%- else %}
+  <label for="conectar-site">Endereço do seu site</label>
+  <input id="conectar-site" name="site" type="text" inputmode="url" autocomplete="url" required maxlength="2000" placeholder="https://imobiliaria.example.com" value="{{ connect.site }}">
+  {%- endif %}
+  <p class="connect-terms">
+    <input id="conectar-termo" name="terms" type="checkbox" value="{{ connect.terms.version }}" required>
+    <label for="conectar-termo">Li e aceito o <a href="{{ connect.terms.url }}">termo de adesão</a> (versão {{ connect.terms.version }}).</label>
+  </p>
+  <p class="connect-actions">
+    <button type="submit">{% if connect.confirmHost %}Conectar{% else %}Continuar{% endif %}</button>
+    {%- if connect.confirmHost %}
+    <a href="{{ connect.formAction }}">Usar outro endereço</a>
+    {%- endif %}
+  </p>
+</form>
+<h2>Como funciona</h2>
+<ol>
+  <li>Você informa o endereço do seu site e aceita o termo de adesão.</li>
+  <li>A vitrine leva você ao painel do seu site, onde você entra e autoriza a conexão.</li>
+  <li>De volta aqui, a vitrine confirma a conexão. O operador da vitrine decide quando as ofertas aparecem, e o painel do seu site mostra o status.</li>
+</ol>
+{%- endif %}
+{% endblock %}

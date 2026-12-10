@@ -11,6 +11,7 @@ Cada ADR registra uma decisão com contexto, decisão, alternativas consideradas
 | [ADR-005](adr-005-municipios-pela-tabela-do-ibge.md) | Municípios pela tabela do IBGE (detalha os itens 3 e 7 do ADR-001) | Aceito |
 | [ADR-006](adr-006-contrato-do-tema.md) | Contrato do tema (detalha o item 2 do ADR-001) | Aceito |
 | [ADR-007](adr-007-autenticacao-local-ou-oidc.md) | Autenticação do painel: local ou OIDC (substitui a alternativa F do ADR-002) | Aceito |
+| [ADR-008](adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md) | Conexão dos sites pelo protocolo de marketplace v1 (ajusta os itens 4 a 6 do ADR-001, as permissões do ADR-002 e os itens 1 e 2 do ADR-003) | Aceito |
 
 Para propor uma decisão, copie o [modelo](_ADR-TEMPLATE.md), use o próximo número livre e abra um PR.
 

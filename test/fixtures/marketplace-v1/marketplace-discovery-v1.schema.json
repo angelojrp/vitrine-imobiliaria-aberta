@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Descoberta do marketplace · protocolo de conexão a marketplaces 1",
+  "description": "Descoberta do marketplace para o início da conexão pelo painel da instalação. Campos desconhecidos são ignorados. Publicado em <marketplace>/.well-known/imobiliaria-aberta. Gerado por npm run marketplace:schema a partir de src/marketplace/protocol.ts.",
+  "type": "object",
+  "required": ["client_id", "connect_uri", "protocol_versions"],
+  "properties": {
+    "client_id": {
+      "type": "string",
+      "pattern": "^https://[^\\s]+$",
+      "maxLength": 2000,
+      "description": "client_id do marketplace, na mesma origem deste documento."
+    },
+    "connect_uri": {
+      "type": "string",
+      "pattern": "^https://[^\\s]+$",
+      "maxLength": 2000,
+      "description": "Onde o dono começa a conexão no marketplace; a instalação acrescenta ?site=<origem do site>."
+    },
+    "protocol_versions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[1-9][0-9]{0,3}$"
+      },
+      "minItems": 1,
+      "maxItems": 10,
+      "uniqueItems": true,
+      "contains": {
+        "const": "1"
+      },
+      "description": "Versões do protocolo. Precisa conter \"1\"."
+    }
+  }
+}

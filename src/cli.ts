@@ -1,15 +1,24 @@
+import {
+  AccountError,
+  activationUrl,
+  createAccount,
+  findAccountByUsername,
+  resetAccess,
+} from "./auth/accounts.js";
 import { ConfigError, loadConfig } from "./config.js";
+import { CryptoError, generateMasterKey } from "./crypto/keyring.js";
 import { createDatabase } from "./db/client.js";
 import { runMigrations } from "./db/migrate.js";
 import { createLogger } from "./logger.js";
 import { isWorkerHealthy } from "./queue/heartbeat.js";
 
 /**
- * Comandos de execução única. O esqueleto (#3) traz `migrate` e `healthcheck`; os
- * demais (generate-key, reencrypt-keys, read-site, create-admin, reset-access) entram
- * nas issues que os implementam.
+ * Comandos de execução única: `migrate`, `healthcheck`, `generate-key`, `create-admin`
+ * e `reset-access`. Os demais (reencrypt-keys, read-site) entram nas issues que os
+ * implementam.
  */
-const USAGE = "uso: node dist/cli.js <migrate | healthcheck web|worker>";
+const USAGE =
+  "uso: node dist/cli.js <migrate | healthcheck web|worker | generate-key [id] | create-admin <usuario> | reset-access <usuario>>";
 
 const log = createLogger("cli");
 
@@ -40,6 +49,72 @@ async function healthcheck(target: string | undefined): Promise<number> {
   return 2;
 }
 
+/**
+ * Gera uma chave mestra nova (ADR-001, item 5) e a imprime no formato de FEED_KEYS.
+ * Não lê a configuração: é o comando que cria a chave que falta. Só imprime o que
+ * acabou de gerar.
+ */
+function generateKey(id: string | undefined): number {
+  try {
+    process.stdout.write(`${generateMasterKey(id ?? "k1")}\n`);
+  } catch (err) {
+    log.error(err instanceof CryptoError ? err.message : "falha ao gerar a chave");
+    return 2;
+  }
+  return 0;
+}
+
+const ACCOUNT_ERRORS: Partial<Record<AccountError["code"], string>> = {
+  invalid_username:
+    "usuário inválido: de 3 a 64 caracteres, letras minúsculas, números, ponto, hífen ou sublinhado",
+  username_taken: "já existe uma conta com esse usuário (use reset-access para recuperá-la)",
+};
+
+/**
+ * create-admin e reset-access (ADR-002, item 4): o stdout recebe só o link que acabaram
+ * de gerar (fácil de copiar ou de usar num script), e a ação entra na auditoria com o
+ * ator cli.
+ */
+async function accountCommand(
+  command: "create-admin" | "reset-access",
+  username: string | undefined,
+) {
+  if (!username) {
+    log.error(USAGE);
+    return 2;
+  }
+  const config = loadConfig();
+  const database = createDatabase(config.databaseUrl, { max: 1 });
+  try {
+    let token: string;
+    if (command === "create-admin") {
+      const created = await createAccount(database.db, {
+        username,
+        role: "admin",
+        requester: { kind: "cli" },
+      });
+      token = created.activationToken;
+    } else {
+      const account = await findAccountByUsername(database.db, username);
+      if (!account) {
+        log.error("conta não encontrada");
+        return 1;
+      }
+      token = await resetAccess(database.db, { kind: "cli" }, account.id);
+    }
+    process.stdout.write(`${activationUrl(config.publicUrl, token)}\n`);
+    return 0;
+  } catch (err) {
+    if (err instanceof AccountError) {
+      log.error(ACCOUNT_ERRORS[err.code] ?? "não foi possível concluir");
+      return 1;
+    }
+    throw err;
+  } finally {
+    await database.close();
+  }
+}
+
 async function main(argv: string[]): Promise<number> {
   const [command, ...args] = argv;
   switch (command) {
@@ -47,6 +122,11 @@ async function main(argv: string[]): Promise<number> {
       return migrate();
     case "healthcheck":
       return healthcheck(args[0]);
+    case "generate-key":
+      return generateKey(args[0]);
+    case "create-admin":
+    case "reset-access":
+      return accountCommand(command, args[0]);
     default:
       log.error(USAGE);
       return 2;

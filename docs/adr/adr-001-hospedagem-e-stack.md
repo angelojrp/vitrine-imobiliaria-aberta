@@ -4,7 +4,7 @@
 - **Data:** 2026-12-09
 - **Deciders:** angelojrp (dono do produto)
 - **Escopo:** transversal
-- **Relacionado:** issue [#2](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/2), épico [#13](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/13), [guia do feed v1](https://github.com/angelojrp/imobiliaria-aberta/blob/develop/docs/api/README.md), [ADR-002 do Imobiliária Aberta](https://github.com/angelojrp/imobiliaria-aberta/blob/develop/docs/adr/adr-002-stack-da-aplicacao.md)
+- **Relacionado:** issue [#2](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/2), épico [#13](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/13), [guia do feed v1](https://github.com/angelojrp/imobiliaria-aberta/blob/develop/docs/api/README.md), [ADR-002 do Imobiliária Aberta](https://github.com/angelojrp/imobiliaria-aberta/blob/develop/docs/adr/adr-002-stack-da-aplicacao.md). A conexão dos sites segue o [ADR-008](adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md), que ajusta os itens 4, 5 e 6.
 
 ---
 
@@ -111,17 +111,18 @@ Node.js, TypeScript, Fastify, Drizzle, Vitest e Biome são a mesma base do Imobi
 - O resultado de cada leitura é gravado numa transação por site: insere e atualiza as ofertas que mudaram (pelo `payload_hash`), retira as que saíram do feed e atualiza o registro da leitura.
 - O intervalo de leitura é configurável (padrão de 30 minutos). O primeiro `next_read_at` de cada site recebe um deslocamento aleatório dentro do intervalo, o que distribui as leituras.
 - Até **4 leituras simultâneas** (configurável), cada site lido por uma só leitura de cada vez. Um site por vez respeita com folga o limite de 60 consultas por minuto. O `retry-after` do `429` adia o `next_read_at` do site.
-- Falhas temporárias (rede, `5xx`, `429`) adiam a próxima leitura com espera crescente e limitada, sem apagar ofertas. O `401` suspende o site e retira as ofertas. As regras finas ficam na #5.
+- Falhas temporárias (rede, `5xx`, `429`) adiam a próxima leitura com espera crescente e limitada, sem apagar ofertas. O `401` encerra a conexão do site e retira as ofertas ([ADR-008](adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md), item 6). As regras finas ficam na #5.
 - O mesmo código atende o comando manual de leitura sob demanda (`node dist/cli.js read-site <id>`).
 - Sem Redis e sem biblioteca de filas: o estado fica no banco, que já é obrigatório, e sobrevive a reinícios.
 
 ### 5. Cifragem das chaves do feed
 
+- **Origem da chave** ([ADR-008](adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md)): a chave chega pelo `access_token` do OAuth, na troca do código, e não é digitada pelo operador. Ela é opaca (até 255 caracteres, sem conferir prefixo), e o `connection_token` que a vitrine gera é guardado só como SHA-256.
 - **Algoritmo:** AES-256-GCM do `node:crypto`, com nonce aleatório de 96 bits por cifragem. O identificador do site entra como dado autenticado adicional (AAD), o que impede trocar a chave cifrada de um site pela de outro no banco.
 - **Formato gravado:** `v1.<id-da-chave-mestra>.<nonce>.<texto-cifrado>.<tag>`, em base64url. O prefixo de versão permite trocar o algoritmo no futuro.
-- Para exibição, o banco guarda à parte o prefixo e os quatro últimos caracteres da chave. A chave inteira nunca volta à tela nem aos logs.
+- Para exibição, o banco guarda à parte os quatro últimos caracteres da chave (o prefixo não é guardado: a chave é opaca, [ADR-008](adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md)). A chave inteira nunca volta à tela nem aos logs.
 - **Origem da chave mestra:** variável de ambiente `FEED_KEYS`, com uma ou mais chaves de 32 bytes em base64 identificadas por id (por exemplo, `k2:...,k1:...`), e `FEED_KEY_ACTIVE` com o id usado nas novas cifragens. A variante `FEED_KEYS_FILE` lê o mesmo conteúdo de um arquivo, para uso com secrets do Docker. A aplicação e o worker **recusam iniciar** sem chave válida.
-- A chave mestra é gerada na instalação por um comando documentado (`node dist/cli.js generate-key`) e **nunca fica no banco nem no repositório**. O backup dela é separado do backup do banco: sem ela, as chaves do feed não podem ser decifradas, e os corretores precisam gerar chaves novas.
+- A chave mestra é gerada na instalação por um comando documentado (`node dist/cli.js generate-key`) e **nunca fica no banco nem no repositório**. O backup dela é separado do backup do banco: sem ela, as chaves do feed não podem ser decifradas, e os corretores precisam autorizar a conexão de novo.
 - **Rotação:** o operador acrescenta uma chave nova a `FEED_KEYS`, aponta `FEED_KEY_ACTIVE` para ela, roda `node dist/cli.js reencrypt-keys`, que recifra todas as chaves do feed com a chave ativa, e depois retira a chave antiga. A rotação é recomendada quando a chave mestra pode ter vazado e ao trocar o operador da vitrine.
 - O log (pino) **redige** o cabeçalho `authorization` e os campos com a chave do feed. Testes conferem que a chave não aparece em logs nem em respostas HTTP.
 
@@ -129,8 +130,9 @@ Node.js, TypeScript, Fastify, Drizzle, Vitest e Biome são a mesma base do Imobi
 
 - Cliente HTTP do **undici** com um `Agent` próprio, cujo `connect.lookup` resolve o nome, **recusa endereços privados, de loopback, de link-local, CGNAT, multicast, reservados, ULA e IPv4 mapeado em IPv6** e conecta exatamente no IP validado. Validar e conectar no mesmo passo evita o ataque de troca de DNS entre a verificação e a conexão.
 - A classificação dos endereços usa o `net.BlockList` do Node.js, sem dependência externa.
-- Só `https:`, **sem seguir redirecionamentos**, porta 443 ou a informada na URL cadastrada, tempo limite de conexão e de resposta e **limite de tamanho da resposta** (padrão de 20 MB, configurável).
+- Só `https:`, **sem seguir redirecionamentos**, porta 443 ou a da origem do site, tempo limite de conexão e de resposta e **limite de tamanho da resposta** (padrão de 20 MB, configurável).
 - A chave vai só no cabeçalho `Authorization`, nunca na URL.
+- O mesmo cliente seguro atende a busca dos metadados da instalação, a troca do código e a revogação da chave ([ADR-008](adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md), item 9).
 - A liberação de endereços privados existe só para desenvolvimento e testes (`FEED_ALLOW_PRIVATE=true`), desligada por padrão, e gera um aviso no log de inicialização.
 
 ### 7. Busca
@@ -259,7 +261,7 @@ A primeira versão **não faz cache nem redimensionamento**: a página da oferta
 - A fila feita no banco é código do projeto, que precisa de testes de concorrência. Uma biblioteca pronta traria isso de graça, ao custo de outro serviço.
 - A busca textual do PostgreSQL tem relevância e tolerância a erros inferiores às de um motor dedicado.
 - Os campos adicionais do corretor têm rótulos livres ("Piscina", "piscina aquecida"). Filtrar por eles entre corretores diferentes exige um mapa de equivalências, fora do escopo desta fase.
-- Perder a chave mestra torna as chaves do feed ilegíveis: todos os corretores precisam gerar chaves novas. O guia de operação trata o backup dela como obrigatório.
+- Perder a chave mestra torna as chaves do feed ilegíveis: todos os corretores precisam autorizar a conexão de novo. O guia de operação trata o backup dela como obrigatório.
 - Sem cache de fotos, a página da oferta depende da disponibilidade e da velocidade do site do corretor.
 
 ---

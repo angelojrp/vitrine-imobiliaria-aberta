@@ -1,5 +1,5 @@
 {
-  "themeApi": "1.0",
+  "themeApi": "1.1",
   "name": "Imóveis do Vale Fictício",
   "tagline": "Ofertas das imobiliárias do Vale Fictício num só lugar",
   "colors": {
@@ -27,7 +27,8 @@
   },
   "legal": {
     "privacyUrl": "https://associacao.example.com/privacidade",
-    "termsUrl": "https://associacao.example.com/termos"
+    "termsUrl": "https://associacao.example.com/termos",
+    "adhesionTermsVersion": "2026-12-10"
   },
   "madeWithBadge": true
 }

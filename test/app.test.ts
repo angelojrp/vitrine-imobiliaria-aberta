@@ -47,4 +47,33 @@ describe("buildApp", () => {
     expect(response.body).toBe("Requisição inválida.");
     await app.close();
   });
+
+  it("avisa uma vez quando chega X-Forwarded-For sem TRUST_PROXY", async () => {
+    const logs: string[] = [];
+    const app = await buildApp({
+      config: { ...config, logLevel: "warn" },
+      checkDatabase: async () => true,
+      logStream: { write: (line: string) => void logs.push(line) },
+    });
+    for (let i = 0; i < 2; i++) {
+      await app.inject({ method: "GET", url: "/", headers: { "x-forwarded-for": "203.0.113.7" } });
+    }
+    const warnings = logs.filter((line) => line.includes("TRUST_PROXY vazia"));
+    expect(warnings).toHaveLength(1);
+    expect(logs.join("\n")).not.toContain("203.0.113.7");
+    await app.close();
+
+    const trusted = await buildApp({
+      config: { ...config, logLevel: "warn", trustProxy: ["10.0.0.2"] },
+      checkDatabase: async () => true,
+      logStream: { write: (line: string) => void logs.push(line) },
+    });
+    await trusted.inject({
+      method: "GET",
+      url: "/",
+      headers: { "x-forwarded-for": "203.0.113.7" },
+    });
+    expect(logs.filter((line) => line.includes("TRUST_PROXY vazia"))).toHaveLength(1);
+    await trusted.close();
+  });
 });
