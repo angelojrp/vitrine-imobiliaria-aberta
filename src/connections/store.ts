@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
+import { recordAudit } from "../audit/log.js";
 import type { ConnectionApproval } from "../config.js";
 import { type Keyring, sha256Hex } from "../crypto/keyring.js";
 import type { Db } from "../db/client.js";
@@ -104,7 +105,17 @@ export async function saveConnection(
       })
       .onConflictDoNothing({ target: siteConnections.baseUrl })
       .returning({ id: siteConnections.id });
-    if (inserted.length > 0) return { id, status, reconnected: false };
+    if (inserted.length > 0) {
+      // A conexão é feita pelo corretor, sem conta no painel: ator system, sem IP.
+      await recordAudit(tx, {
+        actor: { kind: "system" },
+        action: "site.connected",
+        target: { type: "site", id },
+        details: { origin: grant.origin, status },
+        at: now,
+      });
+      return { id, status, reconnected: false };
+    }
 
     // Reconexão: trava a linha, troca a chave e o connection_token e sobe key_version.
     // A chave anterior não é revogada aqui: ao emitir a nova para a mesma origem, a
@@ -129,6 +140,13 @@ export async function saveConnection(
         ...(changed ? { status: next, statusChangedAt: now, statusMessage: null } : {}),
       })
       .where(eq(siteConnections.id, current.id));
+    await recordAudit(tx, {
+      actor: { kind: "system" },
+      action: "site.reconnected",
+      target: { type: "site", id: current.id },
+      details: { origin: grant.origin, previousStatus: current.status, status: next },
+      at: now,
+    });
     return { id: current.id, status: next, reconnected: true };
   });
 }

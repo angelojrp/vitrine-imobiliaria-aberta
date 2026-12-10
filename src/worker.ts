@@ -2,13 +2,14 @@ import { hostname } from "node:os";
 import { ConfigError, loadConfig } from "./config.js";
 import { deleteExpiredRequests } from "./connections/requests.js";
 import { createDatabase } from "./db/client.js";
+import { housekeepingTask } from "./housekeeping/index.js";
 import { createLogger } from "./logger.js";
 import { startWorkerLoop } from "./queue/worker-loop.js";
 
 /**
- * Entrada do worker: laço da fila e batimento, e a limpeza dos pedidos de conexão
- * vencidos (ADR-008). A leitura dos feeds entra na #5 e a limpeza do ADR-003 na
- * issue que a implementar.
+ * Entrada do worker: laço da fila e batimento, a limpeza dos pedidos de conexão
+ * vencidos (ADR-008) e, a cada hora, a limpeza do painel (sessões, links e auditoria,
+ * ADR-003). A leitura dos feeds e o resto da limpeza entram na #5.
  */
 async function main() {
   const config = loadConfig();
@@ -25,6 +26,11 @@ async function main() {
         const removed = await deleteExpiredRequests(database.db);
         if (removed > 0) log.info({ removed }, "pedidos de conexão vencidos apagados");
       },
+      housekeepingTask(database.db, {
+        auditRetentionDays: config.auditRetentionDays,
+        workerId,
+        log,
+      }),
     ],
   });
   log.info({ workerId }, "worker iniciado");

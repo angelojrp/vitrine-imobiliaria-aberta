@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  bigint,
   boolean,
   char,
   check,
@@ -153,5 +154,152 @@ export const connectionRequests = pgTable(
   (t) => [
     uniqueIndex("connection_requests_session_hash_key").on(t.sessionHash),
     index("connection_requests_expires_at_idx").on(t.expiresAt),
+  ],
+);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Painel: contas, sessões, links de ativação e auditoria (ADR-002, #4)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Papéis do painel (ADR-002, item 3). O mapa de permissões fica em src/authz/. */
+export const ROLES = ["admin", "operator"] as const;
+export type Role = (typeof ROLES)[number];
+
+/** pending: aguardando a ativação; active: pode entrar; blocked: bloqueada pelo admin. */
+export const ACCOUNT_STATUSES = ["pending", "active", "blocked"] as const;
+export type AccountStatus = (typeof ACCOUNT_STATUSES)[number];
+
+/**
+ * Contas do painel (ADR-002, item 4). A senha fica só como hash scrypt
+ * (`scrypt$N$r$p$sal$hash`); o segredo do TOTP, cifrado no formato v1 com AAD
+ * `account:<id>`. `totp_last_step` recusa a repetição de um código. `failed_attempts`
+ * e `retry_after` são a espera crescente por conta (ADR-002, item 5). As colunas do
+ * modo oidc (ADR-007) entram com a #32.
+ */
+export const accounts = pgTable(
+  "accounts",
+  {
+    id: uuid("id").primaryKey(),
+    username: text("username").notNull(),
+    displayName: text("display_name").notNull(),
+    role: text("role").$type<Role>().notNull(),
+    status: text("status").$type<AccountStatus>().notNull(),
+    passwordHash: text("password_hash"),
+    totpSecretCiphertext: text("totp_secret_ciphertext"),
+    totpLastStep: bigint("totp_last_step", { mode: "number" }),
+    activatedAt: timestamp("activated_at", { withTimezone: true }),
+    failedAttempts: integer("failed_attempts").notNull().default(0),
+    retryAfter: timestamp("retry_after", { withTimezone: true }),
+    lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("accounts_username_key").on(t.username),
+    check("accounts_role_check", sql`${t.role} in ('admin', 'operator')`),
+    check("accounts_status_check", sql`${t.status} in ('pending', 'active', 'blocked')`),
+    check("accounts_username_check", sql`${t.username} ~ '^[a-z0-9][a-z0-9._-]{2,63}$'`),
+    check("accounts_display_name_check", sql`char_length(${t.displayName}) between 1 and 100`),
+    check(
+      "accounts_active_check",
+      sql`${t.status} <> 'active' or (${t.passwordHash} is not null and ${t.totpSecretCiphertext} is not null and ${t.activatedAt} is not null)`,
+    ),
+  ],
+);
+
+/** Etapa da sessão: totp aguarda o código depois da senha; active é a sessão do painel. */
+export const SESSION_STAGES = ["totp", "active"] as const;
+export type SessionStage = (typeof SESSION_STAGES)[number];
+
+/**
+ * Sessões do painel (ADR-002, item 2). O cookie leva 32 bytes aleatórios; o banco
+ * guarda só o SHA-256. `expires_at` é o limite total (12 h, ou 5 min na etapa totp); o
+ * limite sem uso (1 h) é conferido por `last_seen_at`.
+ */
+export const sessions = pgTable(
+  "sessions",
+  {
+    tokenHash: text("token_hash").primaryKey(),
+    accountId: uuid("account_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "cascade" }),
+    stage: text("stage").$type<SessionStage>().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [
+    index("sessions_account_id_idx").on(t.accountId),
+    index("sessions_expires_at_idx").on(t.expiresAt),
+    check("sessions_stage_check", sql`${t.stage} in ('totp', 'active')`),
+    check("sessions_token_hash_check", sql`${t.tokenHash} ~ '^[0-9a-f]{64}$'`),
+  ],
+);
+
+/**
+ * Links de ativação (ADR-002, item 4): uso único, 24 h, só o SHA-256 do token.
+ * `created_by` é a conta do admin, ou null quando veio do CLI.
+ */
+export const activationTokens = pgTable(
+  "activation_tokens",
+  {
+    tokenHash: text("token_hash").primaryKey(),
+    accountId: uuid("account_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "cascade" }),
+    createdBy: uuid("created_by").references(() => accounts.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("activation_tokens_account_id_idx").on(t.accountId),
+    index("activation_tokens_expires_at_idx").on(t.expiresAt),
+    check("activation_tokens_token_hash_check", sql`${t.tokenHash} ~ '^[0-9a-f]{64}$'`),
+  ],
+);
+
+/**
+ * Quem fez a ação auditada: uma conta do painel, o CLI, a própria vitrine (system:
+ * conexão feita pelo corretor, 401 do feed, retentativas) ou um visitante sem conta
+ * identificada (anonymous: falha de entrada).
+ */
+export const ACTOR_KINDS = ["account", "cli", "system", "anonymous"] as const;
+export type ActorKind = (typeof ACTOR_KINDS)[number];
+
+/**
+ * Auditoria do painel (ADR-002, item 6; ADR-008, item 8). Nunca guarda segredo. O IP
+ * é dado pessoal, fica até AUDIT_RETENTION_DAYS e é nulo para system e cli.
+ */
+export const auditLog = pgTable(
+  "audit_log",
+  {
+    id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    at: timestamp("at", { withTimezone: true }).notNull(),
+    actorAccountId: uuid("actor_account_id").references(() => accounts.id, {
+      onDelete: "set null",
+    }),
+    actorKind: text("actor_kind").$type<ActorKind>().notNull(),
+    action: text("action").notNull(),
+    targetType: text("target_type"),
+    targetId: text("target_id"),
+    ip: text("ip"),
+    details: jsonb("details").$type<Record<string, unknown>>().notNull().default({}),
+  },
+  (t) => [
+    index("audit_log_at_idx").on(t.at),
+    index("audit_log_actor_account_id_idx").on(t.actorAccountId, t.id),
+    index("audit_log_action_idx").on(t.action, t.id),
+    index("audit_log_target_idx").on(t.targetType, t.targetId, t.id),
+    check(
+      "audit_log_actor_kind_check",
+      sql`${t.actorKind} in ('account', 'cli', 'system', 'anonymous')`,
+    ),
+    check(
+      "audit_log_actor_check",
+      // Só a conta tem actor_account_id (que vira null se a conta sumir).
+      sql`${t.actorKind} = 'account' or ${t.actorAccountId} is null`,
+    ),
+    check("audit_log_ip_check", sql`${t.actorKind} not in ('system', 'cli') or ${t.ip} is null`),
   ],
 );

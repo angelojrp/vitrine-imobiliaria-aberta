@@ -31,7 +31,7 @@ theme_api:
     - "Acrescentar template, campo ou filtro: sobe o MINOR."
     - "Remover, renomear, mudar tipo ou sentido de campo, template ou filtro: sobe o MAJOR e exige versão maior da vitrine."
     - "Compatível: mesmo MAJOR e MINOR do tema <= MINOR da vitrine."
-    - "Incompatível: templates do tema ignorados, embutidos usados, identidade e estáticos mantidos se válidos, aviso no log de inicialização e no painel (o aviso no painel entra com o painel, #4)."
+    - "Incompatível: templates do tema ignorados, embutidos usados, identidade e estáticos mantidos se válidos, aviso no log de inicialização e no início do painel (#4)."
     - "Sem theme.json ou sem themeApi válida: a compatibilidade não pode ser conferida, então os templates do tema também são ignorados, com aviso."
     - "As notas de cada versão listam os templates embutidos que mudaram."
     - "Campo de modelo de visão fora deste catálogo reprova os testes de renderização."
@@ -198,7 +198,7 @@ static_files:
     - "/tema.css é gerado na inicialização a partir de colors, com versão por conteúdo."
 
 security:
-  status: planned # #9 implementou as regras do tema público; a do painel entra com a #4
+  status: implemented # #9 implementou as regras do tema público; a #4, as do painel (motor e CSS próprios)
   rules:
     - "Sem código no servidor: só Liquid; include e render só na lista de diretórios."
     - "Sem script inline e sem script externo: a CSP das páginas públicas só libera /assets/ da vitrine."

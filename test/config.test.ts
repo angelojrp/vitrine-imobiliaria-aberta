@@ -39,7 +39,27 @@ describe("loadConfig", () => {
       connectionApproval: "manual",
       marketplace: { name: null, regionStates: [], regionCities: [] },
       trustProxy: [],
+      authMode: "local",
+      auditRetentionDays: 365,
     });
+  });
+
+  it("AUTH_MODE aceita só local; oidc entra na #32", () => {
+    expect(loadConfig({ ...base, AUTH_MODE: "local" }).authMode).toBe("local");
+    expect(() => loadConfig({ ...base, AUTH_MODE: "oidc" })).toThrow(
+      /AUTH_MODE: o modo oidc ainda não está disponível/,
+    );
+    expect(() => loadConfig({ ...base, AUTH_MODE: "ldap" })).toThrow(/AUTH_MODE: use local/);
+  });
+
+  it("AUDIT_RETENTION_DAYS aceita de 1 a 3650 dias", () => {
+    expect(loadConfig({ ...base, AUDIT_RETENTION_DAYS: "30" }).auditRetentionDays).toBe(30);
+    expect(() => loadConfig({ ...base, AUDIT_RETENTION_DAYS: "0" })).toThrow(
+      /AUDIT_RETENTION_DAYS: valor inválido/,
+    );
+    expect(() => loadConfig({ ...base, AUDIT_RETENTION_DAYS: "dez" })).toThrow(
+      /AUDIT_RETENTION_DAYS/,
+    );
   });
 
   it("lê as variáveis opcionais", () => {

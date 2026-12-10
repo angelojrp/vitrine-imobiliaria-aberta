@@ -28,8 +28,10 @@ async function main() {
       approval: config.connectionApproval,
       marketplace: config.marketplace,
     },
+    panel: { db: database.db, keyring, publicUrl: config.publicUrl },
   });
   app.addHook("onClose", async () => database.close());
+  app.log.info({ authMode: config.authMode }, "modo de entrada no painel");
   if (config.feedAllowPrivate) {
     app.log.warn("FEED_ALLOW_PRIVATE=true: endereços privados liberados (só desenvolvimento)");
   }

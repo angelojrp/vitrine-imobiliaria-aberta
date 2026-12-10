@@ -2,7 +2,7 @@
 
 Guia prático para o código em `src/`, os templates do painel, as migrações e os testes. Fonte normativa: [`../blueprint/blueprint-backend.yaml`](../blueprint/blueprint-backend.yaml). Leia este handbook **antes** de codificar.
 
-> **Status:** o esqueleto (#3) criou os três processos, a configuração, o banco com as migrações iniciais (extensões, municípios do IBGE e batimento do worker), o motor Liquid, a página inicial e o `/healthz`. A #33 trouxe a cifragem (`src/crypto/`), o cliente seguro (`src/net/`) e a conexão dos sites pelo protocolo de marketplace v1 (`src/connections/`). As seções marcadas como *planned* descrevem as regras decididas; as issues seguintes preenchem os detalhes reais e mudam o status. O layout de `src/` está em `project_structure` do [blueprint de backend](../blueprint/blueprint-backend.yaml), e os comandos no [guia de desenvolvimento](../../docs/desenvolvimento.md).
+> **Status:** o esqueleto (#3) criou os três processos, a configuração, o banco com as migrações iniciais (extensões, municípios do IBGE e batimento do worker), o motor Liquid, a página inicial e o `/healthz`. A #33 trouxe a cifragem (`src/crypto/`), o cliente seguro (`src/net/`) e a conexão dos sites pelo protocolo de marketplace v1 (`src/connections/`). A #4 trouxe o painel no modo `local`: contas, sessões, papéis, auditoria e a limpeza do painel (`src/auth/`, `src/authz/`, `src/audit/`, `src/housekeeping/` e `src/routes/panel/`). As seções marcadas como *planned* descrevem as regras decididas; as issues seguintes preenchem os detalhes reais e mudam o status. O layout de `src/` está em `project_structure` do [blueprint de backend](../blueprint/blueprint-backend.yaml), e os comandos no [guia de desenvolvimento](../../docs/desenvolvimento.md).
 
 ---
 
@@ -159,17 +159,28 @@ Cada página monta um modelo de visão tipado em `src/views/`, com os campos do 
 
 ---
 
-## 7. Painel: autenticação, papéis e auditoria *(planned)*
+## 7. Painel: autenticação, papéis e auditoria *(#4, modo `local`; `oidc` na #32)*
 
 ### Nova rota do painel
 
-1. Registre a rota no plugin `src/routes/panel/` da área.
-2. Declare a permissão: `config: { permission: 'sites:approve' }`. As únicas rotas sem permissão são entrar, código e ativar, com `config: { public: true }`.
-3. Formulário: inclua o token de CSRF. A rota só aceita `POST` para mudar estado.
-4. Grave a ação na auditoria, na mesma transação, sem segredos.
-5. Teste: o papel com a permissão consegue, o papel sem ela recebe `403` e o visitante sem sessão é redirecionado à entrada.
+1. Registre a rota num plugin de `src/routes/panel/` e registre o plugin em `src/routes/panel/index.ts` (ele traz o `formbody` e o limite por IP). Use o `PanelContext` para o banco, o motor e o CSRF.
+2. Declare **um** acesso em `config`:
+   - `{ permission: "sites:approve" }`: sessão e a permissão no papel (o caso normal);
+   - `{ authenticated: true }`: só a sessão, para telas de qualquer conta (o início do painel e sair);
+   - `{ public: true }`: sem sessão. Só entrar, código e ativar. A rota pública confere o próprio vínculo de CSRF.
+3. Formulário: inclua `<input type="hidden" name="_csrf" value="{{ shell.csrf }}">`. A rota só aceita `POST` para mudar estado. O hook confere o `Origin` e o token antes do handler.
+4. Grave a ação com `recordAudit(tx, ...)` na mesma transação, sem segredos, com o identificador em `AUDIT_ACTIONS` (`src/audit/log.ts`).
+5. Teste: o papel com a permissão consegue, o papel sem ela recebe `403` e o visitante sem sessão recebe `303` para `/painel/entrar`. Acrescente a rota à lista do teste que percorre as rotas (`test/panel.test.ts`).
 
-Uma rota sem `permission` é **negada por padrão**, e o teste que percorre as rotas falha.
+Quem decide é o hook da raiz (`src/authz/guard.ts`): ele vale para **toda** rota sob `/painel`, de qualquer plugin. Uma rota sem declaração, ou com mais de uma, é **negada por padrão** com `403`, aparece como erro no log e reprova o teste que percorre `panelRouteTable(app)`.
+
+### Entrada, sessão e contas
+
+- **Entrada em duas etapas:** a senha certa abre uma sessão `stage = totp`, que vale 5 minutos e não dá acesso. O código certo apaga essa sessão e cria outra (`active`). A mensagem de erro é sempre a mesma.
+- **Espera por conta:** a partir de 5 falhas (senha ou código), 1 minuto, dobrando até 1 hora (`src/auth/throttle.ts`). Mais o limite por IP de 10 tentativas a cada 15 minutos, por rota.
+- **Contas:** use as funções de `src/auth/accounts.ts`. Elas travam as contas admin ativas antes de bloquear, rebaixar ou redefinir, aplicam a regra do último admin e de "a si mesmo" e encerram as sessões. Não altere `accounts` direto numa rota.
+- **Auditoria das falhas:** `actor_kind = anonymous`, com o IP e, se a conta existe, o alvo. Nunca grave o usuário digitado.
+- **Templates do painel** ficam em `templates/panel/`, com o motor próprio (`src/views/panel-engine.ts`) e o CSS `/assets/painel.css`. Não fazem parte da API do tema: mudar um deles não sobe a versão da API.
 
 ### Matriz ([ADR-002](../../docs/adr/adr-002-autenticacao-e-papeis-do-painel.md), permissões `sites:*` revistas pelo [ADR-008](../../docs/adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md))
 
