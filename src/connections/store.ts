@@ -1,0 +1,126 @@
+import { randomUUID } from "node:crypto";
+import { eq, sql } from "drizzle-orm";
+import type { ConnectionApproval } from "../config.js";
+import { type Keyring, sha256Hex } from "../crypto/keyring.js";
+import type { Db } from "../db/client.js";
+import { type ConnectionStatus, siteConnections } from "../db/schema.js";
+import type { InstallationMetadata } from "./installation.js";
+
+/**
+ * Gravação da conexão depois da troca do código (ADR-008, itens 4 e 5): uma conexão
+ * por origem, criada ou reconectada numa transação. A chave do feed fica cifrada (AAD
+ * `site:<id>`) com os quatro últimos caracteres à parte; o connection_token, só como
+ * SHA-256.
+ */
+
+export interface ConnectionGrant {
+  origin: string;
+  metadata: InstallationMetadata;
+  /** Chave do feed recebida no access_token. */
+  key: string;
+  /** connection_token gerado pela vitrine e enviado no /oauth/token. */
+  connectionToken: string;
+  termsVersion: string;
+  termsAcceptedAt: Date;
+}
+
+export interface SavedConnection {
+  id: string;
+  status: ConnectionStatus;
+  /** true quando a origem já tinha conexão (chave trocada). */
+  reconnected: boolean;
+}
+
+/** Estado inicial de uma conexão nova (CONNECTION_APPROVAL). */
+export function initialStatus(approval: ConnectionApproval): ConnectionStatus {
+  return approval === "auto" ? "approved" : "pending";
+}
+
+/**
+ * Estado depois de reconectar: pending, approved e suspended ficam como estão (a
+ * decisão do operador vale); ended volta ao estado inicial; rejected volta sempre para
+ * pending, para a recusa não ser desfeita sozinha (ADR-008, item 4).
+ */
+export function statusAfterReconnect(
+  previous: ConnectionStatus,
+  approval: ConnectionApproval,
+): ConnectionStatus {
+  switch (previous) {
+    case "pending":
+    case "approved":
+    case "suspended":
+      return previous;
+    case "rejected":
+      return "pending";
+    case "ended":
+      return initialStatus(approval);
+  }
+}
+
+function lastChars(key: string): string {
+  return key.slice(-4);
+}
+
+export async function saveConnection(
+  db: Db,
+  keyring: Keyring,
+  approval: ConnectionApproval,
+  grant: ConnectionGrant,
+  now = new Date(),
+): Promise<SavedConnection> {
+  const tokenHash = sha256Hex(grant.connectionToken);
+  const credentials = (id: string) => ({
+    keyCiphertext: keyring.encrypt(grant.key, `site:${id}`),
+    keyLast4: lastChars(grant.key),
+    connectionTokenHash: tokenHash,
+    feedEndpoint: grant.metadata.feed_endpoint,
+    revocationEndpoint: grant.metadata.revocation_endpoint,
+    revocationPending: false,
+    revocationAttempts: 0,
+    termsVersion: grant.termsVersion,
+    termsAcceptedAt: grant.termsAcceptedAt,
+    // Primeira leitura logo depois da conexão (a leitura do feed é da #5).
+    nextReadAt: now,
+    updatedAt: now,
+  });
+
+  return db.transaction(async (tx) => {
+    const id = randomUUID();
+    const status = initialStatus(approval);
+    const inserted = await tx
+      .insert(siteConnections)
+      .values({
+        id,
+        baseUrl: grant.origin,
+        status,
+        statusChangedAt: now,
+        connectedAt: now,
+        createdAt: now,
+        ...credentials(id),
+      })
+      .onConflictDoNothing({ target: siteConnections.baseUrl })
+      .returning({ id: siteConnections.id });
+    if (inserted.length > 0) return { id, status, reconnected: false };
+
+    // Reconexão: trava a linha, troca a chave e o connection_token e sobe key_version.
+    const [current] = await tx
+      .select({ id: siteConnections.id, status: siteConnections.status })
+      .from(siteConnections)
+      .where(eq(siteConnections.baseUrl, grant.origin))
+      .for("update");
+    if (!current) throw new Error("conexão da origem sumiu durante a reconexão");
+    const next = statusAfterReconnect(current.status, approval);
+    const changed = next !== current.status;
+    await tx
+      .update(siteConnections)
+      .set({
+        ...credentials(current.id),
+        keyVersion: sql`${siteConnections.keyVersion} + 1`,
+        consecutiveFailures: 0,
+        reconnectedAt: now,
+        ...(changed ? { status: next, statusChangedAt: now, statusMessage: null } : {}),
+      })
+      .where(eq(siteConnections.id, current.id));
+    return { id: current.id, status: next, reconnected: true };
+  });
+}

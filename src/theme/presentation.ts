@@ -60,7 +60,11 @@ function buildSiteView(identity: ThemeIdentity, theme: LoadedTheme, themeCss: st
     stylesheetUrls,
     footer: { text: identity.footer.text, links: identity.footer.links.map((l) => ({ ...l })) },
     operator: { ...identity.operator },
-    legal: { ...identity.legal },
+    legal: {
+      privacyUrl: identity.legal.privacyUrl,
+      termsUrl: identity.legal.termsUrl,
+      adhesionTermsUrl: identity.legal.adhesionTermsUrl,
+    },
     madeWithBadge: identity.madeWithBadge,
   };
 }

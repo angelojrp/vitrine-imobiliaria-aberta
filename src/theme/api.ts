@@ -3,7 +3,7 @@
  * modelos de visão, filtros Liquid e formato do theme.json. Acrescentar sobe o
  * MINOR; remover, renomear ou mudar o sentido sobe o MAJOR.
  */
-export const THEME_API_VERSION = "1.0";
+export const THEME_API_VERSION = "1.1";
 
 const VERSION_PATTERN = /^(0|[1-9]\d{0,3})\.(0|[1-9]\d{0,3})$/;
 

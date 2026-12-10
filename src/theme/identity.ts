@@ -40,9 +40,32 @@ export interface ThemeIdentity {
     whatsappUrl: string | null;
     url: string | null;
   };
-  legal: { privacyUrl: string | null; termsUrl: string | null };
+  legal: ThemeLegal;
   madeWithBadge: boolean;
 }
+
+/**
+ * Documentos legais. `privacyUrl` é a política de privacidade (também a `policy_uri`
+ * do documento do cliente, ADR-008); `adhesionTermsUrl` e `adhesionTermsVersion` são
+ * o termo de adesão que o corretor aceita em /conectar.
+ */
+export interface ThemeLegal {
+  privacyUrl: string | null;
+  termsUrl: string | null;
+  adhesionTermsUrl: string | null;
+  adhesionTermsVersion: string | null;
+}
+
+/**
+ * Templates só do tema, sem versão embutida: os textos legais são do operador
+ * (modelos em docs/modelos/). A vitrine os serve em rotas públicas.
+ */
+export const LEGAL_PAGES = {
+  privacy: { template: "legal/privacy", path: "/privacidade" },
+  adhesionTerms: { template: "legal/adhesion-terms", path: "/termo-de-adesao" },
+} as const;
+
+export type LegalPage = keyof typeof LEGAL_PAGES;
 
 export interface LoadedTheme {
   identity: ThemeIdentity;
@@ -52,6 +75,8 @@ export interface LoadedTheme {
   templatesEnabled: boolean;
   /** Estáticos do tema (THEME_DIR/static). */
   staticDir: StaticDir;
+  /** Páginas legais que o tema traz em templates/legal/ (servidas pela vitrine). */
+  legalPages: Record<LegalPage, boolean>;
   /** Avisos para o log de inicialização (e, quando existir, o painel). */
   warnings: string[];
 }
@@ -79,7 +104,7 @@ export function defaultIdentity(): ThemeIdentity {
     home: { title: "Imóveis da região", intro: null },
     footer: { text: null, links: [] },
     operator: { name: null, email: null, whatsappUrl: null, url: null },
-    legal: { privacyUrl: null, termsUrl: null },
+    legal: { privacyUrl: null, termsUrl: null, adhesionTermsUrl: null, adhesionTermsVersion: null },
     madeWithBadge: true,
   };
 }
@@ -121,7 +146,14 @@ const FIELD_SCHEMAS = {
     { additionalProperties: false },
   ),
   legal: Type.Object(
-    { privacyUrl: Type.Optional(UrlText), termsUrl: Type.Optional(UrlText) },
+    {
+      privacyUrl: Type.Optional(UrlText),
+      termsUrl: Type.Optional(UrlText),
+      adhesionTermsUrl: Type.Optional(UrlText),
+      adhesionTermsVersion: Type.Optional(
+        Type.String({ minLength: 1, maxLength: 40, pattern: "^[0-9A-Za-z][0-9A-Za-z._-]*$" }),
+      ),
+    },
     { additionalProperties: false },
   ),
   madeWithBadge: Type.Boolean(),
@@ -278,10 +310,17 @@ export function resolveIdentity(
   }
 
   if (valid("legal")) {
-    const legal = raw.legal as { privacyUrl?: string; termsUrl?: string };
+    const legal = raw.legal as {
+      privacyUrl?: string;
+      termsUrl?: string;
+      adhesionTermsUrl?: string;
+      adhesionTermsVersion?: string;
+    };
     identity.legal = {
       privacyUrl: url("legal.privacyUrl", legal.privacyUrl),
       termsUrl: url("legal.termsUrl", legal.termsUrl),
+      adhesionTermsUrl: url("legal.adhesionTermsUrl", legal.adhesionTermsUrl),
+      adhesionTermsVersion: legal.adhesionTermsVersion ?? null,
     };
   }
 
@@ -298,12 +337,14 @@ export function resolveIdentity(
  */
 export function loadTheme(themeDir: string | null): LoadedTheme {
   const warnings: string[] = [];
+  const noLegalPages = { privacy: false, adhesionTerms: false };
   if (!themeDir) {
     return {
       identity: defaultIdentity(),
       themeDir: null,
       templatesEnabled: false,
       staticDir: new StaticDir(null),
+      legalPages: noLegalPages,
       warnings,
     };
   }
@@ -311,7 +352,14 @@ export function loadTheme(themeDir: string | null): LoadedTheme {
   const staticDir = new StaticDir(path.join(themeDir, "static"));
   const raw = readThemeJson(path.join(themeDir, "theme.json"), warnings);
   if (!raw) {
-    return { identity: defaultIdentity(), themeDir, templatesEnabled: false, staticDir, warnings };
+    return {
+      identity: defaultIdentity(),
+      themeDir,
+      templatesEnabled: false,
+      staticDir,
+      legalPages: noLegalPages,
+      warnings,
+    };
   }
 
   let templatesEnabled = false;
@@ -329,5 +377,39 @@ export function loadTheme(themeDir: string | null): LoadedTheme {
   }
 
   const identity = resolveIdentity(raw, staticDir, warnings);
-  return { identity, themeDir, templatesEnabled, staticDir, warnings };
+  const legalPages = findLegalPages(themeDir, templatesEnabled);
+  applyLegalPages(identity.legal, legalPages, warnings);
+  return { identity, themeDir, templatesEnabled, staticDir, legalPages, warnings };
+}
+
+function findLegalPages(themeDir: string, templatesEnabled: boolean): Record<LegalPage, boolean> {
+  const has = (page: LegalPage) =>
+    templatesEnabled &&
+    existsSync(path.join(themeDir, "templates", `${LEGAL_PAGES[page].template}.liquid`));
+  return { privacy: has("privacy"), adhesionTerms: has("adhesionTerms") };
+}
+
+/**
+ * Sem URL no theme.json, a página legal do tema vale como a URL; uma URL que aponta
+ * para a rota da vitrine sem o template correspondente gera aviso.
+ */
+function applyLegalPages(
+  legal: ThemeLegal,
+  pages: Record<LegalPage, boolean>,
+  warnings: string[],
+): void {
+  const fields = { privacy: "privacyUrl", adhesionTerms: "adhesionTermsUrl" } as const;
+  for (const page of Object.keys(LEGAL_PAGES) as LegalPage[]) {
+    const field = fields[page];
+    const { template, path: route } = LEGAL_PAGES[page];
+    if (legal[field] === null && pages[page]) legal[field] = route;
+    if (legal[field] === route && !pages[page]) {
+      warnings.push(
+        `theme.json: legal.${field} aponta para ${route}, mas o tema não tem templates/${template}.liquid (a página responde 404)`,
+      );
+    }
+  }
+  if (legal.adhesionTermsUrl !== null && legal.adhesionTermsVersion === null) {
+    warnings.push("theme.json: informe legal.adhesionTermsVersion, a versão do termo de adesão");
+  }
 }

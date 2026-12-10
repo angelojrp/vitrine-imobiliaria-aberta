@@ -1,5 +1,9 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { randomBytes } from "node:crypto";
+import { deleteExpiredRequests, saveRequest } from "../src/connections/requests.js";
+import { Keyring } from "../src/crypto/keyring.js";
 import { createDatabase, type Database } from "../src/db/client.js";
+import { checkMarketplaceRegion } from "../src/places/region.js";
 import {
   HEARTBEAT_MAX_AGE_MS,
   isWorkerHealthy,
@@ -60,5 +64,59 @@ describe("worker", () => {
     await loop.stop();
     await broken.close();
     expect(errors.length).toBeGreaterThan(0);
+  });
+
+  it("o ciclo apaga os pedidos de conexão vencidos", async () => {
+    await database.sql`delete from connection_requests`;
+    const keyring = new Keyring([{ id: "k1", key: randomBytes(32) }], "k1");
+    const metadata = {
+      issuer: "https://imobiliaria.test",
+      authorization_endpoint: "https://imobiliaria.test/oauth/authorize",
+      token_endpoint: "https://imobiliaria.test/oauth/token",
+      revocation_endpoint: "https://imobiliaria.test/oauth/revoke",
+      feed_endpoint: "https://imobiliaria.test/api/marketplace/v1/offers",
+    };
+    const request = (sessionToken: string) => ({
+      sessionToken,
+      state: "state-ficticio",
+      codeVerifier: "verificador-ficticio",
+      siteOrigin: "https://imobiliaria.test",
+      metadata,
+      termsVersion: "1",
+      termsAcceptedAt: new Date(),
+    });
+    const old = new Date(Date.now() - 11 * 60 * 1000);
+    await saveRequest(database.db, keyring, request("sessao-antiga"), null, old);
+    await saveRequest(database.db, keyring, request("sessao-nova"), null);
+
+    const loop = startWorkerLoop({
+      db: database.db,
+      workerId: "w-limpeza",
+      intervalMs: 60_000,
+      log,
+      tasks: [async () => void (await deleteExpiredRequests(database.db))],
+    });
+    await loop.stop();
+    const rows = await database.sql<{ n: number }[]>`
+      select count(*)::int as n from connection_requests`;
+    expect(rows[0]?.n).toBe(1);
+  });
+
+  it("confere a região do marketplace contra a tabela do IBGE", async () => {
+    expect(
+      await checkMarketplaceRegion(database.db, {
+        regionStates: ["BA", "SE"],
+        regionCities: [2927408],
+      }),
+    ).toEqual([]);
+    expect(
+      await checkMarketplaceRegion(database.db, {
+        regionStates: ["BA", "XX"],
+        regionCities: [2927408, 9999999],
+      }),
+    ).toEqual([
+      "MARKETPLACE_REGION_STATES: UF fora da tabela do IBGE (posição 2)",
+      "MARKETPLACE_REGION_CITIES: município fora da tabela do IBGE (posição 2)",
+    ]);
   });
 });

@@ -23,7 +23,7 @@ export interface SiteView {
     whatsappUrl: string | null;
     url: string | null;
   };
-  legal: { privacyUrl: string | null; termsUrl: string | null };
+  legal: { privacyUrl: string | null; termsUrl: string | null; adhesionTermsUrl: string | null };
   madeWithBadge: boolean;
 }
 
@@ -36,6 +36,8 @@ export interface SeoView {
 export interface NavView {
   homeUrl: string;
   searchUrl: string;
+  /** /conectar quando a conexão de sites está disponível; senão null. */
+  connectUrl: string | null;
   currentPath: string;
 }
 
@@ -49,6 +51,8 @@ export interface PageView {
 export interface PageContext {
   currentPath: string;
   searchTextEnabled: boolean;
+  /** /conectar, ou null quando a conexão de sites está indisponível. */
+  connectUrl?: string | null;
   /** Identidade já resolvida do tema (buildPresentation). */
   site: SiteView;
 }
@@ -79,7 +83,12 @@ export function buildPageView(
   return {
     site: context.site,
     seo: { title, headHtml: buildHeadHtml(context.site, description) },
-    nav: { homeUrl: "/", searchUrl: "/busca", currentPath: context.currentPath },
+    nav: {
+      homeUrl: "/",
+      searchUrl: "/busca",
+      connectUrl: context.connectUrl ?? null,
+      currentPath: context.currentPath,
+    },
     search: { textEnabled: context.searchTextEnabled },
   };
 }
