@@ -4,12 +4,13 @@ import type { DestinationStream } from "pino";
 import { loadSession } from "./auth/sessions.js";
 import { registerPanelGuard } from "./authz/guard.js";
 import type { Config, ConnectionApproval, MarketplaceConfig } from "./config.js";
-import { CONNECT_PATH, resolveMarketplace } from "./connections/documents.js";
+import { CONNECT_PATH, clientIdFor, resolveMarketplace } from "./connections/documents.js";
 import type { Keyring } from "./crypto/keyring.js";
 import type { Db } from "./db/client.js";
 import type { SafeFetch } from "./net/safe-fetch.js";
 import { panelCookieNames } from "./routes/panel/context.js";
 import { panelRoutes } from "./routes/panel/index.js";
+import { connectionStatusRoutes } from "./routes/public/connection-status.js";
 import { connectionRoutes } from "./routes/public/connections.js";
 import { healthRoutes } from "./routes/public/health.js";
 import { homeRoutes } from "./routes/public/home.js";
@@ -41,6 +42,13 @@ export interface PanelDependencies {
   db: Db;
   keyring: Keyring;
   publicUrl: string;
+  /**
+   * Cliente seguro para revogar a chave ao recusar ou encerrar (ADR-008); sem ele, a
+   * revogação fica pendente para o worker.
+   */
+  safeFetch?: SafeFetch;
+  /** CONNECTION_APPROVAL, mostrado na lista de sites (padrão manual). */
+  approval?: ConnectionApproval;
   /** Relógio (testes). */
   now?: () => Date;
 }
@@ -255,6 +263,10 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
       },
     });
   }
+  if (connections) {
+    // O status responde mesmo sem a conexão de novos sites disponível.
+    await app.register(connectionStatusRoutes, { db: connections.db });
+  }
   if (panel && csrf) {
     await app.register(panelRoutes, {
       db: panel.db,
@@ -266,6 +278,15 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
       cookies: panelCookies,
       themeWarnings: theme.warnings,
       now: panelNow,
+      approval: panel.approval ?? "manual",
+      revocation: panel.safeFetch
+        ? {
+            db: panel.db,
+            keyring: panel.keyring,
+            safeFetch: panel.safeFetch,
+            clientId: clientIdFor(panel.publicUrl),
+          }
+        : null,
     });
   }
   await app.register(healthRoutes, { checkDatabase: deps.checkDatabase });

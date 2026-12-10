@@ -1,14 +1,18 @@
 import { hostname } from "node:os";
 import { ConfigError, loadConfig } from "./config.js";
+import { clientIdFor } from "./connections/documents.js";
 import { deleteExpiredRequests } from "./connections/requests.js";
+import { Keyring } from "./crypto/keyring.js";
 import { createDatabase } from "./db/client.js";
 import { housekeepingTask } from "./housekeeping/index.js";
 import { createLogger } from "./logger.js";
+import { createSafeFetch } from "./net/safe-fetch.js";
 import { startWorkerLoop } from "./queue/worker-loop.js";
+import { revocationTask } from "./sites/revocation.js";
 
 /**
  * Entrada do worker: laço da fila e batimento, a limpeza dos pedidos de conexão
- * vencidos (ADR-008) e, a cada hora, a limpeza do painel (sessões, links e auditoria,
+ * vencidos e as retentativas de revogação das chaves (ADR-008) e, a cada hora, a limpeza do painel (sessões, links e auditoria,
  * ADR-003). A leitura dos feeds e o resto da limpeza entram na #5.
  */
 async function main() {
@@ -16,6 +20,7 @@ async function main() {
   const log = createLogger("worker", config.logLevel);
   const database = createDatabase(config.databaseUrl, { max: 5 });
   const workerId = `${hostname()}:${process.pid}`;
+  const keyring = new Keyring(config.masterKeys, config.masterKeyActive);
 
   const loop = startWorkerLoop({
     db: database.db,
@@ -31,6 +36,15 @@ async function main() {
         workerId,
         log,
       }),
+      revocationTask(
+        {
+          db: database.db,
+          keyring,
+          safeFetch: createSafeFetch({ allowPrivate: config.feedAllowPrivate }),
+          clientId: clientIdFor(config.publicUrl),
+        },
+        log,
+      ),
     ],
   });
   log.info({ workerId }, "worker iniciado");

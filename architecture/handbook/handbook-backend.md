@@ -2,7 +2,7 @@
 
 Guia prático para o código em `src/`, os templates do painel, as migrações e os testes. Fonte normativa: [`../blueprint/blueprint-backend.yaml`](../blueprint/blueprint-backend.yaml). Leia este handbook **antes** de codificar.
 
-> **Status:** o esqueleto (#3) criou os três processos, a configuração, o banco com as migrações iniciais (extensões, municípios do IBGE e batimento do worker), o motor Liquid, a página inicial e o `/healthz`. A #33 trouxe a cifragem (`src/crypto/`), o cliente seguro (`src/net/`) e a conexão dos sites pelo protocolo de marketplace v1 (`src/connections/`). A #4 trouxe o painel no modo `local`: contas, sessões, papéis, auditoria e a limpeza do painel (`src/auth/`, `src/authz/`, `src/audit/`, `src/housekeeping/` e `src/routes/panel/`). As seções marcadas como *planned* descrevem as regras decididas; as issues seguintes preenchem os detalhes reais e mudam o status. O layout de `src/` está em `project_structure` do [blueprint de backend](../blueprint/blueprint-backend.yaml), e os comandos no [guia de desenvolvimento](../../docs/desenvolvimento.md).
+> **Status:** o esqueleto (#3) criou os três processos, a configuração, o banco com as migrações iniciais (extensões, municípios do IBGE e batimento do worker), o motor Liquid, a página inicial e o `/healthz`. A #33 trouxe a cifragem (`src/crypto/`), o cliente seguro (`src/net/`) e a conexão dos sites pelo protocolo de marketplace v1 (`src/connections/`). A #4 trouxe o painel no modo `local`: contas, sessões, papéis, auditoria e a limpeza do painel (`src/auth/`, `src/authz/`, `src/audit/`, `src/housekeeping/` e `src/routes/panel/`). A #34 trouxe o status da conexão e a moderação dos sites no painel (`src/sites/`). As seções marcadas como *planned* descrevem as regras decididas; as issues seguintes preenchem os detalhes reais e mudam o status. O layout de `src/` está em `project_structure` do [blueprint de backend](../blueprint/blueprint-backend.yaml), e os comandos no [guia de desenvolvimento](../../docs/desenvolvimento.md).
 
 ---
 
@@ -108,11 +108,39 @@ Os sites se conectam pelo **protocolo de marketplace v1** da Imobiliária Aberta
 | --- | --- |
 | `src/connections/documents.ts` | `/oauth/client.json`, `/.well-known/imobiliaria-aberta` e a disponibilidade (política, termo e versão do termo no `theme.json`) |
 | `src/connections/installation.ts` | Busca e confere os metadados da instalação; classifica a recusa (`no_metadata`, `incompatible_protocol`, `invalid_metadata`, `unreachable`) |
-| `src/connections/oauth.ts` | `openid-client` em modo oauth2: pedido de autorização, troca do código (com o `connection_token`), `revokeKey` e `revokeKeyAtOrigin` (para a #34) |
+| `src/connections/oauth.ts` | `openid-client` em modo oauth2: pedido de autorização, troca do código (com o `connection_token`), `revokeKey` e `revokeKeyAtOrigin` (usada por `src/sites/revocation.ts`) |
 | `src/connections/flow.ts` | Início (`startConnection`) e retorno (`completeConnection`), sem HTTP |
 | `src/connections/requests.ts` e `store.ts` | Pedidos de conexão (cookie de uso único, 10 minutos) e gravação da conexão com as regras de reconexão |
 | `src/connections/messages.ts` | Textos ao corretor: motivo e o que fazer |
+| `src/connections/status.ts` | Status informado à instalação: token do `Authorization`, busca pelo hash com `timingSafeEqual` e limite por token |
 | `src/routes/public/connections.ts` | HTTP: cookie, `Origin`, limites, página de passagem e renderização |
+| `src/routes/public/connection-status.ts` | HTTP de `GET /api/conexoes/status`: `401` único, `no-store` e limite por IP |
+| `src/sites/states.ts` | Estados lidos (`READABLE_STATUSES`), fechados (`CLOSED_STATUSES`), `offersVisible` (só `approved`), rótulos e textos padrão do status |
+| `src/sites/moderation.ts` | Ações do operador (transições, ler agora, remover) e consultas do painel |
+| `src/sites/revocation.ts` | Revogação na instalação ao recusar ou encerrar e as retentativas do worker |
+| `src/routes/panel/sites.ts` | Telas `/painel/sites`, detalhe, ações e confirmação de remoção |
+
+#### Status da conexão *(#34)*
+
+`GET /api/conexoes/status` responde `{status, updated_at, message}` no esquema `connection-status-v1`, com `no-store`. `updated_at` é o `status_changed_at`; `message` é a do operador ou o texto padrão do estado. Não há `action_url`. Token ausente, fora do formato (43 caracteres base64url) ou desconhecido responde o mesmo `401`. Limites: 120 pedidos por IP e 20 por token por minuto. A rota só lê: não muda a conexão nem grava auditoria.
+
+#### Moderação no painel *(#34)*
+
+| Ação | Permissão | De | Para | Efeito |
+| --- | --- | --- | --- | --- |
+| Aprovar | `sites:approve` | `pending` | `approved` | As ofertas passam a aparecer |
+| Recusar | `sites:approve` | `pending` | `rejected` | Para a leitura e revoga a chave |
+| Suspender | `sites:suspend` | `approved` | `suspended` | Esconde as ofertas; a chave segue valendo |
+| Reativar | `sites:suspend` | `suspended` | `approved` | Agenda leitura imediata |
+| Encerrar | `sites:end` | ativo | `ended` | Para a leitura e revoga a chave |
+| Ler agora | `sites:read_now` | ativo | — | Agenda `next_read_at`; recusa se a concessão está em vigor |
+| Remover | `sites:delete` | `rejected` ou `ended` | — | Apaga o registro, com confirmação e sem revogação pendente |
+
+- A ação trava a linha, confere o estado e audita na **mesma transação**. Estado errado responde `409`.
+- **A revogação fica fora da transação.** Recusar e encerrar gravam o estado e `revocation_pending` e só depois chamam a instalação. Se ela não responder, a chave cifrada fica guardada para o worker tentar de novo (1 min, 5 min, 30 min, 2 h e 12 h depois da mudança). Na sexta falha, a vitrine apaga a chave e audita `site.revocation_failed`, e o painel pede ao operador que avise o corretor.
+- A tentativa é reivindicada pelo número de tentativas (`UPDATE` condicional) e conclui só com a mesma `key_version`: painel e worker não revogam duas vezes, e uma reconexão no meio não perde a chave nova.
+- **Faça:** use `isReadable`, `offersVisible` e `CLOSED_STATUSES` de `src/sites/states.ts` na fila e na visibilidade (#5); retire as ofertas na transação de `changeStatus` quando a tabela `offers` existir.
+- **Não faça:** chamar a instalação dentro de uma transação; apagar a chave cifrada antes de a revogação terminar ou desistir; mudar `site_connections.status` fora de `src/sites/` e de `src/connections/store.ts`.
 
 Os erros da biblioteca carregam o corpo da resposta e os parâmetros do retorno (inclusive o `code`). Por isso `oauth.ts` os converte em `ExchangeError` e `RevocationError`, só com o tipo e o código OAuth, e nada de fora desse módulo registra o erro original.
 
@@ -254,6 +282,7 @@ Use este checklist em todo PR que toque **autenticação, painel, chaves do feed
 - [ ] O `POST /conectar` confere `Origin`, tem limite por IP e teto de pedidos abertos; o `GET` não busca nem grava.
 - [ ] Só uma conexão `approved` exibe ofertas; `rejected` e `ended` revogam a chave e retiram as ofertas.
 - [ ] O endpoint de status é só leitura, tem limite e responde `401` a token desconhecido sem distinguir os casos.
+- [ ] Recusar e encerrar chamam a revogação fora da transação, mantêm a chave cifrada só enquanto a revogação está pendente e auditam o resultado.
 
 **Painel**
 

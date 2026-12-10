@@ -1,0 +1,93 @@
+import { eq } from "drizzle-orm";
+import { constantTimeEqual, sha256Hex } from "../crypto/keyring.js";
+import type { Db } from "../db/client.js";
+import { type ConnectionStatus, siteConnections } from "../db/schema.js";
+import { DEFAULT_STATUS_MESSAGES } from "../sites/states.js";
+
+/**
+ * Status da conexão informado à instalação (ADR-008, item 7; especificação v1,
+ * "Status da conexão"). Só leitura: consultar não muda a conexão. A vitrine não
+ * oferece action_url (não há conta de corretor onde ele possa agir).
+ */
+
+export interface ConnectionStatusDocument {
+  status: ConnectionStatus;
+  /** Quando o status mudou pela última vez (RFC 3339, UTC). */
+  updated_at: string;
+  /** Mensagem do operador, ou o texto padrão do estado; texto simples, até 500. */
+  message: string;
+}
+
+/**
+ * O connection_token que a vitrine gera tem 256 bits em base64url (43 caracteres).
+ * Outro formato nem chega ao banco.
+ */
+const CONNECTION_TOKEN = /^[A-Za-z0-9_-]{43}$/;
+
+/** Extrai o token de `Authorization: Bearer <token>`; null se faltar ou estiver fora do formato. */
+export function bearerToken(header: string | undefined): string | null {
+  if (typeof header !== "string") return null;
+  const match = /^Bearer +([^\s]+) *$/i.exec(header);
+  const token = match?.[1];
+  return token && CONNECTION_TOKEN.test(token) ? token : null;
+}
+
+/**
+ * Busca a conexão pelo SHA-256 do token e confere o hash em tempo constante. Token
+ * desconhecido responde null, sem distinguir o motivo.
+ */
+export async function connectionStatusFor(
+  db: Db,
+  token: string,
+): Promise<ConnectionStatusDocument | null> {
+  const hash = sha256Hex(token);
+  const [row] = await db
+    .select({
+      tokenHash: siteConnections.connectionTokenHash,
+      status: siteConnections.status,
+      statusChangedAt: siteConnections.statusChangedAt,
+      statusMessage: siteConnections.statusMessage,
+    })
+    .from(siteConnections)
+    .where(eq(siteConnections.connectionTokenHash, hash));
+  if (!row || !constantTimeEqual(row.tokenHash, hash)) return null;
+  return {
+    status: row.status,
+    updated_at: row.statusChangedAt.toISOString(),
+    message: row.statusMessage ?? DEFAULT_STATUS_MESSAGES[row.status],
+  };
+}
+
+/**
+ * Limite por token em memória: janela fixa, com teto de entradas para não crescer sem
+ * limite (o limite por IP vem antes). A chave é o hash do token, nunca o token.
+ */
+export class TokenRateLimiter {
+  private readonly windows = new Map<string, { start: number; count: number }>();
+
+  constructor(
+    private readonly max: number,
+    private readonly windowMs: number,
+    private readonly maxEntries = 10_000,
+  ) {}
+
+  /** true se o pedido cabe no limite (e o conta). */
+  allow(key: string, now = Date.now()): boolean {
+    const current = this.windows.get(key);
+    if (!current || now - current.start >= this.windowMs) {
+      if (!current && this.windows.size >= this.maxEntries) this.prune(now);
+      // Ainda cheio (muitos tokens numa janela): recomeça; o limite por IP segue valendo.
+      if (!current && this.windows.size >= this.maxEntries) this.windows.clear();
+      this.windows.set(key, { start: now, count: 1 });
+      return true;
+    }
+    current.count++;
+    return current.count <= this.max;
+  }
+
+  private prune(now: number): void {
+    for (const [key, window] of this.windows) {
+      if (now - window.start >= this.windowMs) this.windows.delete(key);
+    }
+  }
+}
