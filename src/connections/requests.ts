@@ -13,8 +13,12 @@ import type { InstallationMetadata } from "./installation.js";
 
 export const REQUEST_TTL_MS = 10 * 60 * 1000;
 
-/** Teto de pedidos abertos ao mesmo tempo: cada pedido fez a vitrine buscar um site. */
-export const MAX_OPEN_REQUESTS = 200;
+/**
+ * Teto de pedidos abertos ao mesmo tempo: cada pedido fez a vitrine buscar um site. O
+ * limite por IP (10 a cada 10 minutos) vem antes; o teto só segura um abuso espalhado
+ * por muitos IPs, por isso é folgado.
+ */
+export const MAX_OPEN_REQUESTS = 1000;
 
 export interface NewConnectionRequest {
   sessionToken: string;

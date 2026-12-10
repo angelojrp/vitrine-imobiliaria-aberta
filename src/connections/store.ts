@@ -57,8 +57,12 @@ export function statusAfterReconnect(
   }
 }
 
-function lastChars(key: string): string {
-  return key.slice(-4);
+/** Chaves menores que isto não têm o final guardado: os 4 caracteres seriam boa parte dela. */
+const MIN_KEY_FOR_HINT = 16;
+
+/** Final da chave para exibição (`…abcd`); vazio para chave curta. */
+export function keyHint(key: string): string {
+  return key.length >= MIN_KEY_FOR_HINT ? key.slice(-4) : "";
 }
 
 export async function saveConnection(
@@ -71,7 +75,7 @@ export async function saveConnection(
   const tokenHash = sha256Hex(grant.connectionToken);
   const credentials = (id: string) => ({
     keyCiphertext: keyring.encrypt(grant.key, `site:${id}`),
-    keyLast4: lastChars(grant.key),
+    keyLast4: keyHint(grant.key),
     connectionTokenHash: tokenHash,
     feedEndpoint: grant.metadata.feed_endpoint,
     revocationEndpoint: grant.metadata.revocation_endpoint,
@@ -103,6 +107,10 @@ export async function saveConnection(
     if (inserted.length > 0) return { id, status, reconnected: false };
 
     // Reconexão: trava a linha, troca a chave e o connection_token e sobe key_version.
+    // A chave anterior não é revogada aqui: ao emitir a nova para a mesma origem, a
+    // instalação troca a chave da conexão e a anterior deixa de valer na hora
+    // (especificação v1, "Token"). Por isso uma revogação pendente da chave anterior
+    // também deixa de ser necessária.
     const [current] = await tx
       .select({ id: siteConnections.id, status: siteConnections.status })
       .from(siteConnections)
