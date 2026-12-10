@@ -66,7 +66,7 @@ Os motivos e as alternativas estão no [ADR-001](docs/adr/adr-001-hospedagem-e-s
 ## Responsabilidades de quem opera uma vitrine
 
 - **Dados pessoais.** Quem opera a vitrine é o controlador dos dados que ela trata, como os contatos dos corretores e eventuais registros de acesso, e responde por eles perante a LGPD. O projeto traz [modelos de política de privacidade, de termo de adesão e de termos de uso](docs/modelos/README.md). Eles não são aconselhamento jurídico: peça a revisão de um profissional habilitado e adapte-os.
-- **Termo com o corretor.** Antes de conectar o site, o corretor aceita o termo na página `/conectar`: declara que tem autorização do proprietário, informa o CRECI e confirma que tem direito sobre as fotos e os textos.
+- **Termo com o corretor.** Antes de conectar o site, o corretor aceita o termo na página `/conectar`: declara que tem autorização do proprietário, informa o CRECI e confirma que tem direito sobre as fotos e os textos. A política de privacidade e o termo, com a versão, são publicados pelo [tema](docs/tema.md#5-política-de-privacidade-termo-de-adesão-e-conexão-dos-sites); sem eles, a conexão de sites fica indisponível.
 - **Marca.** A sua vitrine tem nome próprio. Você pode dizer que ela é "feita com Imobiliária Aberta", mas não pode apresentá-la como site oficial do projeto.
 
 ## Arquitetura

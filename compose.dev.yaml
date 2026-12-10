@@ -19,13 +19,15 @@ services:
       context: .
       target: runtime
     environment:
-      PUBLIC_URL: http://localhost:${WEB_PORT:-3000}
+      # DEV_PUBLIC_URL no .env troca a origem (ex.: um túnel https para testar a conexão).
+      PUBLIC_URL: ${DEV_PUBLIC_URL:-http://localhost:${WEB_PORT:-3000}}
       LOG_LEVEL: debug
 
   worker:
     <<: *dev-image
     environment:
-      PUBLIC_URL: http://localhost:${WEB_PORT:-3000}
+      # DEV_PUBLIC_URL no .env troca a origem (ex.: um túnel https para testar a conexão).
+      PUBLIC_URL: ${DEV_PUBLIC_URL:-http://localhost:${WEB_PORT:-3000}}
       LOG_LEVEL: debug
 
   # Banco de testes, separado do banco de desenvolvimento e sem volume (descartável).
