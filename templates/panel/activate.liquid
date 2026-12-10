@@ -1,0 +1,17 @@
+{% layout "layout" %}
+{% block content %}
+<section class="panel-card">
+  <h1>Ativar a conta</h1>
+  <p>Conta <strong>{{ account.username }}</strong> ({{ account.displayName }}). Defina a senha e, em seguida, cadastre o código no aplicativo autenticador do celular.</p>
+  {% render "partials/error", message: form.error %}
+  <form action="{{ form.action }}" method="post" class="panel-form">
+    <input type="hidden" name="_csrf" value="{{ form.csrf }}">
+    <input type="text" name="username" value="{{ account.username }}" autocomplete="username" hidden>
+    <label for="ativar-senha">Senha (de {{ form.minLength }} a {{ form.maxLength }} caracteres)</label>
+    <input id="ativar-senha" name="password" type="password" autocomplete="new-password" required minlength="{{ form.minLength }}" maxlength="{{ form.maxLength }}">
+    <label for="ativar-senha2">Repita a senha</label>
+    <input id="ativar-senha2" name="password_confirmation" type="password" autocomplete="new-password" required minlength="{{ form.minLength }}" maxlength="{{ form.maxLength }}">
+    <button type="submit">Continuar</button>
+  </form>
+</section>
+{% endblock %}

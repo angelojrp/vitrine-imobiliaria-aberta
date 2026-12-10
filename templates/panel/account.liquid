@@ -1,0 +1,53 @@
+{% layout "layout" %}
+{% block content %}
+<p><a href="/painel/contas">Contas</a></p>
+<h1>{{ account.username }}</h1>
+{%- if notice %}
+<div class="notice notice-success" role="status"><p>{{ notice }}</p></div>
+{%- endif %}
+{% render "partials/error", message: error %}
+<dl class="details">
+  <dt>Nome</dt><dd>{{ account.displayName }}</dd>
+  <dt>Papel</dt><dd>{{ account.roleLabel }}</dd>
+  <dt>Estado</dt><dd>{{ account.statusLabel }}</dd>
+  <dt>Criada em</dt><dd>{{ account.createdAt }}</dd>
+  <dt>Última entrada</dt><dd>{% if account.lastLoginAt %}{{ account.lastLoginAt }}{% else %}—{% endif %}</dd>
+</dl>
+{%- if self %}
+<p class="hint">Esta é a sua conta: você não pode bloqueá-la, mudar o papel dela nem redefinir o acesso por aqui.</p>
+{%- endif %}
+<div class="actions">
+  {%- if actions.roleUrl %}
+  <form action="{{ actions.roleUrl }}" method="post" class="inline-form">
+    <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+    <label for="conta-novo-papel">Mudar o papel para</label>
+    <select id="conta-novo-papel" name="role">
+      {%- for role in roles %}
+      <option value="{{ role.value }}">{{ role.label }}</option>
+      {%- endfor %}
+    </select>
+    <button type="submit">Mudar o papel</button>
+  </form>
+  {%- endif %}
+  {%- if actions.resetUrl %}
+  <form action="{{ actions.resetUrl }}" method="post" class="inline-form">
+    <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+    <button type="submit">Redefinir o acesso</button>
+    <span class="hint">Apaga a senha e o código e gera um link de ativação novo.</span>
+  </form>
+  {%- endif %}
+  {%- if actions.blockUrl %}
+  <form action="{{ actions.blockUrl }}" method="post" class="inline-form">
+    <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+    <button type="submit" class="danger">Bloquear</button>
+  </form>
+  {%- endif %}
+  {%- if actions.unblockUrl %}
+  <form action="{{ actions.unblockUrl }}" method="post" class="inline-form">
+    <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+    <button type="submit">Desbloquear</button>
+  </form>
+  {%- endif %}
+</div>
+<p><a href="/painel/auditoria?alvo_tipo=account&amp;alvo={{ account.id }}">Ver a auditoria desta conta</a></p>
+{% endblock %}

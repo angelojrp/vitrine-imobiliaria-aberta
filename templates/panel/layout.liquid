@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>{{ shell.title }} | Painel | {{ shell.siteName }}</title>
+  <link rel="stylesheet" href="{{ shell.cssUrl }}">
+  <link rel="icon" href="{{ shell.faviconUrl }}">
+</head>
+<body>
+  <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
+  <header class="panel-header">
+    <div class="panel-bar">
+      <p class="panel-brand">{{ shell.siteName }} <span>Painel</span></p>
+      {%- if shell.account %}
+      <nav aria-label="Painel">
+        <ul class="panel-nav">
+          {%- for item in shell.nav %}
+          <li><a href="{{ item.url }}"{% if item.current %} aria-current="page"{% endif %}>{{ item.label }}</a></li>
+          {%- endfor %}
+        </ul>
+      </nav>
+      <div class="panel-account">
+        <span>{{ shell.account.displayName }} ({{ shell.account.roleLabel }})</span>
+        <form action="/painel/sair" method="post">
+          <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+          <button type="submit" class="link-button">Sair</button>
+        </form>
+      </div>
+      {%- endif %}
+    </div>
+  </header>
+  <main id="conteudo" class="panel-main" tabindex="-1">
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

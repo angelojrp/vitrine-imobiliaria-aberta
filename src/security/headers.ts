@@ -13,6 +13,12 @@ export const PUBLIC_CSP = [
 ].join("; ");
 
 /**
+ * CSP do painel: a mesma das páginas públicas, com imagens só da vitrine e `data:` (o
+ * QR code do TOTP). O painel não carrega nada do tema.
+ */
+export const PANEL_CSP = PUBLIC_CSP.replace("img-src 'self' https: data:", "img-src 'self' data:");
+
+/**
  * CSP dos estáticos (/tema/* e /assets/*): isolados em sandbox, sem script
  * (ADR-006, item 3).
  */

@@ -1,4 +1,3 @@
-import cookie from "@fastify/cookie";
 import formbody from "@fastify/formbody";
 import rateLimit from "@fastify/rate-limit";
 import type { FastifyInstance, FastifyReply } from "fastify";
@@ -78,7 +77,6 @@ function retryUrl(site: string | null): string {
 }
 
 export async function connectionRoutes(app: FastifyInstance, options: ConnectionRouteOptions) {
-  await app.register(cookie);
   await app.register(formbody, { bodyLimit: 8 * 1024 });
   await app.register(rateLimit, {
     global: false,

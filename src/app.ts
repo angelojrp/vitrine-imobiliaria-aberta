@@ -1,20 +1,28 @@
+import cookie from "@fastify/cookie";
 import Fastify, { type FastifyInstance, LogController } from "fastify";
 import type { DestinationStream } from "pino";
+import { loadSession } from "./auth/sessions.js";
+import { registerPanelGuard } from "./authz/guard.js";
 import type { Config, ConnectionApproval, MarketplaceConfig } from "./config.js";
 import { CONNECT_PATH, resolveMarketplace } from "./connections/documents.js";
 import type { Keyring } from "./crypto/keyring.js";
 import type { Db } from "./db/client.js";
 import type { SafeFetch } from "./net/safe-fetch.js";
+import { panelCookieNames } from "./routes/panel/context.js";
+import { panelRoutes } from "./routes/panel/index.js";
 import { connectionRoutes } from "./routes/public/connections.js";
 import { healthRoutes } from "./routes/public/health.js";
 import { homeRoutes } from "./routes/public/home.js";
 import { legalRoutes } from "./routes/public/legal.js";
 import { themeRoutes } from "./routes/public/theme.js";
+import { Csrf } from "./security/csrf.js";
 import { registerSecurityHeaders } from "./security/headers.js";
 import { createPublicEngine } from "./theme/engine.js";
 import { type LoadedTheme, loadTheme } from "./theme/identity.js";
-import { BUILTIN_ASSETS, buildPresentation } from "./theme/presentation.js";
+import { BUILTIN_ASSETS, BUILTIN_ASSETS_PREFIX, buildPresentation } from "./theme/presentation.js";
 import { buildPageView, type PageContext } from "./views/page.js";
+import { buildLayout } from "./views/panel.js";
+import { createPanelEngine } from "./views/panel-engine.js";
 
 /** O que a conexão dos sites precisa (ADR-008): banco, cifragem e cliente seguro. */
 export interface ConnectionDependencies {
@@ -28,6 +36,15 @@ export interface ConnectionDependencies {
   now?: () => Date;
 }
 
+/** O que o painel precisa (ADR-002): banco, cifragem (TOTP e CSRF) e a origem pública. */
+export interface PanelDependencies {
+  db: Db;
+  keyring: Keyring;
+  publicUrl: string;
+  /** Relógio (testes). */
+  now?: () => Date;
+}
+
 export interface AppDependencies {
   config: Pick<Config, "logLevel" | "themeDir" | "searchTextEnabled" | "publicUrlIsHttps"> &
     Partial<Pick<Config, "trustProxy">>;
@@ -37,6 +54,8 @@ export interface AppDependencies {
   theme?: LoadedTheme;
   /** Conexão dos sites; sem ela, /conectar e os documentos do protocolo não existem. */
   connections?: ConnectionDependencies;
+  /** Painel do operador; sem ele, toda rota sob /painel é negada. */
+  panel?: PanelDependencies;
   /** Destino do log (testes conferem que segredos não aparecem). */
   logStream?: DestinationStream;
 }
@@ -174,6 +193,43 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
   });
 
   registerSecurityHeaders(app, { hsts: deps.config.publicUrlIsHttps });
+  await app.register(cookie);
+
+  // Painel: o hook da raiz nega por padrão toda rota sob /painel sem declaração de
+  // acesso, de qualquer plugin (ADR-002, item 3).
+  const panel = deps.panel;
+  const panelEngine = createPanelEngine();
+  const panelCookies = panelCookieNames(deps.config.publicUrlIsHttps);
+  const panelNow = panel?.now ?? (() => new Date());
+  const csrf = panel ? new Csrf(panel.keyring) : null;
+  const panelChrome = {
+    siteName: theme.identity.name,
+    cssUrl: BUILTIN_ASSETS.url(BUILTIN_ASSETS_PREFIX, "painel.css") ?? "/assets/painel.css",
+    faviconUrl: BUILTIN_ASSETS.url(BUILTIN_ASSETS_PREFIX, "favicon.svg") ?? "/assets/favicon.svg",
+  };
+  registerPanelGuard(app, {
+    publicUrl: panel?.publicUrl ?? "",
+    loadSession: async (request) =>
+      panel
+        ? loadSession(panel.db, request.cookies[panelCookies.session], "active", panelNow())
+        : null,
+    verifyCsrf: (session, token) => csrf?.verify(`session:${session.tokenHash}`, token) ?? false,
+    forbidden: async (request, reply, reason) => {
+      request.log.info({ reason }, "acesso ao painel negado");
+      const session = request.panelSession;
+      const html = await panelEngine.renderFile("forbidden", {
+        shell: buildLayout(
+          panelChrome,
+          "Acesso negado",
+          request.routeOptions.url ?? "/painel",
+          session,
+          session && csrf ? csrf.token(`session:${session.tokenHash}`) : null,
+        ),
+        reason,
+      });
+      return reply.code(403).type("text/html; charset=utf-8").send(html);
+    },
+  });
 
   await app.register(themeRoutes, {
     themeCss: presentation.themeCss,
@@ -197,6 +253,19 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
         warn: (details, message) => app.log.warn(details, message),
         ...(connections.now ? { now: connections.now } : {}),
       },
+    });
+  }
+  if (panel && csrf) {
+    await app.register(panelRoutes, {
+      db: panel.db,
+      keyring: panel.keyring,
+      csrf,
+      engine: panelEngine,
+      publicUrl: panel.publicUrl,
+      chrome: panelChrome,
+      cookies: panelCookies,
+      themeWarnings: theme.warnings,
+      now: panelNow,
     });
   }
   await app.register(healthRoutes, { checkDatabase: deps.checkDatabase });

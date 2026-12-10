@@ -31,6 +31,16 @@ A página inicial abre em <http://localhost:3000> e a saúde em <http://localhos
 
 Depois de mudar o código, rode `make up` de novo: ele reconstrói a imagem e recria os serviços alterados.
 
+### Entrar no painel
+
+O painel fica em <http://localhost:3000/painel>. Crie o primeiro admin pelo CLI, dentro do serviço `web` (que já usa `PUBLIC_URL=http://localhost:3000`):
+
+```sh
+docker compose -f compose.yaml -f compose.dev.yaml exec web node dist/cli.js create-admin admin
+```
+
+O comando imprime um link de ativação de uso único, válido por 24 horas. Abra o link, defina a senha (de 12 a 128 caracteres) e leia o QR code com um aplicativo autenticador (TOTP). Depois entre em `/painel/entrar` com o usuário, a senha e o código. Se perder o acesso, `reset-access admin` gera um link novo. A [ADR-002](adr/adr-002-autenticacao-e-papeis-do-painel.md) explica os papéis e as regras.
+
 ## Comandos
 
 | Comando | O que faz |

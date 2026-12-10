@@ -35,6 +35,8 @@ const EnvSchema = Type.Object({
   MARKETPLACE_REGION_STATES: Type.Optional(Type.String()),
   MARKETPLACE_REGION_CITIES: Type.Optional(Type.String()),
   TRUST_PROXY: Type.Optional(Type.String()),
+  AUTH_MODE: Type.Optional(Type.String()),
+  AUDIT_RETENTION_DAYS: Type.Optional(Type.Integer({ minimum: 1, maximum: 3650 })),
 });
 
 type Env = Static<typeof EnvSchema>;
@@ -62,7 +64,13 @@ export interface Config {
   marketplace: MarketplaceConfig;
   /** Endereços ou faixas do proxy confiável; vazio desliga o X-Forwarded-For. */
   trustProxy: string[];
+  /** Modo de entrada no painel (ADR-007). Só `local` por enquanto; `oidc` entra na #32. */
+  authMode: AuthMode;
+  /** Dias de guarda da auditoria do painel (ADR-003). */
+  auditRetentionDays: number;
 }
+
+export type AuthMode = "local";
 
 export type ConnectionApproval = "manual" | "auto";
 
@@ -242,6 +250,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   if (trustProxy.some((entry) => !isAddressOrRange(entry))) {
     problems.push("TRUST_PROXY: use endereços IP ou faixas CIDR separados por vírgula");
   }
+  const authMode = parsed.AUTH_MODE ?? "local";
+  if (authMode === "oidc") {
+    problems.push("AUTH_MODE: o modo oidc ainda não está disponível nesta versão; use local");
+  } else if (authMode !== "local") {
+    problems.push("AUTH_MODE: use local");
+  }
   if (problems.length > 0 || publicUrl === null || masterKeys === null) {
     throw new ConfigError(problems);
   }
@@ -260,5 +274,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     connectionApproval: parsed.CONNECTION_APPROVAL ?? "manual",
     marketplace: { name: parsed.MARKETPLACE_NAME?.trim() || null, ...region },
     trustProxy,
+    authMode: "local",
+    auditRetentionDays: parsed.AUDIT_RETENTION_DAYS ?? 365,
   };
 }
