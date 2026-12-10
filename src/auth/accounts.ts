@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, gt, isNull, TransactionRollbackError } from "drizzle-orm";
+import { and, asc, eq, gt, isNull } from "drizzle-orm";
 import { type Actor, recordAudit } from "../audit/log.js";
 import { type Keyring, randomToken, sha256Hex } from "../crypto/keyring.js";
 import type { Db } from "../db/client.js";
@@ -411,7 +411,8 @@ export function totpAad(accountId: string): string {
 /**
  * Primeira etapa da ativação: grava o hash da senha e um segredo TOTP novo, cifrado.
  * A conta continua pendente até o código ser confirmado. Devolve o segredo em base32
- * para a tela de cadastro do TOTP.
+ * para a tela de cadastro do TOTP, ou null se o link deixou de valer nesse meio-tempo
+ * (usado, vencido ou conta fora de pending): nada é gravado.
  */
 export async function setActivationPassword(
   db: Db,
@@ -419,21 +420,43 @@ export async function setActivationPassword(
   activation: Activation,
   password: string,
   now = new Date(),
-): Promise<string> {
+): Promise<string | null> {
   const policy = checkPasswordPolicy(password);
   if (policy) throw new Error(policy);
   const passwordHash = await hashPassword(password);
   const secret = generateTotpSecret();
-  await db
-    .update(accounts)
-    .set({
-      passwordHash,
-      totpSecretCiphertext: keyring.encrypt(secret, totpAad(activation.accountId)),
-      totpLastStep: null,
-      updatedAt: now,
-    })
-    .where(and(eq(accounts.id, activation.accountId), eq(accounts.status, "pending")));
-  return secret;
+  return db.transaction(async (tx) => {
+    // Mesma ordem de travas da confirmação (conta, depois link): as duas etapas do
+    // mesmo link não se intercalam.
+    const [account] = await tx
+      .select({ status: accounts.status })
+      .from(accounts)
+      .where(eq(accounts.id, activation.accountId))
+      .for("update");
+    if (account?.status !== "pending") return null;
+    const [link] = await tx
+      .select({ tokenHash: activationTokens.tokenHash })
+      .from(activationTokens)
+      .where(
+        and(
+          eq(activationTokens.tokenHash, activation.tokenHash),
+          isNull(activationTokens.usedAt),
+          gt(activationTokens.expiresAt, now),
+        ),
+      )
+      .for("update");
+    if (!link) return null;
+    await tx
+      .update(accounts)
+      .set({
+        passwordHash,
+        totpSecretCiphertext: keyring.encrypt(secret, totpAad(activation.accountId)),
+        totpLastStep: null,
+        updatedAt: now,
+      })
+      .where(eq(accounts.id, activation.accountId));
+    return secret;
+  });
 }
 
 /** Segredo TOTP da etapa de confirmação (para mostrar o QR de novo). */
@@ -444,7 +467,10 @@ export function activationSecret(keyring: Keyring, activation: Activation): stri
 
 /**
  * Segunda etapa: confere o código do aplicativo e ativa a conta, gastando o link.
- * Devolve false se o código não confere (o link continua valendo).
+ * O código é conferido contra o segredo **gravado agora**, com a conta travada: se a
+ * etapa da senha rodou de novo em outra aba e trocou o segredo, o código do segredo
+ * antigo não ativa a conta. Devolve false se o código não confere ou se o link
+ * deixou de valer (nesse caso o link continua como estava).
  */
 export async function confirmActivation(
   db: Db,
@@ -454,42 +480,44 @@ export async function confirmActivation(
   ip: string | null,
   now = new Date(),
 ): Promise<boolean> {
-  const secret = activationSecret(keyring, activation);
-  if (!secret) return false;
-  const step = verifyTotp(secret, code, now, null);
-  if (step === null) return false;
-  try {
-    return await db.transaction(async (tx) => {
-      const used = await tx
-        .update(activationTokens)
-        .set({ usedAt: now })
-        .where(
-          and(
-            eq(activationTokens.tokenHash, activation.tokenHash),
-            isNull(activationTokens.usedAt),
-          ),
-        )
-        .returning({ tokenHash: activationTokens.tokenHash });
-      if (used.length === 0) return false;
-      const activated = await tx
-        .update(accounts)
-        .set({ status: "active", totpLastStep: step, activatedAt: now, updatedAt: now })
-        .where(and(eq(accounts.id, activation.accountId), eq(accounts.status, "pending")))
-        .returning({ id: accounts.id });
-      if (activated.length === 0) {
-        tx.rollback();
-        return false;
-      }
-      await recordAudit(tx, {
-        actor: { kind: "account", accountId: activation.accountId, ip },
-        action: "account.activated",
-        target: { type: "account", id: activation.accountId },
-        at: now,
-      });
-      return true;
+  return db.transaction(async (tx) => {
+    const [account] = await tx
+      .select({
+        status: accounts.status,
+        passwordHash: accounts.passwordHash,
+        totpSecretCiphertext: accounts.totpSecretCiphertext,
+      })
+      .from(accounts)
+      .where(eq(accounts.id, activation.accountId))
+      .for("update");
+    if (account?.status !== "pending" || !account.passwordHash || !account.totpSecretCiphertext) {
+      return false;
+    }
+    const secret = keyring.decrypt(account.totpSecretCiphertext, totpAad(activation.accountId));
+    const step = verifyTotp(secret, code, now, null);
+    if (step === null) return false;
+    const used = await tx
+      .update(activationTokens)
+      .set({ usedAt: now })
+      .where(
+        and(
+          eq(activationTokens.tokenHash, activation.tokenHash),
+          isNull(activationTokens.usedAt),
+          gt(activationTokens.expiresAt, now),
+        ),
+      )
+      .returning({ tokenHash: activationTokens.tokenHash });
+    if (used.length === 0) return false;
+    await tx
+      .update(accounts)
+      .set({ status: "active", totpLastStep: step, activatedAt: now, updatedAt: now })
+      .where(eq(accounts.id, activation.accountId));
+    await recordAudit(tx, {
+      actor: { kind: "account", accountId: activation.accountId, ip },
+      action: "account.activated",
+      target: { type: "account", id: activation.accountId },
+      at: now,
     });
-  } catch (err) {
-    if (err instanceof TransactionRollbackError) return false;
-    throw err;
-  }
+    return true;
+  });
 }
