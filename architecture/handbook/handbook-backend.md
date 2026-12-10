@@ -43,12 +43,12 @@ A mesma imagem roda três processos ([ADR-001](../../docs/adr/adr-001-hospedagem
 
 ---
 
-## 4. Leitura do feed *(planned)*
+## 4. Conexão e leitura do feed *(planned)*
 
 ### Fluxo de uma leitura
 
-1. O worker reivindica o site com `SELECT ... FOR UPDATE SKIP LOCKED`, grava `lease_until` e **fecha a transação**.
-2. Decifra a chave e chama o feed pelo **cliente seguro** (`src/net/`).
+1. O worker reivindica a conexão (`pending`, `approved` ou `suspended`) com `SELECT ... FOR UPDATE SKIP LOCKED`, grava `lease_until` e **fecha a transação**.
+2. Decifra a chave e chama o `feed_endpoint` guardado pelo **cliente seguro** (`src/net/`).
 3. Valida o envelope e cada oferta pelo contrato v1, **mantendo campos desconhecidos**.
 4. Numa transação: grava as ofertas que mudaram (`payload_hash`), transforma em marcador as que saíram, atualiza o `advertiser` e o registro da leitura.
 5. Calcula o próximo `next_read_at`.
@@ -61,12 +61,45 @@ A mesma imagem roda três processos ([ADR-001](../../docs/adr/adr-001-hospedagem
 | Oferta inválida ou acima de 256 KB | Só ela é recusada | Aviso no histórico de leituras |
 | Rede, tempo, `5xx`, envelope inválido | **Mantidas** | Espera crescente. A partir de 3 falhas, aparece com problema |
 | `429` | Mantidas | Adia pelo `Retry-After` |
-| `401` | Viram marcadores | Suspenso, com `revoked` |
+| `401` | Viram marcadores | Conexão encerrada (`ended`); o corretor autoriza de novo ([ADR-008](../../docs/adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md), item 6) |
 | Sem sucesso há mais de `SITE_STALE_AFTER` | Ocultadas (não apagadas) | — |
 | Sem sucesso há mais de `SITE_STALE_RETIRE_AFTER` | Viram marcadores | — |
 
 **Faça:** use o mesmo código para o worker, o `read-site` do CLI e o "Ler agora" do painel, respeitando a concessão.
 **Não faça:** apagar ofertas numa falha temporária; seguir redirecionamento; pôr a chave na URL; usar `fetch` global ou outro cliente HTTP para falar com um site.
+
+### Conexão dos sites *(planned: #33, #34)*
+
+Os sites se conectam pelo **protocolo de marketplace v1** da Imobiliária Aberta ([ADR-008](../../docs/adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md)). A vitrine é cliente OAuth público; o operador **não cadastra** sites nem cola chaves.
+
+| Quem | Faz |
+| --- | --- |
+| Corretor | Abre `/conectar` (ou chega por `connect_uri?site=` do painel da instalação), aceita o termo, consente **na instalação** |
+| Vitrine | Publica `/oauth/client.json` e `/.well-known/imobiliaria-aberta`, recebe o retorno em `/conectar/retorno`, troca o código pela chave e responde `/api/conexoes/status` |
+| Operador | Aprova, recusa, suspende, reativa, encerra e (admin) remove, no painel |
+
+#### Estados da conexão
+
+| Estado | Chave | Lida | Ofertas |
+| --- | --- | --- | --- |
+| `pending` | vale | sim | guardadas, não exibidas |
+| `approved` | vale | sim | exibidas |
+| `suspended` | vale | sim | guardadas, não exibidas |
+| `rejected` | revogada | não | retiradas |
+| `ended` | revogada | não | retiradas |
+
+`CONNECTION_APPROVAL=manual` (padrão) grava `pending`; `auto` grava `approved`. Reconectar uma conexão `rejected` volta sempre para `pending`.
+
+**Faça:**
+
+- leia o `feed_endpoint` guardado dos metadados da instalação e exija os endpoints na origem do `issuer`;
+- guarde a chave cifrada e o `connection_token` só como SHA-256, e compare em tempo constante;
+- passe **toda** chamada à instalação (metadados, troca do código, revogação) pelo `safe_fetch`, inclusive as da biblioteca (`customFetch`);
+- use página de passagem (`Refresh` e link) para ir à instalação e para o retorno, não `302` (a CSP tem `form-action 'self'`);
+- confira `state` e `iss`, descarte o pedido no retorno e responda com `no-store` e `no-referrer`;
+- trate o `401` do feed como fim da conexão.
+
+**Não faça:** montar o endereço do feed; buscar a instalação no `GET /conectar`; guardar a chave em claro ou o `connection_token` cifrado; seguir redirecionamento; mostrar a chave ou o token na tela, no log ou na resposta; criar rota de cadastro de chave.
 
 ---
 
@@ -84,8 +117,8 @@ Toda consulta pública usa **a mesma** função de visibilidade de `src/offers/`
 
 ```text
 offer.status = active
-AND site.status = active
-AND site.last_success_at > agora - SITE_STALE_AFTER
+AND site_connection.status = approved
+AND site_connection.last_success_at > agora - SITE_STALE_AFTER
 AND coalesce(availability_checked_at, published_at) > agora - AVAILABILITY_MAX_AGE
 ```
 
@@ -116,18 +149,18 @@ Cada página monta um modelo de visão tipado em `src/views/`, com os campos do 
 ### Nova rota do painel
 
 1. Registre a rota no plugin `src/routes/panel/` da área.
-2. Declare a permissão: `config: { permission: 'sites:write' }`. As únicas rotas sem permissão são entrar, código e ativar, com `config: { public: true }`.
+2. Declare a permissão: `config: { permission: 'sites:approve' }`. As únicas rotas sem permissão são entrar, código e ativar, com `config: { public: true }`.
 3. Formulário: inclua o token de CSRF. A rota só aceita `POST` para mudar estado.
 4. Grave a ação na auditoria, na mesma transação, sem segredos.
 5. Teste: o papel com a permissão consegue, o papel sem ela recebe `403` e o visitante sem sessão é redirecionado à entrada.
 
 Uma rota sem `permission` é **negada por padrão**, e o teste que percorre as rotas falha.
 
-### Matriz ([ADR-002](../../docs/adr/adr-002-autenticacao-e-papeis-do-painel.md))
+### Matriz ([ADR-002](../../docs/adr/adr-002-autenticacao-e-papeis-do-painel.md), permissões `sites:*` revistas pelo [ADR-008](../../docs/adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md))
 
 | Permissão | `operator` | `admin` |
 | --- | --- | --- |
-| `sites:read`, `sites:write`, `sites:test`, `sites:read_now`, `sites:suspend`, `sites:terms` | ✓ | ✓ |
+| `sites:read`, `sites:approve`, `sites:suspend`, `sites:read_now`, `sites:end` | ✓ | ✓ |
 | `sites:delete`, `accounts:manage`, `audit:read` | | ✓ |
 
 **Faça:** leia o papel do banco a cada requisição (vem junto com a sessão); esconda na tela o que o papel não pode fazer, mas confira sempre no servidor.
@@ -162,6 +195,7 @@ O `AUTH_MODE` só muda **como** a pessoa entra e **de onde** vem o papel. Permis
 
 - Rotas com `fastify.inject()`, sobre `buildApp()`.
 - Feed simulado com o `MockAgent` do undici: campos desconhecidos, oferta acima do limite, `401`, `429`, `5xx` e envelope inválido.
+- Conexão contra uma instalação simulada que segue a especificação v1: fluxo completo, reconexão com troca de chave, `state` ou `iss` errados, `issuer` diferente da origem, endpoint fora da origem, `invalid_grant` e `access_denied`.
 - PostgreSQL real para as consultas, a busca (ligada e desligada), a fila (dois workers simultâneos) e a visibilidade.
 - TOTP com os vetores da RFC 6238.
 - Renderização com campos `null`, e cada modelo de visão comparado ao catálogo do tema.
@@ -175,7 +209,8 @@ Use este checklist em todo PR que toque **autenticação, painel, chaves do feed
 
 **Chaves e segredos**
 
-- [ ] A chave do feed só é decifrada no momento da leitura e não volta à tela, ao log nem à resposta HTTP (há teste).
+- [ ] A chave do feed só é decifrada no momento da leitura, da revogação ou da troca, e não volta à tela, ao log nem à resposta HTTP (há teste).
+- [ ] O `connection_token` é guardado só como SHA-256, comparado com `timingSafeEqual`, e não aparece em log, URL, tela nem resposta (há teste).
 - [ ] Segredo novo é cifrado no formato `v1`, com AAD do dono, e entra no `reencrypt-keys`.
 - [ ] Nenhuma chave derivada é reaproveitada para duas finalidades (HKDF com `info` própria).
 
@@ -184,6 +219,14 @@ Use este checklist em todo PR que toque **autenticação, painel, chaves do feed
 - [ ] Toda chamada a um site passa pelo cliente de `src/net/`.
 - [ ] Os testes cobrem: HTTP recusado, redirecionamento recusado, IP privado recusado (também por DNS), resposta acima do limite.
 - [ ] As URLs que vêm do feed (oferta e fotos) são `https:`, e a da oferta está no domínio do site.
+
+**Conexão dos sites ([ADR-008](../../docs/adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md))**
+
+- [ ] A busca dos metadados, a troca do código e a revogação passam pelo `safe_fetch`, e os testes cobrem `http`, redirecionamento e IP privado (também por DNS).
+- [ ] O `issuer` é idêntico à origem e os endpoints estão na origem dele; `state` e `iss` são conferidos e o pedido é descartado no retorno.
+- [ ] O `POST /conectar` confere `Origin`, tem limite por IP e teto de pedidos abertos; o `GET` não busca nem grava.
+- [ ] Só uma conexão `approved` exibe ofertas; `rejected` e `ended` revogam a chave e retiram as ofertas.
+- [ ] O endpoint de status é só leitura, tem limite e responde `401` a token desconhecido sem distinguir os casos.
 
 **Painel**
 
