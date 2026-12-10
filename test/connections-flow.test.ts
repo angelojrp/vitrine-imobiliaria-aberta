@@ -315,6 +315,30 @@ describe("conexão pelo protocolo v1 (instalação simulada)", () => {
     expect(await openRequests(ctx)).toHaveLength(1);
   });
 
+  it("falha do banco vai para o log só com o código, sem a consulta nem o state", async () => {
+    await ctx.database.sql.unsafe(`
+      create or replace function recusa_pedido() returns trigger language plpgsql as $$
+      begin raise exception 'gravação recusada no teste'; end $$;
+      create trigger recusa_pedido before insert on connection_requests
+        for each row execute function recusa_pedido();`);
+    try {
+      const response = await postConnect(ctx.app, {
+        site: INSTALLATION_ORIGIN,
+        terms: TERMS_VERSION,
+      });
+      expect(response.statusCode).toBe(500);
+      expect(response.headers["set-cookie"]).toBeUndefined();
+      const logs = ctx.logs.join("\n");
+      expect(logs).toContain("falha no banco na conexão de site (P0001)");
+      expect(logs).not.toContain("params:");
+      expect(logs).not.toContain("insert into");
+    } finally {
+      await ctx.database.sql.unsafe(`
+        drop trigger recusa_pedido on connection_requests;
+        drop function recusa_pedido();`);
+    }
+  });
+
   it("revokeKeyAtOrigin busca o revocation_endpoint e revoga com client_id", async () => {
     const safeFetch = createSafeFetch({ dispatcher: ctx.agent });
     await revokeKeyAtOrigin(INSTALLATION_ORIGIN, CLIENT_ID, "chave-ficticia", safeFetch);
