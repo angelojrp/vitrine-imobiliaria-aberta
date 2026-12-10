@@ -45,6 +45,34 @@ describe("loadConfig", () => {
     });
   });
 
+  it("usa info quando LOG_LEVEL não é informado", () => {
+    expect(loadConfig(base).logLevel).toBe("info");
+  });
+
+  it("recusa LOG_LEVEL desconhecido com mensagem clara", () => {
+    const env = { ...base, LOG_LEVEL: "verboso" };
+    expect(problemsOf(env)).toEqual(["LOG_LEVEL: valor inválido"]);
+    expect(() => loadConfig(env)).toThrow(/LOG_LEVEL: valor inválido/);
+    expect(() => loadConfig(env)).not.toThrow(/verboso/);
+  });
+
+  it("aceita os níveis de LOG_LEVEL documentados", () => {
+    const levels = ["fatal", "error", "warn", "info", "debug", "trace", "silent"] as const;
+    for (const level of levels) {
+      expect(loadConfig({ ...base, LOG_LEVEL: level }).logLevel).toBe(level);
+    }
+  });
+
+  it("recusa PORT fora da faixa de 1 a 65535", () => {
+    expect(problemsOf({ ...base, PORT: "0" })).toEqual(["PORT: valor inválido"]);
+    expect(problemsOf({ ...base, PORT: "65536" })).toEqual(["PORT: valor inválido"]);
+  });
+
+  it("aceita PORT nos limites da faixa", () => {
+    expect(loadConfig({ ...base, PORT: "1" }).port).toBe(1);
+    expect(loadConfig({ ...base, PORT: "65535" }).port).toBe(65535);
+  });
+
   it("trata variável vazia como ausente", () => {
     expect(problemsOf({ ...base, DATABASE_URL: "" })).toEqual(["DATABASE_URL: obrigatória"]);
     expect(loadConfig({ ...base, THEME_DIR: "" }).themeDir).toBeNull();
