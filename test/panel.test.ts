@@ -750,7 +750,13 @@ describe("corridas e casos de borda", () => {
     const found = await findActivation(db, created.activationToken, ctx.clock.now());
     expect(found).not.toBeNull();
     const first = found as NonNullable<typeof found>;
-    const secret = await setActivationPassword(db, ctx.keyring, first, PASSWORD, ctx.clock.now());
+    const secret = (await setActivationPassword(
+      db,
+      ctx.keyring,
+      first,
+      PASSWORD,
+      ctx.clock.now(),
+    )) as string;
     await expect(
       setActivationPassword(db, ctx.keyring, first, "curta", ctx.clock.now()),
     ).rejects.toThrow();
@@ -772,6 +778,61 @@ describe("corridas e casos de borda", () => {
     expect(await confirmActivation(db, ctx.keyring, ready, code, null, ctx.clock.now())).toBe(
       false,
     );
+  });
+
+  it("a confirmação confere o segredo gravado agora, não o lido antes (duas abas)", async () => {
+    const db = ctx.database.db;
+    const created = await createAccount(
+      db,
+      { username: "hugo", role: "operator", requester: { kind: "cli" } },
+      ctx.clock.now(),
+    );
+    const found = (await findActivation(
+      db,
+      created.activationToken,
+      ctx.clock.now(),
+    )) as NonNullable<Awaited<ReturnType<typeof findActivation>>>;
+    // Aba 1 define a senha e mostra o segredo A; a confirmação dela carrega o link.
+    const secretA = (await setActivationPassword(
+      db,
+      ctx.keyring,
+      found,
+      PASSWORD,
+      ctx.clock.now(),
+    )) as string;
+    const loadedWithA = (await findActivation(
+      db,
+      created.activationToken,
+      ctx.clock.now(),
+    )) as NonNullable<typeof found>;
+    // Aba 2 refaz a etapa da senha e troca o segredo para B.
+    const secretB = (await setActivationPassword(
+      db,
+      ctx.keyring,
+      found,
+      PASSWORD,
+      ctx.clock.now(),
+    )) as string;
+    expect(secretB).not.toBe(secretA);
+    // O código de A não ativa a conta, mesmo com a Activation carregada antes da troca.
+    const codeA = codeFor(secretA, ctx.clock.now());
+    expect(
+      await confirmActivation(db, ctx.keyring, loadedWithA, codeA, null, ctx.clock.now()),
+    ).toBe(false);
+    const [still] = await db.select().from(accounts).where(eq(accounts.id, created.id));
+    expect(still?.status).toBe("pending");
+    // O código de B, o segredo gravado, ativa.
+    const codeB = codeFor(secretB, ctx.clock.now());
+    expect(
+      await confirmActivation(db, ctx.keyring, loadedWithA, codeB, null, ctx.clock.now()),
+    ).toBe(true);
+    // Depois de ativada, a etapa da senha não grava mais nada.
+    expect(
+      await setActivationPassword(db, ctx.keyring, found, PASSWORD, ctx.clock.now()),
+    ).toBeNull();
+    const [done] = await db.select().from(accounts).where(eq(accounts.id, created.id));
+    expect(done?.status).toBe("active");
+    expect(codeFor(secretB, ctx.clock.now())).toBe(codeB);
   });
 
   it("hash de senha com parâmetros antigos é refeito na entrada", async () => {

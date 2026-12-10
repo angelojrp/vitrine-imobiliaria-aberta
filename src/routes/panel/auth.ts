@@ -231,6 +231,7 @@ export async function authRoutes(app: FastifyInstance, ctx: PanelContext) {
         return renderPassword(reply, 400, token, activation, "As duas senhas não são iguais.");
       }
       const secret = await setActivationPassword(ctx.db, ctx.keyring, activation, password, now);
+      if (secret === null) return renderInvalidLink(reply);
       return renderTotpSetup(reply, 200, token, activation, secret, null);
     },
   );
