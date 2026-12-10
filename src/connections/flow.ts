@@ -33,6 +33,27 @@ export interface ConnectionFlowDependencies {
   now?: () => Date;
 }
 
+/**
+ * Falha do banco no fluxo, só com o código SQLSTATE: o erro do Drizzle traz a consulta
+ * e os parâmetros na mensagem (inclusive o state), e o erro vai para o log.
+ */
+export class ConnectionStoreError extends Error {
+  constructor(readonly sqlState: string | null) {
+    super(`falha no banco na conexão de site (${sqlState ?? "sem código"})`);
+    this.name = "ConnectionStoreError";
+  }
+}
+
+async function guardDb<T>(operation: () => Promise<T>): Promise<T> {
+  try {
+    return await operation();
+  } catch (err) {
+    if (err instanceof CryptoError) throw err;
+    const code = (err as { cause?: { code?: unknown } }).cause?.code;
+    throw new ConnectionStoreError(typeof code === "string" ? code : null);
+  }
+}
+
 export type StartFailure =
   | SiteInputError
   | "terms_required"
@@ -69,7 +90,7 @@ export async function startConnection(
   if (terms === "") return fail("terms_required");
   if (terms !== deps.marketplace.terms.version) return fail("terms_outdated");
 
-  if ((await countOpenRequests(deps.db, now)) >= MAX_OPEN_REQUESTS) {
+  if ((await guardDb(() => countOpenRequests(deps.db, now))) >= MAX_OPEN_REQUESTS) {
     return fail("too_many_requests");
   }
 
@@ -87,20 +108,22 @@ export async function startConnection(
     deps.safeFetch,
   );
   const sessionToken = randomToken(32);
-  await saveRequest(
-    deps.db,
-    deps.keyring,
-    {
-      sessionToken,
-      state: authorization.state,
-      codeVerifier: authorization.codeVerifier,
-      siteOrigin: site.origin,
-      metadata,
-      termsVersion: terms,
-      termsAcceptedAt: now,
-    },
-    input.previousSessionToken,
-    now,
+  await guardDb(() =>
+    saveRequest(
+      deps.db,
+      deps.keyring,
+      {
+        sessionToken,
+        state: authorization.state,
+        codeVerifier: authorization.codeVerifier,
+        siteOrigin: site.origin,
+        metadata,
+        termsVersion: terms,
+        termsAcceptedAt: now,
+      },
+      input.previousSessionToken,
+      now,
+    ),
   );
   return { ok: true, authorizationUrl: authorization.url, sessionToken, host: site.host };
 }
@@ -154,7 +177,7 @@ export async function completeConnection(
   let request: Awaited<ReturnType<typeof takeRequest>> = null;
   if (sessionToken) {
     try {
-      request = await takeRequest(deps.db, deps.keyring, sessionToken, now);
+      request = await guardDb(() => takeRequest(deps.db, deps.keyring, sessionToken, now));
     } catch (err) {
       // Pedido cifrado com uma chave mestra retirada de FEED_KEYS: vale como vencido.
       if (!(err instanceof CryptoError)) throw err;
@@ -218,19 +241,21 @@ export async function completeConnection(
 
   let saved: Awaited<ReturnType<typeof saveConnection>>;
   try {
-    saved = await saveConnection(
-      deps.db,
-      deps.keyring,
-      deps.approval,
-      {
-        origin: pending.siteOrigin,
-        metadata: pending.metadata,
-        key,
-        connectionToken,
-        termsVersion: pending.termsVersion,
-        termsAcceptedAt: pending.termsAcceptedAt,
-      },
-      now,
+    saved = await guardDb(() =>
+      saveConnection(
+        deps.db,
+        deps.keyring,
+        deps.approval,
+        {
+          origin: pending.siteOrigin,
+          metadata: pending.metadata,
+          key,
+          connectionToken,
+          termsVersion: pending.termsVersion,
+          termsAcceptedAt: pending.termsAcceptedAt,
+        },
+        now,
+      ),
     );
   } catch (err) {
     await revokeQuietly(deps, pending.metadata, key);

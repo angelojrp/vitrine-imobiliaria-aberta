@@ -127,9 +127,11 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
   };
 
   app.setErrorHandler(async (error, request, reply) => {
-    request.log.error({ err: error }, "erro na requisição");
     const status = (error as { statusCode?: number }).statusCode;
     const code = status !== undefined && status >= 400 && status < 500 ? status : 500;
+    // Erro do cliente (inclusive o limite de pedidos) não é falha da vitrine.
+    if (code === 500) request.log.error({ err: error }, "erro na requisição");
+    else request.log.info({ statusCode: code }, "requisição recusada");
     if (code === 429) {
       return reply
         .code(429)
