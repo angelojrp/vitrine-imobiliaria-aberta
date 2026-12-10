@@ -1,0 +1,33 @@
+{
+  "themeApi": "1.0",
+  "name": "Imóveis do Vale Fictício",
+  "tagline": "Ofertas das imobiliárias do Vale Fictício num só lugar",
+  "colors": {
+    "primary": "#0f5132",
+    "primaryContrast": "#ffffff",
+    "accent": "#9a3412",
+    "background": "#fbfaf7",
+    "text": "#1c1917"
+  },
+  "logo": "logo.svg",
+  "stylesheet": "tema.css",
+  "home": {
+    "title": "Encontre seu imóvel no Vale Fictício",
+    "intro": "Casas, apartamentos e terrenos anunciados pelos corretores da região. O contato é sempre direto com o corretor."
+  },
+  "footer": {
+    "text": "Vitrine mantida pela Associação Fictícia de Corretores do Vale.",
+    "links": [{ "label": "Como anunciar", "url": "https://associacao.example.com/anunciar" }]
+  },
+  "operator": {
+    "name": "Associação Fictícia de Corretores do Vale",
+    "email": "contato@vitrine.example.com",
+    "whatsapp": "+55 11 90000-0000",
+    "url": "https://associacao.example.com"
+  },
+  "legal": {
+    "privacyUrl": "https://associacao.example.com/privacidade",
+    "termsUrl": "https://associacao.example.com/termos"
+  },
+  "madeWithBadge": true
+}

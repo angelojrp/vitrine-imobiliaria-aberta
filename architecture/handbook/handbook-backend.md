@@ -2,7 +2,7 @@
 
 Guia prático para o código em `src/`, os templates do painel, as migrações e os testes. Fonte normativa: [`../blueprint/blueprint-backend.yaml`](../blueprint/blueprint-backend.yaml). Leia este handbook **antes** de codificar.
 
-> **Status:** ainda não há código. As seções marcadas como *planned* descrevem as regras decididas. O esqueleto (#3) e as issues seguintes preenchem os detalhes reais e mudam o status.
+> **Status:** o esqueleto (#3) criou os três processos, a configuração, o banco com as migrações iniciais (extensões, municípios do IBGE e batimento do worker), o motor Liquid, a página inicial e o `/healthz`. As seções marcadas como *planned* descrevem as regras decididas; as issues seguintes preenchem os detalhes reais e mudam o status. O layout de `src/` está em `project_structure` do [blueprint de backend](../blueprint/blueprint-backend.yaml), e os comandos no [guia de desenvolvimento](../../docs/desenvolvimento.md).
 
 ---
 

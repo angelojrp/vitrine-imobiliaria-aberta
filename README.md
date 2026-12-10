@@ -4,7 +4,7 @@ Vitrine regional de imóveis para **desenvolvedores** que instalam, personalizam
 
 Com ela, você monta o portal imobiliário da sua cidade ou região, reunindo as ofertas dos corretores e imobiliárias que já usam o Imobiliária Aberta. Cada site continua sendo do corretor. A vitrine lê as ofertas que ele autorizou divulgar e leva o visitante de volta ao site ou ao WhatsApp dele.
 
-> **Status:** em planejamento. Ainda não há código para instalar. A hospedagem e a stack estão definidas no [ADR-001](docs/adr/adr-001-hospedagem-e-stack.md): VPS com Docker Compose, Node.js com TypeScript, Fastify, PostgreSQL (também na busca) e um worker para a leitura dos feeds. Acompanhe as [issues](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues) e veja abaixo como contribuir.
+> **Status:** em desenvolvimento. O esqueleto da aplicação existe (página inicial, worker, migrações e CI), mas a vitrine ainda não lê feeds nem tem painel: não há versão para instalar. A hospedagem e a stack estão definidas no [ADR-001](docs/adr/adr-001-hospedagem-e-stack.md): VPS com Docker Compose, Node.js com TypeScript, Fastify, PostgreSQL (também na busca) e um worker para a leitura dos feeds. Acompanhe as [issues](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues) e veja abaixo como contribuir.
 
 ## Para quem é
 
@@ -65,7 +65,7 @@ Os motivos e as alternativas estão no [ADR-001](docs/adr/adr-001-hospedagem-e-s
 
 ## Responsabilidades de quem opera uma vitrine
 
-- **Dados pessoais.** Quem opera a vitrine é o controlador dos dados que ela trata, como os contatos dos corretores e eventuais registros de acesso, e responde por eles perante a LGPD. O projeto deve trazer modelos de política de privacidade e de termo de adesão, que você precisa revisar e adaptar.
+- **Dados pessoais.** Quem opera a vitrine é o controlador dos dados que ela trata, como os contatos dos corretores e eventuais registros de acesso, e responde por eles perante a LGPD. O projeto traz [modelos de política de privacidade, de termo de adesão e de termos de uso](docs/modelos/README.md). Eles não são aconselhamento jurídico: peça a revisão de um profissional habilitado e adapte-os.
 - **Termo com o corretor.** Antes de divulgar, o corretor declara que tem autorização do proprietário, informa o CRECI e confirma que tem direito sobre as fotos e os textos.
 - **Marca.** A sua vitrine tem nome próprio. Você pode dizer que ela é "feita com Imobiliária Aberta", mas não pode apresentá-la como site oficial do projeto.
 
@@ -76,12 +76,24 @@ A documentação de arquitetura tem três camadas:
 - **[Decisões (ADRs)](docs/adr/README.md):** o porquê de cada escolha, como a [hospedagem e a stack](docs/adr/adr-001-hospedagem-e-stack.md), o [acesso ao painel](docs/adr/adr-002-autenticacao-e-papeis-do-painel.md) (com [login local ou por OIDC](docs/adr/adr-007-autenticacao-local-ou-oidc.md), como Keycloak ou Google), a [retenção dos dados](docs/adr/adr-003-retencao-dos-dados-das-ofertas-e-dos-sites.md), as [URLs e a indexação](docs/adr/adr-004-urls-canonica-e-indexacao.md), os [municípios](docs/adr/adr-005-municipios-pela-tabela-do-ibge.md) e o [contrato do tema](docs/adr/adr-006-contrato-do-tema.md).
 - **[Blueprints](architecture/blueprint-vitrine-regional.yaml):** as regras normativas por escopo ([backend](architecture/blueprint/blueprint-backend.yaml), [infra](architecture/blueprint/blueprint-infra.yaml) e [tema](architecture/blueprint/blueprint-tema.yaml)).
 - **[Handbooks](architecture/handbook/README.md):** passos, checklists e "faça / não faça" para quem vai codificar ou criar um tema.
+- **[Como criar e manter um tema](docs/tema.md):** nome, logo, cores e textos da vitrine sem mudar o código-fonte.
 
 Antes de contribuir com código, leia o [`AGENTS.md`](AGENTS.md) e o handbook do escopo da sua tarefa.
 
+## Desenvolvimento
+
+Com Docker, `make` e `git` instalados, um comando sobe o ambiente local:
+
+```sh
+make up        # banco, migrações, web e worker; a página inicial abre em http://localhost:3000
+make check     # lint, tipos, testes com PostgreSQL e docs-check, como no CI
+```
+
+O passo a passo, os alvos do `Makefile` e as armadilhas conhecidas estão no [guia de desenvolvimento](docs/desenvolvimento.md).
+
 ## Manutenção
 
-Este é um projeto **mantido pela comunidade**. O mantenedor do Imobiliária Aberta cuida do contrato do feed, mas não garante suporte, prazos nem evolução desta vitrine. Contribuições são bem-vindas: abra uma issue para propor mudanças, ou procure as marcadas como `good first issue`.
+Este é um projeto **mantido pela comunidade**. O mantenedor do Imobiliária Aberta cuida do contrato do feed, mas não garante suporte, prazos nem evolução desta vitrine. Contribuições são bem-vindas: leia o [guia de contribuição](CONTRIBUTING.md), abra uma issue para propor mudanças, ou procure as marcadas como `good first issue`. Vulnerabilidades seguem o [SECURITY.md](SECURITY.md).
 
 ## Licença
 

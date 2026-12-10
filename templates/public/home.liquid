@@ -1,0 +1,16 @@
+{% layout "layout" %}
+{% block content %}
+<h1>{{ home.title }}</h1>
+{% if home.intro %}<p class="intro">{{ home.intro }}</p>{% endif %}
+{% render "partials/search-form", page: page %}
+{% if home.cities.size > 0 %}
+<h2>Municípios</h2>
+<ul>
+  {% for city in home.cities %}
+  <li><a href="{{ city.url }}">{{ city.name }} - {{ city.state }}</a> ({{ city.offerCount }})</li>
+  {% endfor %}
+</ul>
+{% else %}
+<p>Ainda não há ofertas publicadas.</p>
+{% endif %}
+{% endblock %}

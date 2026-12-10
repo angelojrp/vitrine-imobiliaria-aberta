@@ -1,0 +1,92 @@
+# CI dos PRs: lint, tipos, docs-check, testes com PostgreSQL real e build da imagem
+# com o teste de fumaça do Compose. Os jobs chamam os mesmos alvos do Makefile que o
+# desenvolvedor usa; `RUN=` roda os comandos direto no Node.js do job.
+name: CI
+
+on:
+  pull_request:
+    branches: [develop, "wip/**"]
+  push:
+    branches: [develop]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  RUN: ""
+
+jobs:
+  checks:
+    name: Lint, tipos e docs-check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: make lint
+      - run: make typecheck
+      - run: make docs-check
+
+  test:
+    name: Testes (PostgreSQL 18)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: vitrine
+          POSTGRES_PASSWORD: vitrine-teste
+          POSTGRES_DB: vitrine_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U vitrine -d vitrine_test"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      TEST_DATABASE_URL: postgres://vitrine:vitrine-teste@localhost:5432/vitrine_test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: make test
+
+  image:
+    name: Imagem e fumaça do Compose
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Sobe o ambiente local (build da imagem, migrate, web e worker)
+        run: make up
+      - name: A página inicial e o /healthz respondem
+        run: |
+          curl -fsS http://127.0.0.1:3000/ | grep -q "<h1>"
+          curl -fsS http://127.0.0.1:3000/healthz
+      - name: Logs dos serviços
+        if: failure()
+        run: |
+          make ps
+          docker compose -f compose.yaml -f compose.dev.yaml logs
+      - name: Derruba o ambiente
+        if: always()
+        run: make clean

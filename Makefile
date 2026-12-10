@@ -1,0 +1,83 @@
+# Fonte única dos comandos do projeto. O CI chama os mesmos alvos.
+#
+# Localmente, os comandos de Node.js rodam no contêiner `tools` (Node.js 24), e o
+# host só precisa de docker, make e git. No CI, `RUN=` (vazio) roda direto no
+# Node.js do job.
+
+COMPOSE ?= docker compose -f compose.yaml -f compose.dev.yaml
+RUN ?= $(COMPOSE) --profile tools run --rm tools
+
+export HOST_UID := $(shell id -u)
+export HOST_GID := $(shell id -g)
+
+.DEFAULT_GOAL := help
+
+.PHONY: help up down logs ps install lint format typecheck test build docs-check check image ibge db-generate clean
+
+help: ## Lista os alvos
+	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
+
+# O Compose lê o .env; na primeira execução ele é criado a partir do .env.example.
+.env:
+	cp .env.example .env
+
+# ── Ambiente local ──────────────────────────────────────────────────────────────
+
+up: .env ## Sobe db, migrate, web e worker com a imagem do código local (http://localhost:3000)
+	mkdir -p theme
+	$(COMPOSE) up -d --build --wait db web worker
+
+down: ## Para o ambiente local (mantém o banco)
+	$(COMPOSE) --profile tools down
+
+logs: ## Acompanha os logs do ambiente local
+	$(COMPOSE) logs -f
+
+ps: ## Estado dos serviços
+	$(COMPOSE) ps -a
+
+# ── Qualidade ───────────────────────────────────────────────────────────────────
+
+install: .env ## Reinstala as dependências (npm ci)
+	$(RUN) npm ci
+
+# Instala as dependências quando faltam ou quando o package-lock.json muda.
+node_modules: package-lock.json | .env
+	$(RUN) npm ci
+	@touch node_modules
+
+lint: .env node_modules ## Lint e formatação (Biome)
+	$(RUN) npm run lint
+
+format: .env node_modules ## Corrige a formatação (Biome)
+	$(RUN) npm run format
+
+typecheck: .env node_modules ## Verificação de tipos (tsc --noEmit)
+	$(RUN) npm run typecheck
+
+test: .env node_modules ## Testes com cobertura contra PostgreSQL real (banco de testes separado)
+	$(RUN) npm test
+
+build: .env node_modules ## Compila para dist/
+	$(RUN) npm run build
+
+docs-check: .env node_modules ## Links relativos, âncoras e caminhos dos blueprints
+	$(RUN) npm run docs-check
+
+check: lint typecheck test docs-check ## Tudo o que o CI roda, menos a imagem
+
+image: ## Constrói a imagem da aplicação
+	docker build --target runtime -t vitrine-imobiliaria-aberta:dev .
+
+# ── Banco ───────────────────────────────────────────────────────────────────────
+
+db-generate: .env node_modules ## Gera a migração SQL a partir do schema Drizzle (revise o SQL no PR)
+	$(RUN) npx drizzle-kit generate
+
+ibge: .env node_modules ## Atualiza data/ibge/ e gera a migração dos municípios (ADR-005)
+	$(RUN) sh -c 'npx tsx scripts/ibge-localidades.ts baixar && \
+	  npx drizzle-kit generate --custom --name ibge_localidades && \
+	  npx tsx scripts/ibge-localidades.ts migracao "$$(ls drizzle/*_ibge_localidades.sql | sort | tail -n 1)"'
+
+clean: ## Remove o ambiente local, inclusive o banco de desenvolvimento
+	$(COMPOSE) --profile tools down -v

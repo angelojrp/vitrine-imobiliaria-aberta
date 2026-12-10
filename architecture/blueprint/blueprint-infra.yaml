@@ -15,7 +15,8 @@ description: >
   produção e de desenvolvimento, variáveis e segredos, migrações, backup,
   atualização, CI, publicação e verificação da documentação. A documentação
   descreve requisitos e não cita provedores de hospedagem pelo nome. Todas as
-  seções estão planned até o esqueleto (#3) e o guia de operação (#11).
+  seções de layout, imagem, Compose, ambiente e CI foram implementadas pelo
+  esqueleto (#3); publicação e operação seguem planned (#11, #12).
 
 # ─────────────────────────────────────────────────────────────────────────────
 # HOSPEDAGEM
@@ -39,44 +40,46 @@ hosting_requirements:
 # ─────────────────────────────────────────────────────────────────────────────
 
 root_layout:
-  status: planned # preenchido pela #3
+  status: implemented # #3; itens (planned) entram nas issues indicadas
   expected:
-    - "Dockerfile — build em estágios; imagem final só com dependências de execução, usuário sem privilégios"
-    - "compose.yaml — Compose de produção publicado em cada versão: web, worker, migrate, db e caddy (perfil proxy)"
-    - "compose.dev.yaml — sobreposição para desenvolvimento (código montado, portas em 127.0.0.1, banco de testes)"
+    - "Dockerfile — build em estágios (deps, build, prod-deps, runtime); imagem final só com dependências de execução, usuário node"
+    - "compose.yaml — Compose de produção: db, migrate, web, worker e caddy (perfil proxy)"
+    - "compose.dev.yaml — sobreposição para desenvolvimento: imagem construída do código local, PUBLIC_URL local, db-test e o contêiner tools (perfil tools)"
     - "Caddyfile — configuração do perfil proxy"
     - ".env.example — todas as variáveis, com valores fictícios"
-    - "Makefile — fonte única dos comandos; o CI chama os mesmos alvos"
+    - "Makefile — fonte única dos comandos; o CI chama os mesmos alvos com RUN vazio"
+    - ".nvmrc — versão do Node.js (24) para o host e o CI"
     - "package.json / package-lock.json — versões exatas"
-    - "biome.json, tsconfig.json, vitest.config.ts, drizzle.config.ts"
-    - ".github/workflows/ — CI dos PRs e publicação das versões"
+    - "biome.json, tsconfig.json, tsconfig.build.json, vitest.config.ts, drizzle.config.ts"
+    - ".github/workflows/ — CI dos PRs (ci.yml); publicação das versões (planned: #12)"
     - "scripts/check-docs.ts — docs-check: links relativos, âncoras e caminhos citados nos blueprints"
     - "scripts/ibge-localidades.ts — atualização de data/ibge/ (ADR-005)"
-    - "scripts/carga/ — gerador de feeds e scripts do teste de volume (#11); ferramentas de carga só aqui"
-    - "docs/operacao/ — guia de instalação e operação (#11)"
-    - "docs/modelos/ — modelos de política e termos (#10)"
+    - "docs/desenvolvimento.md — guia de desenvolvimento local"
+    - "scripts/carga/ — (planned: #11) gerador de feeds e scripts do teste de volume; ferramentas de carga só aqui"
+    - "docs/operacao/ — (planned: #11) guia de instalação e operação"
+    - "docs/modelos/ — (planned: #10) modelos de política e termos"
 
 # ─────────────────────────────────────────────────────────────────────────────
 # IMAGEM E SERVIÇOS
 # ─────────────────────────────────────────────────────────────────────────────
 
 image:
-  status: planned
+  status: implemented # build pela #3; publicação multiarquitetura na #12
   rules:
-    - "Imagem OCI única, multiarquitetura (amd64 e arm64), publicada no GitHub Container Registry com tags 1.2.3, 1.2 e 1 (ADR-001, item 9)."
-    - "Base Node.js 24 LTS slim; usuário sem privilégios; só dependências de execução; sem ferramentas de build na imagem final."
-    - "Mesma imagem para web (node dist/web.js), worker (node dist/worker.js) e migrate (comando de migração definido na #3)."
+    - "Imagem OCI única, multiarquitetura (amd64 e arm64), publicada no GitHub Container Registry com tags 1.2.3, 1.2 e 1 (ADR-001, item 9). A publicação entra na #12; o CI da #3 só constrói."
+    - "Base Node.js 24 LTS slim (node:24.24.0-bookworm-slim); usuário node; só dependências de execução; sem ferramentas de build na imagem final."
+    - "Mesma imagem para web (node dist/web.js), worker (node dist/worker.js) e migrate (node dist/cli.js migrate)."
     - "Sem curl na imagem: o HEALTHCHECK usa node dist/cli.js healthcheck web|worker."
     - "A imagem não contém tema de operador, .env nem chaves."
 
 compose:
-  status: planned
+  status: implemented # #3
   services:
     db:
       image: "postgres:18 com a versão maior fixada"
       rules:
         - "Porta não publicada; acessível só pela rede interna do Compose."
-        - "Volume nomeado para os dados; shared_buffers ajustado (ADR-001: cerca de 1 GB no mínimo de 4 GB)."
+        - "Volume nomeado para os dados (db-data em /var/lib/postgresql); shared_buffers por POSTGRES_SHARED_BUFFERS, padrão 1GB (ADR-001); shm_size 256mb."
         - "Healthcheck com pg_isready."
     migrate:
       rules:
@@ -84,29 +87,32 @@ compose:
         - "web e worker dependem dele com condition: service_completed_successfully."
     web:
       rules:
-        - "Sem perfil proxy: porta publicada só em 127.0.0.1:${WEB_PORT:-3000}, para o proxy do operador."
-        - "Com perfil proxy: sem porta publicada; o Caddy fala com ele pela rede interna."
+        - "Porta publicada só em 127.0.0.1:${WEB_PORT:-3000}, para o proxy do operador."
+        - "Com perfil proxy, o Caddy fala com ele pela rede interna; a porta em 127.0.0.1 continua publicada, porque o Compose não remove porta por perfil, e não fica exposta para fora do servidor."
         - "THEME_DIR montado somente leitura (./theme:/theme:ro)."
-        - "restart: unless-stopped; healthcheck com /healthz."
+        - "restart: unless-stopped; healthcheck node dist/cli.js healthcheck web (/healthz)."
+        - "DATABASE_URL=postgres://db:5432, sem credenciais; o Compose passa POSTGRES_USER, POSTGRES_PASSWORD e POSTGRES_DB como PGUSER, PGPASSWORD e PGDATABASE (também no worker e no migrate), para que a senha não precise de codificação na URL."
     worker:
       rules:
-        - "restart: unless-stopped; healthcheck pelo batimento (ADR-001, item 4)."
+        - "restart: unless-stopped; healthcheck node dist/cli.js healthcheck worker, pelo batimento em worker_state (ADR-001, item 4)."
         - "Não monta o tema e não publica porta."
     caddy:
       profile: proxy
       rules:
-        - "HTTPS automático para o domínio de PUBLIC_URL; portas 80 e 443."
+        - "caddy:2.11; HTTPS automático para o domínio de PUBLIC_URL (endereço do site no Caddyfile); portas 80, 443 e 443/udp."
         - "Volume para certificados."
   hardening:
     - "web, worker e migrate: read_only: true, tmpfs em /tmp, cap_drop: [ALL], security_opt: [no-new-privileges:true]."
-    - "Logs do Docker com rotação (driver local ou json-file com max-size e max-file) (ADR-003)."
-    - "Segredos por arquivo: FEED_KEYS_FILE e OIDC_CLIENT_SECRET_FILE com secrets do Docker são a forma recomendada; as variáveis diretas continuam aceitas."
+    - "Logs do Docker com rotação: driver local, max-size 10m, max-file 5 (ADR-003)."
+    - "Segredos por arquivo (a partir da #4): FEED_KEYS_FILE e OIDC_CLIENT_SECRET_FILE com secrets do Docker são a forma recomendada; as variáveis diretas continuam aceitas."
     - "Restringir /painel por IP é opcional e fica no proxy; o guia mostra como (ADR-002)."
 
 environment:
-  status: planned
+  status: implemented # #3
+  compose_only: [POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB, POSTGRES_SHARED_BUFFERS, VITRINE_IMAGE, WEB_PORT]
   rules:
-    - ".env.example documenta todas as variáveis do blueprint de backend (config.variables), com valores fictícios e a indicação de obrigatória ou padrão."
+    - ".env.example documenta todas as variáveis do blueprint de backend (config.variables) e as do Compose, com valores fictícios e a indicação de obrigatória, padrão ou da issue que passa a lê-la."
+    - "O Compose exige .env e POSTGRES_PASSWORD; o Makefile cria o .env a partir do .env.example quando ele falta."
     - ".env não é versionado; o repositório não contém segredo nenhum."
     - "PUBLIC_URL com https:// em produção; a aplicação recusa iniciar sem ela."
 
@@ -143,7 +149,10 @@ operations:
 # ─────────────────────────────────────────────────────────────────────────────
 
 local_environment:
-  status: planned # preenchido pela #3
+  status: implemented # #3
+  command: "make up — cria o .env se faltar, constrói a imagem, sobe db, migrate, web e worker e espera os healthchecks; a página inicial responde em http://localhost:3000"
+  tools: "contêiner tools (perfil tools, node:24.24.0-bookworm-slim, usuário do host, projeto montado em /app); RUN do Makefile"
+  test_database: "db-test (perfil tools, postgres:18 sem volume), TEST_DATABASE_URL no tools"
   rules:
     - "Um único comando documentado sobe o ambiente e a página inicial responde."
     - "Portas publicadas só em 127.0.0.1."
@@ -156,13 +165,19 @@ local_environment:
 # ─────────────────────────────────────────────────────────────────────────────
 
 ci:
-  status: planned # #3
+  status: implemented # #3, .github/workflows/ci.yml
+  triggers: "pull_request para develop e wip/** (branches de épico); push para develop"
+  jobs:
+    checks: "npm ci, make lint, make typecheck, make docs-check"
+    test: "serviço postgres:18, npm ci, make test"
+    image: "make up, curl em / e /healthz, make clean"
+  coverage: "70% global (linhas, funções, instruções, ramos); 90% (ramos 85%) em src/crypto/, src/net/, src/feed/, src/auth/ e src/authz/; entradas web.ts, worker.ts e cli.ts fora da conta"
   on_pull_request_to_develop:
     - "lint e formatação (Biome)"
     - "verificação de tipos (tsc --noEmit)"
     - "testes com cobertura contra PostgreSQL real (serviço postgres:18 no job)"
     - "metas de cobertura próprias para src/crypto/, src/net/, src/feed/, src/auth/ e src/authz/"
-    - "build da imagem (sem publicar)"
+    - "build da imagem (sem publicar) com fumaça do Compose"
     - "docs-check: links relativos dos Markdown, âncoras e caminhos citados nos blueprints"
   rules:
     - "O CI chama os mesmos alvos do Makefile que o desenvolvedor usa."
@@ -170,7 +185,7 @@ ci:
     - "Dependências atualizadas por PR automático, com o CI verde."
 
 release:
-  status: planned # ferramenta definida na #3 ou na #12
+  status: planned # ferramenta definida na #12
   rules:
     - "Commits e títulos de PR no padrão tipo(escopo): descrição, como já usado no repositório."
     - "Cada versão publica a imagem multiarquitetura, o compose.yaml e o .env.example, e notas com as seções de segurança, migrações, configuração e templates do tema que mudaram (ADR-006)."

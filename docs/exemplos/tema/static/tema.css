@@ -1,0 +1,8 @@
+/* Ajustes visuais do tema de exemplo, carregados depois do CSS base e do /tema.css. */
+.site-header {
+  border-bottom: 4px solid var(--color-primary);
+}
+
+h1 {
+  letter-spacing: -0.01em;
+}

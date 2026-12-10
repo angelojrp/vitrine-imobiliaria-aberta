@@ -2,7 +2,7 @@
 
 Guia prático para a imagem, o Docker Compose, a configuração, o CI e a operação. Fonte normativa: [`../blueprint/blueprint-infra.yaml`](../blueprint/blueprint-infra.yaml). Leia este handbook **antes** de mexer em `Dockerfile`, `compose*.yaml`, `Caddyfile`, `Makefile`, `.github/` ou `scripts/`.
 
-> **Status:** ainda não há código. As seções de ambiente local, comandos, armadilhas e CI são preenchidas pela #3. A operação é detalhada no guia de operação (#11).
+> **Status:** o esqueleto (#3) implementou a imagem, o Compose, o ambiente local, os comandos e o CI. A publicação das versões e a operação seguem *planned* e são detalhadas na #11 e na #12.
 
 ---
 
@@ -14,26 +14,34 @@ Contêineres Docker num servidor Linux com **processo persistente** ([ADR-001](.
 
 ---
 
-## 2. Serviços do Compose *(planned)*
+## 2. Imagem e serviços do Compose
+
+A imagem sai do [`Dockerfile`](../../Dockerfile) em estágios: `deps` (todas as dependências), `build` (`tsc` para `dist/`), `prod-deps` (`npm ci --omit=dev`) e `runtime`, com Node.js 24 slim, usuário `node`, `dist/`, `templates/`, `drizzle/` e só as dependências de execução.
+
+O [`compose.yaml`](../../compose.yaml) é o arquivo de produção. O [`compose.dev.yaml`](../../compose.dev.yaml) se sobrepõe a ele no ambiente local.
 
 | Serviço | Comando | Porta | Observações |
 | --- | --- | --- | --- |
-| `db` | PostgreSQL 18, versão maior fixada | Nenhuma publicada | Volume nomeado, `pg_isready` |
-| `migrate` | Migrações, execução única | — | `web` e `worker` esperam `service_completed_successfully` |
-| `web` | `node dist/web.js` | `127.0.0.1:3000` sem o perfil `proxy` | Tema montado somente leitura, `/healthz` |
-| `worker` | `node dist/worker.js` | — | Healthcheck pelo batimento |
-| `caddy` | Perfil `proxy` | 80 e 443 | HTTPS automático |
+| `db` | `postgres:18` (versão maior fixada) | Nenhuma publicada | Volume `db-data`, `shared_buffers` por `POSTGRES_SHARED_BUFFERS` (padrão 1 GB), `pg_isready` |
+| `migrate` | `node dist/cli.js migrate` | — | Execução única, depois do `db` saudável |
+| `web` | `node dist/web.js` | `127.0.0.1:${WEB_PORT:-3000}` | `./theme` em `/theme`, somente leitura; healthcheck `node dist/cli.js healthcheck web` (`/healthz`) |
+| `worker` | `node dist/worker.js` | — | Healthcheck `node dist/cli.js healthcheck worker` (batimento com menos de 2 minutos) |
+| `caddy` | `caddy:2.11`, perfil `proxy` | 80 e 443 | [`Caddyfile`](../../Caddyfile) com HTTPS automático para `PUBLIC_URL` |
+
+`web` e `worker` esperam o `migrate` terminar com sucesso (`service_completed_successfully`). O `DATABASE_URL` dos três é `postgres://db:5432`, sem credenciais. O Compose passa `POSTGRES_USER`, `POSTGRES_PASSWORD` e `POSTGRES_DB` como `PGUSER`, `PGPASSWORD` e `PGDATABASE`, que o postgres.js lê quando a URL não os traz. Assim a senha pode ter `/`, `#`, `%`, `@` ou `:` sem codificação.
+
+Com o perfil `proxy`, a porta do `web` continua publicada em `127.0.0.1`, porque o Compose não remove uma porta por perfil. Ela não fica exposta para fora do servidor.
 
 **Faça:** use `read_only: true`, `tmpfs: /tmp`, `cap_drop: [ALL]` e `no-new-privileges` em `web`, `worker` e `migrate`; ative a rotação de logs do Docker; prefira `FEED_KEYS_FILE` com os secrets do Docker.
-**Não faça:** publicar a porta do banco; aplicar migração no `web` ou no `worker`; pôr o tema, o `.env` ou chaves dentro da imagem; instalar `curl` na imagem só para o healthcheck (use `node dist/cli.js healthcheck`).
+**Não faça:** pôr a senha do banco dentro do `DATABASE_URL` no Compose (caracteres como `/`, `#` e `%` quebram a URL); publicar a porta do banco; aplicar migração no `web` ou no `worker`; pôr o tema, o `.env` ou chaves dentro da imagem; instalar `curl` na imagem só para o healthcheck (use `node dist/cli.js healthcheck`).
 
 ---
 
 ## 3. Variáveis de ambiente
 
-*Status: planned.*
+A lista completa e os padrões ficam em `config.variables` do [blueprint de backend](../blueprint/blueprint-backend.yaml). O [`.env.example`](../../.env.example) documenta todas, com valores fictícios, e marca as que o código ainda não lê com a issue que as implementa. Hoje o `src/config.ts` lê `DATABASE_URL`, `PUBLIC_URL`, `PORT`, `LOG_LEVEL`, `THEME_DIR` e `SEARCH_TEXT_ENABLED`. `PUBLIC_URL` só aceita `http://` para `localhost`, `127.0.0.1` e domínios `.test`.
 
-A lista completa e os padrões ficam em `config.variables` do [blueprint de backend](../blueprint/blueprint-backend.yaml). O `.env.example` documenta todas, com valores fictícios.
+Só o Compose lê estas: `POSTGRES_USER`, `POSTGRES_PASSWORD` (obrigatória), `POSTGRES_DB`, `POSTGRES_SHARED_BUFFERS`, `VITRINE_IMAGE` e `WEB_PORT`.
 
 | Grupo | Variáveis |
 | --- | --- |
@@ -49,20 +57,61 @@ A lista completa e os padrões ficam em `config.variables` do [blueprint de back
 
 ---
 
-## 4. Ambiente local *(planned: #3)*
+## 4. Ambiente local
 
-A #3 define o comando único que sobe o ambiente, os alvos do `Makefile` e as armadilhas conhecidas. Regras desde já:
+Pré-requisitos no host: **Docker** (Engine 24+ e Compose v2), **make** e **git**. Nada mais roda no host.
 
+```sh
+make up    # cria o .env se faltar, constrói a imagem, sobe db, migrate, web e worker e espera os healthchecks
+```
+
+A página inicial responde em `http://localhost:3000`. O passo a passo para quem contribui está no [guia de desenvolvimento](../../docs/desenvolvimento.md).
+
+- O `compose.dev.yaml` constrói a imagem `vitrine-imobiliaria-aberta:dev` do código local, usa `PUBLIC_URL=http://localhost:3000`, `LOG_LEVEL=debug` e `shared_buffers` de 128 MB.
 - Portas publicadas só em `127.0.0.1`.
-- Nada roda no host além de `docker`, `make` e `git`.
-- O banco de testes é separado do banco de desenvolvimento.
-- Para ler um Imobiliária Aberta local, use `FEED_ALLOW_PRIVATE=true`, só no ambiente local.
+- O banco de testes (`db-test`, sem volume) é separado do banco de desenvolvimento (`db`, volume `db-data`). Os dois ficam no projeto `vitrine-dev`.
+- O contêiner `tools` (perfil `tools`) roda o Node.js 24 com o usuário do host e a pasta do projeto montada. Os alvos de qualidade rodam nele.
+- Para ler um Imobiliária Aberta local, use `FEED_ALLOW_PRIVATE=true`, só no ambiente local (#5).
+
+### Comandos
+
+O [`Makefile`](../../Makefile) é a fonte única dos comandos. A variável `RUN` define onde os comandos de Node.js rodam: por padrão, `docker compose ... --profile tools run --rm tools`; no CI, vazia (`RUN=`).
+
+| Alvo | Faz |
+| --- | --- |
+| `up`, `down`, `clean` | Sobe; para mantendo o banco; para e apaga os volumes |
+| `logs`, `ps` | Logs e estado |
+| `install` | `npm ci` (os demais alvos instalam sozinhos quando o `package-lock.json` muda) |
+| `lint`, `format` | Biome (TypeScript e JSON) |
+| `typecheck` | `tsc --noEmit` |
+| `test` | Vitest com cobertura contra o `db-test` (`TEST_DATABASE_URL`) |
+| `docs-check` | [`scripts/check-docs.ts`](../../scripts/check-docs.ts) |
+| `check` | `lint`, `typecheck`, `test` e `docs-check` |
+| `build`, `image` | `dist/` e a imagem `runtime` |
+| `db-generate`, `ibge` | Migração a partir do schema; atualização de `data/ibge/` com a migração dos municípios |
+
+### Armadilhas
+
+- **`.env` ausente.** O `compose.yaml` exige o `.env` e `POSTGRES_PASSWORD`. Todo alvo do `make` cria o `.env` a partir do `.env.example` quando ele falta, inclusive os de qualidade, porque o `tools` está no mesmo projeto do Compose.
+- **Senha do banco.** O PostgreSQL só lê `POSTGRES_PASSWORD` ao criar o volume. Trocar a senha depois exige `ALTER ROLE` ou `make clean`.
+- **Pasta `./theme`.** Se ela não existir, o Docker a cria como `root`. O `make up` cria a pasta antes com o usuário do host. Ela fica fora do Git.
+- **Healthcheck sem `curl`.** A imagem não tem `curl`; os healthchecks usam `node dist/cli.js healthcheck web|worker`. A primeira verificação roda 15 segundos depois do início, então o `make up --wait` leva pelo menos esse tempo.
+- **Biome e documentação.** O Biome só confere TypeScript e JSON. Não rode outro formatador sobre os Markdown e YAML da documentação.
+- **`docs-check` e seções `implemented`.** Um item de `layout` ou `expected` numa seção `implemented` precisa existir no repositório. Marque com `(planned: #N)` o que ainda não existe.
 
 ---
 
-## 5. CI *(planned: #3)*
+## 5. CI
 
-Em cada PR para `develop`: lint (Biome), verificação de tipos, testes com cobertura contra PostgreSQL real, metas de cobertura de `src/crypto/`, `src/net/`, `src/feed/`, `src/auth/` e `src/authz/`, build da imagem e `docs-check`.
+O workflow [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) roda em PR para `develop` e para `wip/**` (branches de épico) e em push para `develop`. O `GITHUB_TOKEN` só tem `contents: read`, e as ações são fixadas por SHA.
+
+| Job | Passos |
+| --- | --- |
+| `checks` | `npm ci`, `make lint`, `make typecheck`, `make docs-check` |
+| `test` | Serviço `postgres:18`, `npm ci`, `make test` (cobertura com metas) |
+| `image` | `make up` (build da imagem, migrações, web e worker saudáveis), `curl` em `/` e `/healthz`, `make clean` |
+
+Metas de cobertura ([`vitest.config.ts`](../../vitest.config.ts)): 70% de linhas, funções, instruções e ramos no geral; 90% (85% de ramos) em `src/crypto/`, `src/net/`, `src/feed/`, `src/auth/` e `src/authz/`. Os arquivos de entrada (`web.ts`, `worker.ts`, `cli.ts`) ficam fora da conta e são exercitados pelo job `image`.
 
 **Faça:** chame no CI os mesmos alvos do `Makefile`; fixe as ações do GitHub por SHA; dê ao `GITHUB_TOKEN` só as permissões de que cada job precisa.
 **Não faça:** pular testes de integração no CI por falta de banco: o job sobe um serviço `postgres:18`.

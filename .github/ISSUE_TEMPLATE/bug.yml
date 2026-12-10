@@ -1,0 +1,37 @@
+name: Relatar um bug
+description: Algo não funciona como esperado.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Vulnerabilidade de segurança? **Não use este formulário**: veja o [SECURITY.md](https://github.com/angelojrp/vitrine-imobiliaria-aberta/blob/develop/SECURITY.md).
+        Não inclua chaves, credenciais nem dados pessoais reais.
+  - type: textarea
+    id: what
+    attributes:
+      label: O que aconteceu
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: O que você esperava
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Passos para reproduzir
+      placeholder: "1. ...\n2. ..."
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Versão ou commit
+  - type: textarea
+    id: env
+    attributes:
+      label: Ambiente e logs
+      description: Sistema, versão do Docker, trechos de log (sem dados sensíveis).

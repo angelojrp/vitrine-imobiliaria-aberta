@@ -1,0 +1,36 @@
+# Modelos de documentos legais
+
+Modelos para quem opera uma vitrine baseada neste projeto.
+
+> **Aviso importante.** Estes documentos são **modelos**, não aconselhamento jurídico. Quem opera a vitrine é o controlador dos dados pessoais que ela trata e responde por eles perante a LGPD. **Peça a revisão de um profissional habilitado** (advogado) e adapte os textos à sua realidade antes de publicar ou de colher qualquer assinatura.
+
+| Modelo | Para quem | Onde usar |
+| --- | --- | --- |
+| [Política de privacidade da vitrine](politica-de-privacidade.md) | Visitantes e titulares dos dados | Página pública da vitrine |
+| [Termo de adesão do corretor ou imobiliária](termo-de-adesao.md) | Corretor ou imobiliária que divulga ofertas | Aceite antes de cadastrar o site e a chave do feed |
+| [Termos de uso para o visitante](termos-de-uso.md) | Quem navega na vitrine | Página pública da vitrine |
+
+## Campos a preencher
+
+Todo campo a preencher aparece em maiúsculas, entre colchetes. Procure por `[` para achar todos.
+
+| Campo | O que colocar |
+| --- | --- |
+| `[NOME DA VITRINE]` | Nome próprio da sua vitrine |
+| `[ENDEREÇO DA VITRINE]` | Endereço (URL) público da vitrine |
+| `[NOME DO OPERADOR]` | Pessoa física ou jurídica que opera a vitrine |
+| `[CPF OU CNPJ DO OPERADOR]` | Documento do operador |
+| `[ENDEREÇO DO OPERADOR]` | Endereço do operador |
+| `[NOME DO ENCARREGADO]` | Encarregado pelo tratamento de dados pessoais |
+| `[E-MAIL DO ENCARREGADO]` | Canal de contato do encarregado |
+| `[CANAL DE CONTATO]` | Canal geral de contato da vitrine |
+| `[REGIÃO ATENDIDA]` | Municípios ou região que a vitrine cobre |
+| `[CIDADE E ESTADO DO FORO]` | Foro eleito |
+| `[DATA DE VIGÊNCIA]` | Data de início da vigência |
+| `[PRAZO DE RETENÇÃO DOS LOGS]` | Prazo de guarda dos registros de acesso do proxy |
+| `[PRAZO DOS BACKUPS]` | Prazo de guarda dos backups |
+| `[NOME DO ADERENTE]`, `[CPF OU CNPJ DO ADERENTE]`, `[CRECI DO ADERENTE]`, `[URL DO SITE DO ADERENTE]`, `[CONTATO DO ADERENTE]` | Dados do corretor ou da imobiliária, no termo de adesão |
+| `[CANAL DE AVISO]` | Canal pelo qual você avisa o aderente de mudanças no termo |
+| `[CIDADE]`, `[DATA]` | Local e data da assinatura do termo |
+
+Os prazos de retenção dos dados das ofertas seguem o [ADR-003](../adr/adr-003-retencao-dos-dados-das-ofertas-e-dos-sites.md). Se você mudar os padrões, ajuste os textos.
