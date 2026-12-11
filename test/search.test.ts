@@ -549,6 +549,19 @@ describe("paginação por chave", () => {
     expect(titles((await get(relLink(second.body, "next") as string)).body)).toEqual(forward[2]);
   });
 
+  it("cursor com data fora do calendário é ignorado, sem erro 500", async () => {
+    await approvedSite(many);
+    const first = titles((await get("/busca")).body);
+    const bad = encodeCursor({
+      dir: "n",
+      id: "6f1c2a7e-0000-4000-8000-000000000001",
+      keys: ["2026-99-99T99:99:99Z"],
+    });
+    const response = await get(`/busca?apos=${bad}`);
+    expect(response.statusCode).toBe(200);
+    expect(titles(response.body)).toEqual(first);
+  });
+
   it("ordenação por preço respeita a direção (menor primeiro)", async () => {
     await approvedSite(many);
     const pages = await walk("/busca?ordem=menor-preco");
@@ -879,6 +892,18 @@ describe("parâmetros e cursor (unidade)", () => {
       Buffer.from(JSON.stringify(["n", id, 1.5])).toString("base64url"),
     ]) {
       expect(decodeCursor(raw, "price_asc")).toBeNull();
+    }
+    // Datas que o PostgreSQL não converte para timestamptz.
+    for (const date of [
+      "2026-99-99T99:99:99Z",
+      "2026-02-30T12:00:00.000Z",
+      "2026-12-01T24:00:00.000Z",
+      "0000-01-01T00:00:00.000Z",
+    ]) {
+      expect(decodeCursor(encodeCursor({ dir: "n", id, keys: [date] }), "recent")).toBeNull();
+      expect(
+        decodeCursor(encodeCursor({ dir: "n", id, keys: [0.5, date] }), "relevance"),
+      ).toBeNull();
     }
   });
 });

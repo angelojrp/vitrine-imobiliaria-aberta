@@ -320,7 +320,9 @@ async function recordFailure(
  * 401 do feed (ADR-008, item 6; ADR-003, item 2): encerra a conexão, apaga a chave
  * cifrada (a instalação já a recusou: não há o que revogar) e retira as ofertas como
  * marcadores, na mesma transação, com auditoria system. Se a conexão fechou ou foi
- * reconectada no meio, o 401 era da chave anterior e nada muda.
+ * reconectada no meio, o 401 era da chave anterior e nada muda. Se a concessão venceu e
+ * outra leitura assumiu o site, esta é a mais antiga: também não muda nada (a outra
+ * leitura recebe o 401, se a chave foi mesmo recusada).
  */
 async function endByFeed(
   deps: FeedReadDependencies,
@@ -330,9 +332,13 @@ async function endByFeed(
   return deps.db.transaction(async (tx) => {
     const site = await lockClaimed(tx, claim);
     if (!site) return { ended: false, reason: "not_found" } as const;
-    if (!site.current) {
+    if (!site.current || !site.ownsLease) {
       await releaseLease(tx, claim);
-      const reason = isReadable(site.status) ? "reconnected" : "closed";
+      const reason = !site.current
+        ? isReadable(site.status)
+          ? "reconnected"
+          : "closed"
+        : "lease_lost";
       await recordRead(tx, {
         siteId: claim.id,
         startedAt: claim.startedAt,

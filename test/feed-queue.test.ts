@@ -481,6 +481,36 @@ describe("respostas de erro", () => {
     expect(last).toMatchObject({ result: "discarded", httpStatus: 401 });
   });
 
+  it("401 de uma leitura que perdeu a concessão não encerra a conexão", async () => {
+    const site = await connectSite(ctx, { approval: "auto" });
+    mockFeed(ctx.agent, site.origin, { body: feedFor(site) });
+    expect((await readSite(deps(), site.id)).ok).toBe(true);
+    await untilNextRead(site);
+    const other = new Date(ctx.clock.now().getTime() + DAY);
+    ctx.agent
+      .get(site.origin)
+      .intercept({ path: FEED_PATH, method: "GET" })
+      .reply(async () => {
+        // A concessão venceu e outra leitura assumiu o site.
+        await ctx.database.db
+          .update(siteConnections)
+          .set({ leaseUntil: other })
+          .where(eq(siteConnections.id, site.id));
+        return { statusCode: 401, data: JSON.stringify({ error: "invalid_token" }) };
+      });
+    expect(await readSite(deps(), site.id)).toEqual({
+      ok: false,
+      code: "discarded",
+      reason: "lease_lost",
+    });
+    const row = await siteRow(site.id);
+    // A conexão, a chave, as ofertas e a concessão da outra leitura ficam como estavam.
+    expect(row).toMatchObject({ status: "approved", leaseUntil: other, offerCount: 3 });
+    expect(row?.keyCiphertext).not.toBeNull();
+    const [last] = await listReads(ctx.database.db, site.id);
+    expect(last).toMatchObject({ result: "discarded", httpStatus: 401 });
+  });
+
   it("429 com Retry-After mantém as ofertas e adia pelo Retry-After", async () => {
     const site = await connectSite(ctx, { approval: "auto" });
     mockFeed(ctx.agent, site.origin, { body: feedFor(site) });

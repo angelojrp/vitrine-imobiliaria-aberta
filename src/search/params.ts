@@ -142,6 +142,21 @@ export function encodeCursor(cursor: Cursor): string {
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?Z$/;
 
+/**
+ * Data do cursor que o PostgreSQL aceita: no formato, no calendário (sem 30 de
+ * fevereiro nem 24:00, que o JavaScript empurra para o dia seguinte) e do ano 0001 em
+ * diante. Sem isso, o cast para timestamptz falha e a busca responde 500.
+ */
+function isCursorDate(value: unknown): boolean {
+  if (typeof value !== "string" || !ISO_DATE.test(value)) return false;
+  const date = new Date(value);
+  return (
+    !Number.isNaN(date.getTime()) &&
+    date.getUTCFullYear() >= 1 &&
+    date.toISOString().slice(0, 19) === value.slice(0, 19)
+  );
+}
+
 /** Quantas chaves e de que tipo cada ordenação usa (as colunas ficam em src/search/query.ts). */
 const KEY_SHAPES: Readonly<Record<SortKey, readonly ("date" | "int" | "float")[]>> = {
   recent: ["date"],
@@ -166,7 +181,7 @@ export function decodeCursor(raw: string | null, sort: SortKey): Cursor | null {
   if (keys.length !== shape.length) return null;
   for (const [index, kind] of shape.entries()) {
     const value = keys[index];
-    if (kind === "date" && !(typeof value === "string" && ISO_DATE.test(value))) return null;
+    if (kind === "date" && !isCursorDate(value)) return null;
     if (kind === "int" && !(typeof value === "number" && Number.isSafeInteger(value))) return null;
     if (kind === "float" && !(typeof value === "number" && Number.isFinite(value))) return null;
   }
