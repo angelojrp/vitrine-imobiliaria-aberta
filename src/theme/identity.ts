@@ -81,13 +81,17 @@ export interface LoadedTheme {
   warnings: string[];
 }
 
-/** Tema padrão: neutro e com contraste WCAG AA (texto 4,5:1; foco 3:1). */
+/**
+ * Tema padrão com a identidade visual do Imobiliária Aberta (#57): azul petróleo, fundo
+ * areia e destaque âmbar, com contraste WCAG AA (texto 4,5:1; foco 3:1). Os mesmos
+ * valores estão em assets/base.css.
+ */
 export const DEFAULT_COLORS: Readonly<ThemeColors> = {
-  primary: "#1d4ed8",
+  primary: "#1f5f8b",
   primaryContrast: "#ffffff",
-  accent: "#b45309",
-  background: "#ffffff",
-  text: "#1f2937",
+  accent: "#a15c07",
+  background: "#f7f5f1",
+  text: "#1c1a17",
 };
 
 /** Nome padrão do tema embutido; não se apresenta como site oficial do projeto. */

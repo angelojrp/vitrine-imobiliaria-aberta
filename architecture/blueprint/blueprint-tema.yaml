@@ -16,17 +16,18 @@ description: >
   a acessibilidade do tema padrão. A #9 confirmou o catálogo como a versão 1.0
   da API. A #33 subiu a API para 1.1: páginas de conexão dos sites (ADR-008),
   páginas legais do tema e os campos novos de legal e nav. A #7 subiu para 1.2
-  (oferta e oferta retirada) e a #6 para 1.3 (busca). O catálogo só muda pelas
-  regras de versão.
+  (oferta e oferta retirada) e a #6 para 1.3 (busca). A #57 abriu a 1.4 (épico
+  #55): o tema padrão com a identidade visual do Imobiliária Aberta. O catálogo
+  só muda pelas regras de versão.
 
 # ─────────────────────────────────────────────────────────────────────────────
 # VERSÃO DA API DO TEMA
 # ─────────────────────────────────────────────────────────────────────────────
 
 theme_api:
-  status: implemented # #9; 1.1 na #33; 1.2 na #7; 1.3 na #6
+  status: implemented # #9; 1.1 na #33; 1.2 na #7; 1.3 na #6; 1.4 aberta na #57 (épico #55)
   module: src/theme/api.ts
-  version: "1.3"
+  version: "1.4"
   rules:
     - "Acrescentar template, campo ou filtro: sobe o MINOR."
     - "Remover, renomear, mudar tipo ou sentido de campo, template ou filtro: sobe o MAJOR e exige versão maior da vitrine."
@@ -36,6 +37,7 @@ theme_api:
     - "As notas de cada versão listam os templates embutidos que mudaram."
     - "Campo de modelo de visão fora deste catálogo reprova os testes de renderização."
   changelog:
+    "1.4": "Épico #55 (tema padrão com a identidade visual do Imobiliária Aberta). #57: home.cities[].code (código IBGE, valor do filtro municipio); partials/search-form passa a receber home e, no início, mostra o formulário do destaque (finalidade Todos/Comprar/Alugar, tipo, município e preço até); o home.liquid embutido procura a imagem opcional static/inicio.webp ou static/inicio.jpg. Embutidos que mudaram: layout do início (home.liquid), partials/header.liquid (faixa com o tagline, menu com item ativo e o link 'Anuncie seu imóvel'), partials/footer.liquid (fundo escuro, links agrupados em operador, corretores e legal, selo), partials/search-form.liquid e assets/base.css (Figtree, cores padrão novas, derivadas por color-mix, cantos retos, componentes botão, selo, chip, campo e cartão). As classes site-header, site-brand, site-logo, search-form, site-footer, footer-links e made-with continuam; o cabeçalho ganhou site-strip, site-bar e site-nav."
     "1.3": "#6: template search (/busca e as páginas por município e tipo) com os modelos de visão search e OfferCard; partials offer-card e pagination; partials/search-form passa a receber search e mostrar os filtros; home.cities passa a vir preenchido. gone.cityUrl e gone.typeUrl passam a apontar para a busca do mesmo município e tipo. Embutidos que mudaram: partials/search-form.liquid e assets/base.css (filtros, lista de ofertas e paginação)."
     "1.2": "#7: templates offer e gone com os modelos de visão offer e gone (já previstos no catálogo); partials gallery e contact; buildPageView aceita HTML extra no head (a canônica da oferta em seo.headHtml). Embutidos que mudaram: assets/base.css (galeria, página da oferta, botão secundário)."
     "1.1": "#33 (ADR-008): templates connect, connect-redirect e connect-result; templates só do tema legal/privacy e legal/adhesion-terms; page.site.legal.adhesionTermsUrl; page.nav.connectUrl; theme.json legal.adhesionTermsUrl e legal.adhesionTermsVersion. Embutidos que mudaram: partials/footer.liquid (links de /conectar e do termo de adesão) e assets/base.css (avisos e formulário de conexão)."
@@ -62,7 +64,7 @@ theme_json:
   fields:
     themeApi: "string MAJOR.MINOR, obrigatória"
     name: "nome da vitrine (até 60 caracteres)"
-    tagline: "chamada da página inicial (até 160)"
+    tagline: "chamada da vitrine (até 160); no tema padrão aparece na faixa do topo (1.4)"
     colors: "primary, primaryContrast, accent, background, text: #rrggbb"
     logo: "caminho em static/ (png, webp, svg)"
     favicon: "caminho em static/ (ico, png, svg)"
@@ -74,6 +76,7 @@ theme_json:
     madeWithBadge: "boolean; mostra 'feita com Imobiliária Aberta'"
   rules:
     - "Cores chegam às páginas só por /tema.css, gerado pela vitrine; nunca por estilo inline."
+    - "Padrões do tema embutido (1.4, #57): primary #1f5f8b, primaryContrast #ffffff, accent #a15c07, background #f7f5f1, text #1c1a17 (src/theme/identity.ts e assets/base.css)."
     - "URLs do theme.json aceitam só https: ou caminho relativo; javascript:, data: e outros esquemas são recusados."
     - "A vitrine nunca se apresenta como site oficial do projeto; o selo diz só 'feita com Imobiliária Aberta' e que a vitrine é independente."
     - "Cores que reprovam o contraste AA geram aviso: text/background, primary/background e primaryContrast/primary a 4,5:1; accent/background (foco) a 3:1."
@@ -86,10 +89,10 @@ theme_json:
 # ─────────────────────────────────────────────────────────────────────────────
 
 templates:
-  status: implemented # #9 implementou layout, home, not-found, error e os partials header, footer e search-form; a #33, connect, connect-redirect, connect-result e as páginas legais; a #7, offer, gone e os partials gallery e contact; a #6, search e os partials offer-card e pagination
+  status: implemented # #9 implementou layout, home, not-found, error e os partials header, footer e search-form; a #33, connect, connect-redirect, connect-result e as páginas legais; a #7, offer, gone e os partials gallery e contact; a #6, search e os partials offer-card e pagination; a #57 refez home, header, footer e search-form com a identidade do Imobiliária Aberta
   pages:
     layout.liquid: "estrutura comum (head, header, main, footer); recebe page"
-    home.liquid: "início; recebe page e home"
+    home.liquid: "início; recebe page e home. (1.4, #57) destaque em duas colunas com o formulário de busca e a imagem opcional static/inicio.webp ou static/inicio.jpg (via asset_url; decorativa, alt vazio), e os municípios em cartões com a contagem"
     search.liquid: "(1.3, #6) busca em /busca e páginas por município e município + tipo; recebe page e search"
     offer.liquid: "(1.2, #7) página da oferta em /imovel/<slug>; recebe page e offer"
     gone.liquid: "(1.2, #7) oferta retirada (410); recebe page e gone"
@@ -102,9 +105,9 @@ templates:
     legal/privacy.liquid: "(1.1) política de privacidade do operador, servida em /privacidade; recebe page. Sem versão embutida: sem o template, /privacidade responde 404. Modelo em docs/modelos/"
     legal/adhesion-terms.liquid: "(1.1) termo de adesão do corretor, servido em /termo-de-adesao; recebe page. Sem versão embutida. Modelo em docs/modelos/"
   partials:
-    partials/header.liquid: "cabeçalho; recebe page (via render)"
-    partials/footer.liquid: "rodapé, contatos do operador, links legais e selo; recebe page"
-    partials/search-form.liquid: "formulário de busca; respeita page.search.textEnabled; recebe page e, na página de busca (1.3), search, o que mostra também os filtros de município, tipo, finalidade, preço e ordenação"
+    partials/header.liquid: "cabeçalho; recebe page (via render). (1.4, #57) faixa com page.site.tagline, marca e menu (Início, Buscar imóveis) com aria-current no item da página e o link 'Anuncie seu imóvel' quando page.nav.connectUrl existe"
+    partials/footer.liquid: "rodapé, contatos do operador, links legais e selo; recebe page. (1.4, #57) links agrupados em operador (contatos e footer.links), corretores (/conectar e termo de adesão) e legal; grupo vazio não aparece"
+    partials/search-form.liquid: "formulário de busca; respeita page.search.textEnabled; recebe page e, na página de busca (1.3), search, o que mostra também os filtros de município, tipo, finalidade, preço e ordenação. (1.4, #57) com home (no início), o formulário do destaque: texto (se ligado), finalidade (Todos/Comprar/Alugar), tipo, município (home.cities, se houver) e preço até, com os mesmos nomes de campo da busca"
     partials/offer-card.liquid: "(1.3, #6) cartão de oferta na lista; recebe offer (um OfferCard, via render)"
     partials/pagination.liquid: "(1.3, #6) anterior e próxima (keyset); recebe pagination (via render)"
     partials/gallery.liquid: "(1.2, #7) galeria de fotos da oferta; recebe photos e title (via render)"
@@ -133,7 +136,7 @@ view_models:
   home:
     title: "título da página inicial (theme.json home.title)"
     intro: "introdução da página inicial | null (theme.json home.intro)"
-    cities: "[{name, state, url, offerCount}] com oferta visível (1.3: preenchido; url é /<uf>/<municipio>)"
+    cities: "[{code, name, state, url, offerCount}] com oferta visível (1.3: preenchido; url é /<uf>/<municipio>; 1.4: code é o código IBGE, valor do filtro municipio)"
     types: "[{type, label, url}]"
     recentOffers: "[OfferCard]"
   search:
@@ -225,6 +228,8 @@ accessibility:
   module: src/theme/contrast.ts
   rules:
     - "Contraste WCAG AA no tema padrão (critério da #9); as cores do theme.json que reprovam o contraste geram aviso no log."
+    - "(1.4, #57) As derivadas do assets/base.css (superfície, borda, borda de controle, texto secundário, primária suave, selos de ok e de aviso, rodapé) saem das cinco cores por color-mix(in srgb, ...); test/theme-css.test.ts avalia as misturas e confere os pares AA com a paleta padrão e outras."
+    - "(1.4, #57) Identidade do tema padrão: Figtree em woff2 servida em /assets/fonts/ (sem chamada externa) com system-ui de reserva; raio 0, borda de 1 px, sem sombra; foco de 3 px na cor de destaque (no rodapé escuro, na cor do texto do rodapé); botões com 44 px de altura mínima."
     - "Foco visível, ordem de tabulação lógica, rótulos em todos os campos do formulário."
     - "Páginas funcionam sem JavaScript e são legíveis no celular (#6: a busca é um GET comum, com grade que se ajusta à largura)."
     - "Fotos com alt montado pela vitrine (título e posição) e width/height declarados."
