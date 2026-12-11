@@ -36,6 +36,8 @@ export interface ConnectionDependencies {
   publicUrl: string;
   approval: ConnectionApproval;
   marketplace: MarketplaceConfig;
+  /** SITE_STALE_AFTER: as páginas públicas escondem as ofertas do site parado (ADR-003). */
+  siteStaleAfterMs?: number;
   /** Relógio (testes). */
   now?: () => Date;
 }
@@ -271,7 +273,14 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     });
   }
   if (connections) {
-    await app.register(offerRoutes, { db: connections.db, engine, pageContext });
+    const staleAfterMs = connections.siteStaleAfterMs ?? DEFAULT_SITE_STALE_AFTER_MS;
+    const clock = connections.now;
+    await app.register(offerRoutes, {
+      db: connections.db,
+      engine,
+      pageContext,
+      visibility: () => (clock ? { staleAfterMs, now: clock() } : { staleAfterMs }),
+    });
     // O status responde mesmo sem a conexão de novos sites disponível.
     await app.register(connectionStatusRoutes, { db: connections.db });
   }

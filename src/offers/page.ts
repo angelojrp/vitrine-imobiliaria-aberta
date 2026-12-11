@@ -1,8 +1,8 @@
 import { and, eq, gte, lte, sql } from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import { type ConnectionStatus, type OfferStatus, offers, siteConnections } from "../db/schema.js";
-import { offersVisible } from "../sites/states.js";
 import { shortIdFromSlug } from "./slug.js";
+import { type VisibilityRule, visibleOfferCondition } from "./visibility.js";
 
 /** Oferta encontrada pelo id curto do slug, com o que a página precisa da conexão. */
 export interface OfferPageRow {
@@ -19,7 +19,8 @@ export interface OfferPageRow {
  * Resultado da busca pela página da oferta (ADR-003, ADR-004):
  * - `found`: ativa e de uma conexão que exibe ofertas (200, ou 301 se o slug mudou);
  * - `gone`: marcador, a oferta saiu do feed (410);
- * - `hidden`: ativa, mas a conexão não exibe (pending ou suspended): 404, sem revelar;
+ * - `hidden`: ativa, mas fora da regra de visibilidade (conexão pending ou suspended, ou
+ *   site parado há mais que SITE_STALE_AFTER): 404, sem revelar;
  * - `missing`: id curto desconhecido (404).
  */
 export type OfferLookup =
@@ -37,7 +38,11 @@ function idRange(short: string): [string, string] {
   return [`${head}-0000-0000-000000000000`, `${head}-ffff-ffff-ffffffffffff`];
 }
 
-export async function findOfferBySlug(db: Db, slug: string): Promise<OfferLookup> {
+export async function findOfferBySlug(
+  db: Db,
+  slug: string,
+  rule: VisibilityRule = {},
+): Promise<OfferLookup> {
   const short = shortIdFromSlug(slug);
   if (!short) return { kind: "missing" };
   const [low, high] = idRange(short);
@@ -50,6 +55,8 @@ export async function findOfferBySlug(db: Db, slug: string): Promise<OfferLookup
       siteBaseUrl: siteConnections.baseUrl,
       advertiser: siteConnections.advertiser,
       connectionStatus: siteConnections.status,
+      // A mesma regra das demais consultas públicas (src/offers/visibility.ts).
+      visible: sql<boolean>`${visibleOfferCondition(rule)}`,
     })
     .from(offers)
     .innerJoin(siteConnections, eq(siteConnections.id, offers.siteId))
@@ -59,6 +66,7 @@ export async function findOfferBySlug(db: Db, slug: string): Promise<OfferLookup
     .limit(1);
   if (!row) return { kind: "missing" };
   if (row.status === "removed" || row.payload === null) return { kind: "gone" };
-  if (!offersVisible(row.connectionStatus)) return { kind: "hidden" };
-  return { kind: "found", row: { ...row, payload: row.payload } };
+  const { visible, ...found } = row;
+  if (!visible) return { kind: "hidden" };
+  return { kind: "found", row: { ...found, payload: row.payload } };
 }
