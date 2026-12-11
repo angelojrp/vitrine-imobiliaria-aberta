@@ -1,17 +1,52 @@
 /*
- * CSS base do tema padrão. As cores vêm de /tema.css (theme.json); os valores
- * abaixo são o padrão quando /tema.css não carrega. Contraste WCAG AA: texto e
- * links 4,5:1, indicador de foco 3:1.
+ * CSS base do tema padrão, com a identidade visual do Imobiliária Aberta (#55): Figtree,
+ * fundo areia, azul petróleo, cantos retos, bordas finas, faixa no topo e rodapé escuro.
+ * A semelhança é visual, refeita aqui; nada é importado do Imobiliária Aberta.
+ *
+ * As cinco cores vêm de /tema.css (theme.json); os valores abaixo são o padrão quando
+ * /tema.css não carrega. As demais cores são derivadas delas por color-mix(), para que
+ * qualquer paleta do theme.json continue coerente. Contraste WCAG AA: texto e links
+ * 4,5:1, foco e bordas de controle 3:1 (test/theme-css.test.ts confere os pares).
+ * Sem estilo inline e sem JavaScript: a CSP bloqueia os dois.
  */
+@font-face {
+  font-family: "Figtree";
+  font-style: normal;
+  font-weight: 300 900;
+  font-display: swap;
+  src: url("fonts/figtree.woff2") format("woff2");
+}
+
 :root {
-  --color-primary: #1d4ed8;
+  /* Cores do theme.json (sobrescritas por /tema.css). */
+  --color-primary: #1f5f8b;
   --color-primary-contrast: #ffffff;
-  --color-accent: #b45309;
-  --color-background: #ffffff;
-  --color-text: #1f2937;
-  --font-body: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --color-accent: #a15c07;
+  --color-background: #f7f5f1;
+  --color-text: #1c1a17;
+
+  /* Derivadas: mudam sozinhas quando o theme.json troca a paleta. */
+  --color-surface: color-mix(in srgb, var(--color-background) 30%, #ffffff);
+  --color-border: color-mix(in srgb, var(--color-text) 16%, var(--color-background));
+  --color-control-border: color-mix(in srgb, var(--color-text) 62%, var(--color-background));
+  --color-text-muted: color-mix(in srgb, var(--color-text) 72%, var(--color-background));
+  --color-primary-soft: color-mix(in srgb, var(--color-primary) 12%, var(--color-background));
+  --color-ok-text: color-mix(in srgb, #1e7b4a 70%, var(--color-text));
+  --color-ok-bg: color-mix(in srgb, #1e7b4a 12%, var(--color-background));
+  --color-warning-text: color-mix(in srgb, var(--color-accent) 60%, var(--color-text));
+  --color-warning-bg: color-mix(in srgb, var(--color-accent) 14%, var(--color-background));
+  --color-footer-bg: color-mix(in srgb, var(--color-text) 94%, #000000);
+  --color-footer-text: var(--color-background);
+  --color-footer-muted: color-mix(in srgb, var(--color-background) 78%, var(--color-text));
+
+  --font-body: "Figtree", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
+    sans-serif;
   --space: 1rem;
-  --radius: 0.375rem;
+  --radius: 0;
+  --border: 1px solid var(--color-border);
+  --shadow: none;
+  --focus-ring: 3px solid var(--color-accent);
+  --control-height: 2.75rem;
   --max-width: 72rem;
 }
 
@@ -51,8 +86,26 @@ a:hover {
 }
 
 :focus-visible {
-  outline: 3px solid var(--color-accent);
+  outline: var(--focus-ring);
   outline-offset: 2px;
+}
+
+h1,
+h2,
+h3 {
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+
+h1 {
+  font-size: clamp(1.75rem, 4.5vw, 2.5rem);
+  font-weight: 800;
+  margin: 0 0 var(--space);
+}
+
+h2 {
+  font-size: 1.375rem;
+  font-weight: 700;
 }
 
 .container {
@@ -63,8 +116,8 @@ a:hover {
 }
 
 main.container {
-  padding-top: calc(var(--space) * 1.5);
-  padding-bottom: calc(var(--space) * 2);
+  padding-top: calc(var(--space) * 2);
+  padding-bottom: calc(var(--space) * 3);
 }
 
 main:focus {
@@ -85,14 +138,156 @@ main:focus {
   top: var(--space);
 }
 
-.site-header {
-  border-bottom: 1px solid currentColor;
+.intro {
+  font-size: 1.125rem;
+  max-width: 40rem;
+  color: var(--color-text-muted);
 }
 
-.site-header .container {
+/* ── Componentes reutilizáveis ──────────────────────────────────────────── */
+
+/* Botão primário e secundário, com 44 px de altura mínima (alvo de toque). */
+button,
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: var(--control-height);
+  padding: 0.5rem 1.25rem;
+  font: inherit;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--color-primary-contrast);
+  background: var(--color-primary);
+  border: 1px solid var(--color-primary);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+button:hover,
+.button:hover {
+  background: color-mix(in srgb, var(--color-primary) 85%, #000000);
+}
+
+.button-secondary {
+  color: var(--color-primary);
+  background: var(--color-surface);
+  border-color: var(--color-primary);
+}
+
+.button-secondary:hover {
+  background: var(--color-primary-soft);
+}
+
+/* Selo: rótulo curto de estado ou categoria. */
+.badge {
+  display: inline-block;
+  padding: 0.125rem 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: var(--border);
+  border-radius: var(--radius);
+}
+
+.badge-primary {
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
+  border-color: transparent;
+}
+
+.badge-ok {
+  color: var(--color-ok-text);
+  background: var(--color-ok-bg);
+  border-color: transparent;
+}
+
+.badge-warning {
+  color: var(--color-warning-text);
+  background: var(--color-warning-bg);
+  border-color: transparent;
+}
+
+/* Chip de filtro ativo: um link que retira o filtro. */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 2rem;
+  padding: 0.25rem 0.75rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
+  border: 1px solid var(--color-primary);
+  border-radius: var(--radius);
+  text-decoration: none;
+}
+
+/* Campo com rótulo. */
+.field label {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 0.25rem;
+}
+
+.field input,
+.field select,
+.field textarea,
+.search-row input,
+.connect-form input[type="text"] {
+  width: 100%;
+  min-height: var(--control-height);
+  padding: 0.5rem 0.75rem;
+  font: inherit;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-control-border);
+  border-radius: var(--radius);
+}
+
+.field-hint {
+  margin: 0.25rem 0 0;
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+
+/* Cartão: superfície clara com borda fina, sem sombra. */
+.card {
+  padding: var(--space);
+  background: var(--color-surface);
+  border: var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+/* ── Cabeçalho ──────────────────────────────────────────────────────────── */
+
+.site-strip {
+  background: var(--color-primary);
+  color: var(--color-primary-contrast);
+  font-size: 0.875rem;
+}
+
+.site-strip p {
+  margin: 0;
+  padding: 0.375rem 0;
+}
+
+.site-bar {
+  background: var(--color-surface);
+  border-bottom: var(--border);
+}
+
+.site-bar .container {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space);
+  gap: 0.5rem var(--space);
   align-items: center;
   justify-content: space-between;
   padding-top: 0.75rem;
@@ -104,7 +299,7 @@ main:focus {
   align-items: center;
   min-height: 2.5rem;
   font-size: 1.25rem;
-  font-weight: 700;
+  font-weight: 800;
   color: var(--color-text);
   text-decoration: none;
 }
@@ -122,16 +317,243 @@ main:focus {
   color: var(--color-text);
 }
 
-h1 {
-  font-size: clamp(1.5rem, 4vw, 2.25rem);
-  line-height: 1.2;
-  margin: 0 0 var(--space);
+.site-nav ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.intro {
-  font-size: 1.125rem;
-  max-width: 40rem;
+.site-nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-height);
+  padding: 0.5rem 0.875rem;
+  font-weight: 600;
+  color: var(--color-text);
+  text-decoration: none;
 }
+
+.site-nav a:hover {
+  color: var(--color-primary);
+}
+
+.site-nav a[aria-current="page"] {
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
+}
+
+.site-nav .button {
+  color: var(--color-primary-contrast);
+}
+
+.site-nav .button:hover {
+  color: var(--color-primary-contrast);
+}
+
+/* ── Rodapé ─────────────────────────────────────────────────────────────── */
+
+.site-footer {
+  margin-top: calc(var(--space) * 2);
+  padding: calc(var(--space) * 2.5) 0 calc(var(--space) * 1.5);
+  background: var(--color-footer-bg);
+  color: var(--color-footer-text);
+  border-top: 4px solid var(--color-primary);
+  font-size: 0.9375rem;
+}
+
+.site-footer a {
+  color: var(--color-footer-text);
+}
+
+/* No fundo escuro, o foco usa a cor do texto do rodapé: o destaque pode sumir ali. */
+.site-footer :focus-visible {
+  outline-color: var(--color-footer-text);
+}
+
+.footer-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: calc(var(--space) * 1.5) calc(var(--space) * 2);
+}
+
+.footer-title {
+  margin: 0 0 0.75rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-footer-muted);
+}
+
+.footer-group p {
+  margin: 0 0 0.75rem;
+  color: var(--color-footer-muted);
+}
+
+.site-footer address {
+  font-style: normal;
+}
+
+.footer-links {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.footer-bottom {
+  margin-top: calc(var(--space) * 2);
+  padding-top: var(--space);
+  border-top: 1px solid color-mix(in srgb, var(--color-footer-text) 20%, var(--color-footer-bg));
+}
+
+.made-with {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin: 0;
+  color: var(--color-footer-muted);
+}
+
+.made-with .badge {
+  color: var(--color-footer-text);
+  background: transparent;
+  border-color: var(--color-footer-muted);
+}
+
+/* ── Início ─────────────────────────────────────────────────────────────── */
+
+.home-hero {
+  display: grid;
+  gap: calc(var(--space) * 2);
+  align-items: center;
+  margin-bottom: calc(var(--space) * 3);
+}
+
+@media (min-width: 52rem) {
+  .home-hero-with-image {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+.home-hero-image {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border: var(--border);
+}
+
+.home-search {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: var(--space);
+  align-items: end;
+  margin-top: calc(var(--space) * 1.5);
+}
+
+.home-search .field-wide,
+.home-search .purpose-switch,
+.home-search .search-actions {
+  grid-column: 1 / -1;
+}
+
+/* Todos/Comprar/Alugar: rádios com cara de abas, que funcionam sem JavaScript. */
+.purpose-switch {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.purpose-switch legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.purpose-switch input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+
+.search-form .purpose-switch label {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-height);
+  padding: 0.5rem 1rem;
+  font-weight: 600;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-control-border);
+  cursor: pointer;
+}
+
+.search-form .purpose-switch label:not(:first-of-type) {
+  margin-left: -1px;
+}
+
+.search-form .purpose-switch input:checked + label {
+  color: var(--color-primary-contrast);
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+}
+
+.purpose-switch input:focus-visible + label {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.city-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+  gap: var(--space);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.city-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  height: 100%;
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.city-card:hover {
+  border-color: var(--color-primary);
+}
+
+.city-card-name {
+  font-weight: 700;
+  color: var(--color-primary);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.city-card-count {
+  font-size: 0.9375rem;
+  color: var(--color-text-muted);
+}
+
+/* ── Busca (#6): formulário, lista de ofertas e paginação ───────────────── */
 
 .search-form label {
   display: block;
@@ -147,35 +569,108 @@ h1 {
 
 .search-row input {
   flex: 1 1 16rem;
-  min-height: 2.75rem;
+  width: auto;
+}
+
+.search-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: var(--space);
+  align-items: end;
+  margin-bottom: calc(var(--space) * 1.5);
+}
+
+.search-field-wide {
+  grid-column: 1 / -1;
+}
+
+.search-field label {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 0.25rem;
+}
+
+.search-field input,
+.search-field select {
+  width: 100%;
+  min-height: var(--control-height);
   padding: 0.5rem 0.75rem;
   font: inherit;
   color: var(--color-text);
-  background: var(--color-background);
-  border: 1px solid currentColor;
+  background: var(--color-surface);
+  border: 1px solid var(--color-control-border);
   border-radius: var(--radius);
 }
 
-button,
-.button {
-  display: inline-block;
-  min-height: 2.75rem;
-  padding: 0.5rem 1.25rem;
-  font: inherit;
-  font-weight: 600;
-  color: var(--color-primary-contrast);
-  background: var(--color-primary);
-  border: 2px solid var(--color-primary);
-  border-radius: var(--radius);
-  text-decoration: none;
-  cursor: pointer;
+.search-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space);
+  align-items: center;
 }
+
+.offer-list {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 var(--space);
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  gap: var(--space);
+}
+
+.offer-card {
+  height: 100%;
+  padding: 0.75rem;
+  background: var(--color-surface);
+  border: var(--border);
+  border-radius: var(--radius);
+}
+
+.offer-card p {
+  margin: 0.25rem 0 0;
+}
+
+.offer-card-link {
+  display: block;
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.offer-card-photo {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  margin-bottom: 0.5rem;
+  border-radius: var(--radius);
+}
+
+.offer-card-title {
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.offer-card-place,
+.offer-card-features {
+  font-size: 0.9375rem;
+}
+
+.pagination {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space);
+  margin: var(--space) 0;
+}
+
+/* ── Avisos e conexão dos sites (#33) ───────────────────────────────────── */
 
 .notice {
   margin: 0 0 var(--space);
   padding: 0.75rem var(--space);
-  border: 2px solid currentColor;
-  border-left-width: 0.5rem;
+  background: var(--color-surface);
+  border: var(--border);
+  border-left: 0.375rem solid var(--color-control-border);
   border-radius: var(--radius);
 }
 
@@ -189,11 +684,13 @@ button,
 }
 
 .notice-error {
-  border-color: var(--color-accent);
+  background: var(--color-warning-bg);
+  border-left-color: var(--color-accent);
 }
 
 .notice-success {
-  border-color: var(--color-primary);
+  background: var(--color-ok-bg);
+  border-left-color: var(--color-ok-text);
 }
 
 .connect-form {
@@ -207,15 +704,7 @@ button,
 
 .connect-form input[type="text"] {
   display: block;
-  width: 100%;
-  min-height: 2.75rem;
   margin: 0.25rem 0 var(--space);
-  padding: 0.5rem 0.75rem;
-  font: inherit;
-  color: var(--color-text);
-  background: var(--color-background);
-  border: 1px solid currentColor;
-  border-radius: var(--radius);
 }
 
 .connect-terms {
@@ -232,6 +721,7 @@ button,
   width: 1.25rem;
   height: 1.25rem;
   flex: none;
+  accent-color: var(--color-primary);
 }
 
 .connect-actions {
@@ -241,19 +731,17 @@ button,
   align-items: center;
 }
 
-.button-secondary {
-  color: var(--color-primary);
-  background: var(--color-background);
-}
+/* ── Página da oferta (#7) ──────────────────────────────────────────────── */
 
 .offer-kind {
   margin: 0;
   font-weight: 600;
+  color: var(--color-text-muted);
 }
 
 .offer-price {
   font-size: 1.5rem;
-  font-weight: 700;
+  font-weight: 800;
   margin: 0 0 0.25rem;
 }
 
@@ -261,6 +749,11 @@ button,
 .offer-updated,
 .contact-note {
   font-size: 0.9375rem;
+}
+
+.offer-updated,
+.contact-note {
+  color: var(--color-text-muted);
 }
 
 .gallery-list {
@@ -302,7 +795,9 @@ button,
 
 .offer-contact {
   padding: var(--space);
-  border: 2px solid currentColor;
+  background: var(--color-surface);
+  border: var(--border);
+  border-top: 4px solid var(--color-primary);
   border-radius: var(--radius);
 }
 
@@ -314,122 +809,6 @@ button,
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
-}
-
-.site-footer {
-  border-top: 1px solid currentColor;
-  font-size: 0.9375rem;
-  padding: var(--space) 0 calc(var(--space) * 2);
-}
-
-.site-footer address {
-  font-style: normal;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 1rem;
-}
-
-.footer-links {
-  list-style: none;
-  padding: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem 1.25rem;
-}
-
-.made-with {
-  margin-top: var(--space);
-}
-
-/* Busca (#6): filtros, lista de ofertas e paginação. Funciona sem JavaScript. */
-.search-filters {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
-  gap: var(--space);
-  align-items: end;
-  margin-bottom: calc(var(--space) * 1.5);
-}
-
-.search-field-wide {
-  grid-column: 1 / -1;
-}
-
-.search-field label {
-  display: block;
-  font-weight: 600;
-  margin-bottom: 0.25rem;
-}
-
-.search-field input,
-.search-field select {
-  width: 100%;
-  min-height: 2.75rem;
-  padding: 0.5rem 0.75rem;
-  font: inherit;
-  color: var(--color-text);
-  background: var(--color-background);
-  border: 1px solid currentColor;
-  border-radius: var(--radius);
-}
-
-.search-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space);
-  align-items: center;
-}
-
-.offer-list {
-  list-style: none;
-  padding: 0;
-  margin: 0 0 var(--space);
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
-  gap: var(--space);
-}
-
-.offer-card {
-  height: 100%;
-  padding: 0.75rem;
-  border: 1px solid currentColor;
-  border-radius: var(--radius);
-}
-
-.offer-card p {
-  margin: 0.25rem 0 0;
-}
-
-.offer-card-link {
-  display: block;
-  color: var(--color-text);
-  text-decoration: none;
-}
-
-.offer-card-photo {
-  display: block;
-  width: 100%;
-  aspect-ratio: 3 / 2;
-  object-fit: cover;
-  margin-bottom: 0.5rem;
-  border-radius: var(--radius);
-}
-
-.offer-card-title {
-  font-weight: 700;
-  text-decoration: underline;
-  text-underline-offset: 0.15em;
-}
-
-.offer-card-place,
-.offer-card-features {
-  font-size: 0.9375rem;
-}
-
-.pagination {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space);
-  margin: var(--space) 0;
 }
 
 @media (prefers-reduced-motion: reduce) {

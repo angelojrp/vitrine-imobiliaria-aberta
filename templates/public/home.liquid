@@ -1,16 +1,34 @@
 {% layout "layout" %}
 {% block content %}
-<h1>{{ home.title }}</h1>
-{% if home.intro %}<p class="intro">{{ home.intro }}</p>{% endif %}
-{% render "partials/search-form", page: page %}
-{% if home.cities.size > 0 %}
-<h2>Municípios</h2>
-<ul>
-  {% for city in home.cities %}
-  <li><a href="{{ city.url }}">{{ city.name }} - {{ city.state }}</a> ({{ city.offerCount }})</li>
-  {% endfor %}
-</ul>
-{% else %}
+{%- assign heroImage = "inicio.webp" | asset_url -%}
+{%- if heroImage == "" %}{% assign heroImage = "inicio.jpg" | asset_url %}{% endif -%}
+<section class="home-hero{% if heroImage != "" %} home-hero-with-image{% endif %}" aria-labelledby="inicio-titulo">
+  <div class="home-hero-text">
+    <h1 id="inicio-titulo">{{ home.title }}</h1>
+    {%- if home.intro %}
+    <p class="intro">{{ home.intro }}</p>
+    {%- endif %}
+    {% render "partials/search-form", page: page, home: home %}
+  </div>
+  {%- if heroImage != "" %}
+  <img class="home-hero-image" src="{{ heroImage }}" alt="" decoding="async">
+  {%- endif %}
+</section>
+{%- if home.cities.size > 0 %}
+<section aria-labelledby="inicio-municipios">
+  <h2 id="inicio-municipios">Municípios</h2>
+  <ul class="city-grid">
+    {%- for city in home.cities %}
+    <li>
+      <a class="card city-card" href="{{ city.url }}">
+        <span class="city-card-name">{{ city.name }} - {{ city.state }}</span>
+        <span class="city-card-count">{{ city.offerCount | pluralize: "imóvel", "imóveis" }}</span>
+      </a>
+    </li>
+    {%- endfor %}
+  </ul>
+</section>
+{%- else %}
 <p>Ainda não há ofertas publicadas.</p>
-{% endif %}
+{%- endif %}
 {% endblock %}

@@ -151,6 +151,31 @@ describe("rotas do tema", () => {
     await app.close();
   });
 
+  it("serve a Figtree do tema padrão em /assets/fonts/", async () => {
+    const app = await buildApp({ config, checkDatabase: async () => true });
+    const response = await app.inject({ method: "GET", url: "/assets/fonts/figtree.woff2" });
+    expect(response.statusCode).toBe(200);
+    expect(response.headers["content-type"]).toBe("font/woff2");
+    await app.close();
+  });
+
+  it("o destaque do início mostra a imagem do operador quando existe em static/", async () => {
+    const without = await appWithTheme();
+    expect((await without.inject({ method: "GET", url: "/" })).body).not.toContain(
+      "home-hero-image",
+    );
+    await without.close();
+
+    writeFileSync(path.join(themeDir, "static", "inicio.jpg"), "jpg");
+    const app = await appWithTheme();
+    const html = (await app.inject({ method: "GET", url: "/" })).body;
+    expect(html).toContain('<section class="home-hero home-hero-with-image"');
+    expect(html).toMatch(
+      /<img class="home-hero-image" src="\/tema\/inicio\.jpg\?v=[0-9a-f]+" alt="" decoding="async">/,
+    );
+    await app.close();
+  });
+
   it("usa o template do tema e o filtro asset_url", async () => {
     writeFileSync(
       path.join(themeDir, "templates", "home.liquid"),

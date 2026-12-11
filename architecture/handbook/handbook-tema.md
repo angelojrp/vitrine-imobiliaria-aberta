@@ -2,7 +2,7 @@
 
 Guia prático para os templates públicos, o tema embutido, os modelos de visão e a criação de temas por quem opera uma vitrine. Fonte normativa: [`../blueprint/blueprint-tema.yaml`](../blueprint/blueprint-tema.yaml). Leia este handbook **antes** de mexer em `templates/public/`, `assets/` ou `src/views/`, ou de criar um tema.
 
-> **Status:** a #6 subiu a API para 1.3, com a busca (`search`, os partials `offer-card` e `pagination` e os filtros no `search-form`). A #7 subiu a API para 1.2, com a página da oferta (`offer`, `gone` e os partials `gallery` e `contact`). A #33 subiu a API para 1.1, com as páginas de conexão dos sites (`connect`, `connect-redirect`, `connect-result`) e as páginas legais do tema (`templates/legal/`). A #9 implementou a versão 1.0 da API do tema: `theme.json` validado (`src/theme/identity.ts`), conferência de `themeApi`, `/tema.css`, `/tema/*` e `/assets/*` isolados, os filtros, o tema padrão (`templates/public/` e `assets/`) e o teste que compara `page` e `home` com o catálogo. O guia para quem opera a vitrine é [Como criar e manter um tema](../../docs/tema.md).
+> **Status:** a #57 abriu a API 1.4 (épico #55): o tema padrão segue a identidade visual do Imobiliária Aberta (Figtree, tokens com derivadas por `color-mix()`, cabeçalho com faixa, rodapé escuro, componentes e o destaque do início), e `home.cities` ganhou `code`. A #6 subiu a API para 1.3, com a busca (`search`, os partials `offer-card` e `pagination` e os filtros no `search-form`). A #7 subiu a API para 1.2, com a página da oferta (`offer`, `gone` e os partials `gallery` e `contact`). A #33 subiu a API para 1.1, com as páginas de conexão dos sites (`connect`, `connect-redirect`, `connect-result`) e as páginas legais do tema (`templates/legal/`). A #9 implementou a versão 1.0 da API do tema: `theme.json` validado (`src/theme/identity.ts`), conferência de `themeApi`, `/tema.css`, `/tema/*` e `/assets/*` isolados, os filtros, o tema padrão (`templates/public/` e `assets/`) e o teste que compara `page` e `home` com o catálogo. O guia para quem opera a vitrine é [Como criar e manter um tema](../../docs/tema.md).
 
 ---
 
@@ -68,6 +68,15 @@ Páginas da oferta (1.2, [ADR-004](../../docs/adr/adr-004-urls-canonica-e-indexa
 | `partials/gallery.liquid` | `photos`, `title` | Foto direto do site do corretor, com `loading="lazy"` e `width`/`height` quando existirem |
 | `partials/contact.liquid` | `offer` | Só `offer.contact` e `offer.advertiser`: nunca formulário nem número da vitrine |
 
+Início (1.4, #57):
+
+| Template | Recebe | Cuidados |
+| --- | --- | --- |
+| `home.liquid` | `page`, `home` | O destaque procura a imagem opcional `static/inicio.webp` e depois `static/inicio.jpg` com `asset_url` (vazio quando não existe); a imagem é decorativa (`alt=""`). Os municípios vêm em cartões com `offerCount` |
+| `partials/search-form.liquid` com `home` | `page`, `home` | Formulário do destaque: texto (só com `page.search.textEnabled`), finalidade (`finalidade` vazio, `venda` ou `aluguel`), `tipo` (lista fixa do ADR-004), `municipio` (`home.cities[].code`, só quando há municípios) e `preco_max` |
+| `partials/header.liquid` | `page` | Faixa com `page.site.tagline` (só quando existe), menu com `aria-current="page"` comparando `page.nav.currentPath` e o link "Anuncie seu imóvel" só com `page.nav.connectUrl` |
+| `partials/footer.liquid` | `page` | Grupos operador, corretores e legal; um grupo sem link não aparece. O selo só com `page.site.madeWithBadge` |
+
 Busca (1.3, [ADR-004](../../docs/adr/adr-004-urls-canonica-e-indexacao.md)): o mesmo `search.liquid` atende `/busca` e `/<uf>/<municipio>[/<tipo>]`.
 
 | Template | Recebe | Cuidados |
@@ -111,6 +120,17 @@ Filtros: `{{ "logo.webp" | asset_url }}` → `/tema/logo.webp?v=…` (vazio se o
 ---
 
 ## 6. Acessibilidade e qualidade
+
+Tokens e componentes do tema padrão (`assets/base.css`, 1.4):
+
+- **Cores:** as cinco do `theme.json` (`--color-primary`, `--color-primary-contrast`, `--color-accent`, `--color-background`, `--color-text`) e as derivadas por `color-mix(in srgb, …)`: `--color-surface`, `--color-border`, `--color-control-border`, `--color-text-muted`, `--color-primary-soft`, `--color-ok-text`/`--color-ok-bg`, `--color-warning-text`/`--color-warning-bg` e as do rodapé. `/tema.css` sobrescreve só as cinco; as derivadas acompanham.
+- **Forma:** `--radius: 0`, `--border` de 1 px, `--shadow: none`, `--focus-ring` de 3 px na cor de destaque.
+- **Fonte:** Figtree em `assets/fonts/figtree.woff2` (OFL), servida pela vitrine, com `system-ui` de reserva.
+- **Componentes:** `button`/`.button` e `.button-secondary` (44 px), `.badge` (`-primary`, `-ok`, `-warning`), `.chip` (filtro ativo), `.field` (rótulo e campo) e `.card`.
+
+**Faça:** use os tokens e os componentes nas telas novas; ao criar uma derivada, acrescente o par no `test/theme-css.test.ts`.
+
+**Não faça:** cor fixa em hexadecimal fora do `:root` (ela não acompanha o `theme.json`), sombra ou canto arredondado no tema padrão, fonte de outra origem.
 
 - Contraste WCAG AA. Se as cores do `theme.json` reprovam, o log avisa.
 - Foco visível, rótulos em todos os campos, ordem de tabulação lógica.

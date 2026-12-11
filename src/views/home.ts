@@ -2,6 +2,8 @@ import type { CityCount } from "../search/query.js";
 import { buildPageView, type PageContext, type PageView } from "./page.js";
 
 export interface HomeCityView {
+  /** Código IBGE, valor do filtro `municipio` da busca (1.4). */
+  code: number;
   name: string;
   state: string;
   url: string;
@@ -43,6 +45,7 @@ export function buildHomeView(context: HomeContext): HomeTemplateData {
       title: context.home.title,
       intro: context.home.intro,
       cities: (context.cities ?? []).map((city) => ({
+        code: city.code,
         name: city.name,
         state: city.state,
         url: `/${city.state.toLowerCase()}/${city.slug}`,

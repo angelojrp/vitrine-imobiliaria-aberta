@@ -778,9 +778,14 @@ describe("páginas por município e tipo", () => {
   it("a página inicial lista só os municípios com oferta, com a contagem", async () => {
     await approvedSite(CATALOG);
     const home = await get("/");
-    expect(home.body).toContain('<a href="/ba/salvador">Salvador - BA</a> (2)');
-    expect(home.body).toContain('<a href="/ba/porto-seguro">Porto Seguro - BA</a> (2)');
-    expect(home.body).toContain('<a href="/sp/campinas">Campinas - SP</a> (1)');
+    const card = (url: string, name: string, count: string) =>
+      `<a class="card city-card" href="${url}">\n        <span class="city-card-name">${name}</span>\n        <span class="city-card-count">${count}</span>`;
+    expect(home.body).toContain(card("/ba/salvador", "Salvador - BA", "2 imóveis"));
+    expect(home.body).toContain(card("/ba/porto-seguro", "Porto Seguro - BA", "2 imóveis"));
+    expect(home.body).toContain(card("/sp/campinas", "Campinas - SP", "1 imóvel"));
+    // O filtro de município do destaque leva o código IBGE, que /busca entende.
+    const options = [...home.body.matchAll(/<option value="(\d{7})"/g)].map((m) => m[1]);
+    expect(options).toHaveLength(3);
     expect(home.body).not.toContain("São Paulo");
   });
 

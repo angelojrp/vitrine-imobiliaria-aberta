@@ -18,7 +18,7 @@ import { isSafeRelativePath, StaticDir } from "../src/theme/static-files.js";
 
 describe("versão da API do tema", () => {
   it("compatível com o mesmo MAJOR e MINOR menor ou igual", () => {
-    expect(THEME_API_VERSION).toBe("1.3");
+    expect(THEME_API_VERSION).toBe("1.4");
     expect(isCompatibleApi("1.0")).toBe(true);
     expect(isCompatibleApi("1.0", "1.3")).toBe(true);
     expect(isCompatibleApi("1.4", "1.3")).toBe(false);
@@ -326,7 +326,7 @@ describe("loadTheme", () => {
   });
 
   it("gera /tema.css com as cores como variáveis", () => {
-    expect(generateThemeCss(DEFAULT_COLORS)).toContain("--color-primary: #1d4ed8;");
+    expect(generateThemeCss(DEFAULT_COLORS)).toContain("--color-primary: #1f5f8b;");
   });
 });
 

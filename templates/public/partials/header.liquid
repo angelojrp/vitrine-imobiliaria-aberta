@@ -1,14 +1,27 @@
 <header class="site-header">
-  <div class="container">
-    <a class="site-brand" href="{{ page.nav.homeUrl }}">
-      {%- if page.site.logoUrl -%}
-      <img class="site-logo" src="{{ page.site.logoUrl }}" alt="{{ page.site.name }}">
-      {%- else -%}
-      {{ page.site.name }}
-      {%- endif -%}
-    </a>
-    <nav aria-label="Principal">
-      <a href="{{ page.nav.searchUrl }}">Buscar imóveis</a>
-    </nav>
+  {%- if page.site.tagline %}
+  <div class="site-strip">
+    <div class="container"><p>{{ page.site.tagline }}</p></div>
+  </div>
+  {%- endif %}
+  <div class="site-bar">
+    <div class="container">
+      <a class="site-brand" href="{{ page.nav.homeUrl }}">
+        {%- if page.site.logoUrl -%}
+        <img class="site-logo" src="{{ page.site.logoUrl }}" alt="{{ page.site.name }}">
+        {%- else -%}
+        {{ page.site.name }}
+        {%- endif -%}
+      </a>
+      <nav class="site-nav" aria-label="Principal">
+        <ul>
+          <li><a href="{{ page.nav.homeUrl }}"{% if page.nav.currentPath == page.nav.homeUrl %} aria-current="page"{% endif %}>Início</a></li>
+          <li><a href="{{ page.nav.searchUrl }}"{% if page.nav.currentPath == page.nav.searchUrl %} aria-current="page"{% endif %}>Buscar imóveis</a></li>
+          {%- if page.nav.connectUrl %}
+          <li><a class="button" href="{{ page.nav.connectUrl }}"{% if page.nav.currentPath == page.nav.connectUrl %} aria-current="page"{% endif %}>Anuncie seu imóvel</a></li>
+          {%- endif %}
+        </ul>
+      </nav>
+    </div>
   </div>
 </header>

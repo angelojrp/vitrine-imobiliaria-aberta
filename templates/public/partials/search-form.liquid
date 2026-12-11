@@ -54,6 +54,54 @@
     <a href="{{ page.nav.searchUrl }}">Limpar filtros</a>
   </div>
 </form>
+{%- elsif home %}
+<form class="search-form home-search card" action="{{ page.nav.searchUrl }}" method="get" role="search">
+  {%- if page.search.textEnabled %}
+  <div class="field field-wide">
+    <label for="busca-texto">Buscar imóveis</label>
+    <input id="busca-texto" name="q" type="search" maxlength="200" placeholder="Bairro, tipo, característica">
+  </div>
+  {%- endif %}
+  <fieldset class="purpose-switch">
+    <legend>Finalidade</legend>
+    <input id="inicio-finalidade-todas" type="radio" name="finalidade" value="" checked>
+    <label for="inicio-finalidade-todas">Todos</label>
+    <input id="inicio-finalidade-venda" type="radio" name="finalidade" value="venda">
+    <label for="inicio-finalidade-venda">Comprar</label>
+    <input id="inicio-finalidade-aluguel" type="radio" name="finalidade" value="aluguel">
+    <label for="inicio-finalidade-aluguel">Alugar</label>
+  </fieldset>
+  <div class="field">
+    <label for="inicio-tipo">Tipo</label>
+    <select id="inicio-tipo" name="tipo">
+      <option value="">Todos</option>
+      <option value="casas">Casas</option>
+      <option value="apartamentos">Apartamentos</option>
+      <option value="terrenos">Terrenos</option>
+      <option value="comerciais">Imóveis comerciais</option>
+      <option value="rurais">Imóveis rurais</option>
+    </select>
+  </div>
+  {%- if home.cities.size > 0 %}
+  <div class="field">
+    <label for="inicio-municipio">Município</label>
+    <select id="inicio-municipio" name="municipio">
+      <option value="">Todos</option>
+      {%- for city in home.cities %}
+      <option value="{{ city.code }}">{{ city.name }} - {{ city.state }}</option>
+      {%- endfor %}
+    </select>
+  </div>
+  {%- endif %}
+  <div class="field">
+    <label for="inicio-preco-max">Preço até (R$)</label>
+    <input id="inicio-preco-max" name="preco_max" type="number" inputmode="numeric" min="0" step="1">
+  </div>
+  <div class="search-actions">
+    <button type="submit">Buscar</button>
+    <a href="{{ page.nav.searchUrl }}">Ver todos os imóveis</a>
+  </div>
+</form>
 {%- elsif page.search.textEnabled %}
 <form class="search-form" action="{{ page.nav.searchUrl }}" method="get" role="search">
   <label for="busca-texto">Buscar imóveis</label>
