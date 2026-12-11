@@ -22,11 +22,7 @@
         "amountCents": 180000,
         "period": "year"
       },
-      "conditions": [
-        "acceptsFinancing",
-        "acceptsFgts",
-        "documentsOk"
-      ],
+      "conditions": ["acceptsFinancing", "acceptsFgts", "documentsOk"],
       "property": {
         "type": "apartment",
         "title": "Apartamento de 3 quartos perto da praia",
@@ -76,10 +72,7 @@
       "currency": "BRL",
       "condoFeeCents": 65000,
       "iptu": null,
-      "conditions": [
-        "furnished",
-        "securityDeposit"
-      ],
+      "conditions": ["furnished", "securityDeposit"],
       "property": {
         "type": "apartment",
         "title": "Apartamento de 3 quartos perto da praia",
