@@ -39,7 +39,7 @@ Com o perfil `proxy`, a porta do `web` continua publicada em `127.0.0.1`, porque
 
 ## 3. Variáveis de ambiente
 
-A lista completa e os padrões ficam em `config.variables` do [blueprint de backend](../blueprint/blueprint-backend.yaml). O [`.env.example`](../../.env.example) documenta todas, com valores fictícios, e marca as que o código ainda não lê com a issue que as implementa. Hoje o `src/config.ts` lê `DATABASE_URL`, `PUBLIC_URL`, `PORT`, `LOG_LEVEL`, `THEME_DIR`, `SEARCH_TEXT_ENABLED`, `FEED_KEYS` (ou `FEED_KEYS_FILE`), `FEED_KEY_ACTIVE`, `FEED_ALLOW_PRIVATE`, `CONNECTION_APPROVAL`, `MARKETPLACE_NAME`, `MARKETPLACE_REGION_STATES`, `MARKETPLACE_REGION_CITIES` e `TRUST_PROXY`. `PUBLIC_URL` só aceita `http://` para `localhost`, `127.0.0.1` e domínios `.test`, e `FEED_ALLOW_PRIVATE=true` só é aceito com um desses `PUBLIC_URL`. O `web` confere `MARKETPLACE_REGION_*` contra a tabela do IBGE ao iniciar.
+A lista completa e os padrões ficam em `config.variables` do [blueprint de backend](../blueprint/blueprint-backend.yaml). O [`.env.example`](../../.env.example) documenta todas, com valores fictícios, e marca as que o código ainda não lê com a issue que as implementa. Hoje o `src/config.ts` lê `DATABASE_URL`, `PUBLIC_URL`, `PORT`, `LOG_LEVEL`, `THEME_DIR`, `SEARCH_TEXT_ENABLED`, `FEED_KEYS` (ou `FEED_KEYS_FILE`), `FEED_KEY_ACTIVE`, `FEED_ALLOW_PRIVATE`, `CONNECTION_APPROVAL`, `MARKETPLACE_NAME`, `MARKETPLACE_REGION_STATES`, `MARKETPLACE_REGION_CITIES`, `TRUST_PROXY`, `AUTH_MODE`, `AUDIT_RETENTION_DAYS`, `FEED_TIMEOUT`, `FEED_MAX_RESPONSE_BYTES` e `FEED_MAX_OFFER_BYTES` (as três com unidade: `30s`, `20MB`, `256KB`). `PUBLIC_URL` só aceita `http://` para `localhost`, `127.0.0.1` e domínios `.test`, e `FEED_ALLOW_PRIVATE=true` só é aceito com um desses `PUBLIC_URL`. O `web` confere `MARKETPLACE_REGION_*` contra a tabela do IBGE ao iniciar.
 
 Só o Compose lê estas: `POSTGRES_USER`, `POSTGRES_PASSWORD` (obrigatória), `POSTGRES_DB`, `POSTGRES_SHARED_BUFFERS`, `VITRINE_IMAGE` e `WEB_PORT`.
 
@@ -75,7 +75,7 @@ A página inicial responde em `http://localhost:3000`. O passo a passo para quem
 - O banco de testes (`db-test`, sem volume) é separado do banco de desenvolvimento (`db`, volume `db-data`). Os dois ficam no projeto `vitrine-dev`.
 - O contêiner `tools` (perfil `tools`) roda o Node.js 24 com o usuário do host e a pasta do projeto montada. Os alvos de qualidade rodam nele.
 - O `.env` criado pelo `make` já traz uma chave mestra gerada na hora (`FEED_KEYS=k1:…` e `FEED_KEY_ACTIVE=k1`).
-- Para ler um Imobiliária Aberta local, use `FEED_ALLOW_PRIVATE=true`, só no ambiente local (#5).
+- Para ler um Imobiliária Aberta local, use `FEED_ALLOW_PRIVATE=true`, só no ambiente local. Depois de conectar o site em `/conectar`, `docker compose run --rm --no-deps web node dist/cli.js read-site <id ou origem do site>` lê o feed uma vez e grava as ofertas (#44); a leitura periódica é do worker (#5).
 - Teste de ponta a ponta com uma **instalação real**: os dois lados precisam de `https` público (um túnel), porque a instalação só aceita endereço privado nos dublês de teste dela e busca o documento do cliente da vitrine pela internet ([ADR-008](../../docs/adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md), item 9). Os testes automáticos usam uma instalação simulada.
 
 ### Comandos

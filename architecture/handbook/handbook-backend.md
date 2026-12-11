@@ -2,7 +2,7 @@
 
 Guia prático para o código em `src/`, os templates do painel, as migrações e os testes. Fonte normativa: [`../blueprint/blueprint-backend.yaml`](../blueprint/blueprint-backend.yaml). Leia este handbook **antes** de codificar.
 
-> **Status:** o esqueleto (#3) criou os três processos, a configuração, o banco com as migrações iniciais (extensões, municípios do IBGE e batimento do worker), o motor Liquid, a página inicial e o `/healthz`. A #33 trouxe a cifragem (`src/crypto/`), o cliente seguro (`src/net/`) e a conexão dos sites pelo protocolo de marketplace v1 (`src/connections/`). A #4 trouxe o painel no modo `local`: contas, sessões, papéis, auditoria e a limpeza do painel (`src/auth/`, `src/authz/`, `src/audit/`, `src/housekeeping/` e `src/routes/panel/`). A #34 trouxe o status da conexão e a moderação dos sites no painel (`src/sites/`). As seções marcadas como *planned* descrevem as regras decididas; as issues seguintes preenchem os detalhes reais e mudam o status. O layout de `src/` está em `project_structure` do [blueprint de backend](../blueprint/blueprint-backend.yaml), e os comandos no [guia de desenvolvimento](../../docs/desenvolvimento.md).
+> **Status:** o esqueleto (#3) criou os três processos, a configuração, o banco com as migrações iniciais (extensões, municípios do IBGE e batimento do worker), o motor Liquid, a página inicial e o `/healthz`. A #33 trouxe a cifragem (`src/crypto/`), o cliente seguro (`src/net/`) e a conexão dos sites pelo protocolo de marketplace v1 (`src/connections/`). A #4 trouxe o painel no modo `local`: contas, sessões, papéis, auditoria e a limpeza do painel (`src/auth/`, `src/authz/`, `src/audit/`, `src/housekeeping/` e `src/routes/panel/`). A #34 trouxe o status da conexão e a moderação dos sites no painel (`src/sites/`). A #44 trouxe a tabela de ofertas, o contrato do feed v1 (`src/feed/`), a gravação, os marcadores e a visibilidade (`src/offers/`), a resolução do município e o comando `read-site`. As seções marcadas como *planned* descrevem as regras decididas; as issues seguintes preenchem os detalhes reais e mudam o status. O layout de `src/` está em `project_structure` do [blueprint de backend](../blueprint/blueprint-backend.yaml), e os comandos no [guia de desenvolvimento](../../docs/desenvolvimento.md).
 
 ---
 
@@ -39,7 +39,7 @@ A mesma imagem roda três processos ([ADR-001](../../docs/adr/adr-001-hospedagem
 
 **Modelo das ofertas:** colunas de consulta mais o `payload` em `jsonb` ([ADR-001](../../docs/adr/adr-001-hospedagem-e-stack.md), item 3). Um campo do payload só vira coluna quando precisa de filtro ou ordenação frequente. A oferta retirada é um **marcador**, com payload e colunas de busca `null` ([ADR-003](../../docs/adr/adr-003-retencao-dos-dados-das-ofertas-e-dos-sites.md)).
 
-**Faça:** `timestamptz` em UTC, dinheiro em centavos, `CHECK` nos enumerados (`status`, `role`).
+**Faça:** `timestamptz` em UTC, dinheiro em centavos, `CHECK` nos enumerados (`status`, `role`). A tabela `offers` tem um `CHECK` (`offers_marker_check`) que impede oferta ativa sem payload e marcador com payload: grave o marcador sempre pelas funções de `src/offers/store.ts`.
 **Não faça:** tabelas para fotos, características ou responsável (alternativa M do ADR-001); colunas geradas com `unaccent` (não é imutável).
 
 ---
@@ -68,6 +68,34 @@ A mesma imagem roda três processos ([ADR-001](../../docs/adr/adr-001-hospedagem
 
 **Faça:** use o mesmo código para o worker, o `read-site` do CLI e o "Ler agora" do painel, respeitando a concessão.
 **Não faça:** apagar ofertas numa falha temporária; seguir redirecionamento; pôr a chave na URL; usar `fetch` global ou outro cliente HTTP para falar com um site.
+
+### Gravação das ofertas *(#44)*
+
+A #44 implementou uma leitura completa de um site, usada hoje pelo `read-site` do CLI. A #5 a chama da fila do worker e acrescenta paginação, `401`, `429`, espera crescente e o histórico `site_reads`.
+
+| Arquivo | O que faz |
+| --- | --- |
+| `src/feed/contract.ts` | Schema TypeBox do feed v1 (compilado), `parseEnvelope`, `checkFeedOffer(s)`, `checkOfferUrl` e o `payload_hash` |
+| `src/feed/read.ts` | `readSite`: reivindica a conexão (`lease_until`), decifra a chave, chama o feed pelo `safe_fetch`, registra a falha ou grava; `findSiteId` (id ou origem) |
+| `src/offers/store.ts` | `storeFeed` (transação por site) e `retireAllSiteOffers` (recusa e encerramento) |
+| `src/offers/slug.ts` | Slug `<titulo-normalizado>-<id-curto>` e id curto (12 dígitos hexadecimais do id interno) |
+| `src/offers/visibility.ts` | `visibleOfferCondition` e `visibleOffers`: a regra de visibilidade das consultas públicas |
+| `src/places/resolve.ts` | `CityResolver`: resolução do município pela tabela do IBGE, com cache por leitura |
+
+**Validação ([ADR-001](../../docs/adr/adr-001-hospedagem-e-stack.md), item 3):**
+
+- O schema confere os campos do contrato e **mantém os desconhecidos**. Não ponha `additionalProperties: false` e não remova campos do payload. A única exceção são as fotos inválidas (sem `https:` ou fora do contrato), que saem do payload gravado.
+- `null` é ausência: o campo anulável pode faltar, e a lista `null` é lista vazia. Obrigatório com `null` é campo faltando.
+- Centavos inteiros e datas ISO 8601 em UTC (`Z` ou `+00:00`).
+- A oferta acima de `FEED_MAX_OFFER_BYTES`, fora do contrato, com texto que o PostgreSQL não guarda (`\u0000` ou Unicode malformado), com id repetido ou com `url` que não é `https:` no domínio do site (o mesmo host, com ou sem `www.`) é **recusada sozinha**. Se estava gravada, vira marcador.
+- JSON inválido, envelope fora do contrato ou MAJOR diferente de 1 é **falha da leitura**: as ofertas ficam como estão.
+
+**Gravação:** numa transação por site, `storeFeed` trava a conexão, confere o estado e a `key_version` lida antes da leitura, pula as ofertas com o mesmo `payload_hash`, grava as que mudaram (upsert por `site_id` e `offer_id`), transforma em marcador as que saíram e atualiza `advertiser`, `offer_count`, `last_read_at`, `last_success_at`, `last_result` (`ok` ou `partial`) e `last_error`. Uma conexão encerrada ou reconectada no meio da leitura **descarta o resultado**, sem gravar nada.
+
+**Registro:** até a #5 criar o `site_reads`, as recusas vão para o log (id da oferta e motivo, nunca dados dela) e para o resumo em `last_error`. A falha da leitura grava o código em `last_result`, um texto sem URL, cabeçalho, chave nem corpo em `last_error` e soma `consecutive_failures`.
+
+**Faça:** chame `readSite` (com a reivindicação) em vez de ler o feed por conta própria; use `retireAllSiteOffers` dentro da transação que fecha a conexão; acrescente condições de visibilidade em `visibleOfferCondition`.
+**Não faça:** gravar oferta fora de `storeFeed`; mudar o `id` de uma oferta existente; guardar a oferta recusada; registrar o payload, a chave ou o corpo da resposta no log.
 
 ### Conexão dos sites *(#33; status e moderação: #34)*
 
@@ -139,16 +167,17 @@ Os sites se conectam pelo **protocolo de marketplace v1** da Imobiliária Aberta
 - A ação trava a linha, confere o estado e audita na **mesma transação**. Estado errado responde `409`.
 - **A revogação fica fora da transação.** Recusar e encerrar gravam o estado e `revocation_pending` e só depois chamam a instalação. Se ela não responder, a chave cifrada fica guardada para o worker tentar de novo (1 min, 5 min, 30 min, 2 h e 12 h depois da mudança), começando tentativas por até 30 s em cada ciclo para não atrasar o batimento do worker. Na sexta falha, a vitrine apaga a chave e audita `site.revocation_failed`, e o painel pede ao operador que avise o corretor.
 - A tentativa é reivindicada pelo número de tentativas (`UPDATE` condicional) e conclui só com a mesma `key_version`: painel e worker não revogam duas vezes, e uma reconexão no meio não perde a chave nova.
-- **Faça:** use `isReadable`, `offersVisible` e `CLOSED_STATUSES` de `src/sites/states.ts` na fila e na visibilidade (#5); retire as ofertas na transação de `changeStatus` quando a tabela `offers` existir.
+- Recusar e encerrar retiram todas as ofertas do site como marcadores na transação de `changeStatus` (#44), e a auditoria registra `offersRemoved`. Suspender só esconde.
+- **Faça:** use `isReadable`, `VISIBLE_STATUSES`, `offersVisible` e `CLOSED_STATUSES` de `src/sites/states.ts` na fila e na visibilidade.
 - **Não faça:** chamar a instalação dentro de uma transação; apagar a chave cifrada antes de a revogação terminar ou desistir; mudar `site_connections.status` fora de `src/sites/` e de `src/connections/store.ts`.
 
 Os erros da biblioteca carregam o corpo da resposta e os parâmetros do retorno (inclusive o `code`). Por isso `oauth.ts` os converte em `ExchangeError` e `RevocationError`, só com o tipo e o código OAuth, e nada de fora desse módulo registra o erro original.
 
 ---
 
-## 5. Municípios *(planned)*
+## 5. Municípios *(planned; resolução: #44)*
 
-Resolva `city_code` pela tabela do IBGE ([ADR-005](../../docs/adr/adr-005-municipios-pela-tabela-do-ibge.md)): primeiro o `cityCode`, depois o nome com a UF, e por fim o nome sem UF, aceito só se for único no país. Se nada resolver, grave `null` e registre um aviso no histórico do site. Exiba o nome e a UF da tabela.
+Resolva `city_code` pela tabela do IBGE ([ADR-005](../../docs/adr/adr-005-municipios-pela-tabela-do-ibge.md)) com o `CityResolver` de `src/places/resolve.ts`: primeiro o `cityCode`, depois o nome com a UF, e por fim o nome sem UF, aceito só se for único no país. Se nada resolver, grave `null` e registre um aviso (hoje no resumo da leitura em `last_error`; com a #5, no histórico do site). Exiba o nome e a UF da tabela.
 
 ---
 
@@ -156,7 +185,7 @@ Resolva `city_code` pela tabela do IBGE ([ADR-005](../../docs/adr/adr-005-munici
 
 ### Regra de visibilidade
 
-Toda consulta pública usa **a mesma** função de visibilidade de `src/offers/`:
+Toda consulta pública usa **a mesma** função de visibilidade de `src/offers/visibility.ts` (`visibleOfferCondition`, ou `visibleOffers` para começar a consulta). Hoje ela confere a oferta ativa e a conexão `approved` (#44); a #5 acrescenta o site parado e a #6, a disponibilidade:
 
 ```text
 offer.status = active
@@ -249,7 +278,7 @@ O `AUTH_MODE` só muda **como** a pessoa entra e **de onde** vem o papel. Permis
 ## 9. Testes *(planned)*
 
 - Rotas com `fastify.inject()`, sobre `buildApp()`.
-- Feed simulado com o `MockAgent` do undici: campos desconhecidos, oferta acima do limite, `401`, `429`, `5xx` e envelope inválido.
+- Feed simulado com o `MockAgent` do undici (`test/helpers/feed.ts`, sobre o fixture fictício `test/fixtures/feed-v1/feed.json`): campos desconhecidos, campos `null`, oferta acima do limite, `url` fora do domínio, `401`, `429`, `5xx` e envelope inválido. O fixture e o exemplo do OpenAPI do feed (`test/fixtures/marketplace-v1/marketplace-feed-v1.openapi.json`) passam no schema da resposta `200` e na validação da vitrine.
 - Conexão contra uma instalação simulada que segue a especificação v1 (`test/helpers/mock-installation.ts`, sobre o `MockAgent`): fluxo completo, reconexão com troca de chave, `state` ou `iss` errados, `issuer` diferente da origem, endpoint fora da origem, `invalid_grant` e `access_denied`. Os documentos publicados passam nos JSON Schemas da especificação (`test/fixtures/marketplace-v1/`), e o teste do fluxo confere que a chave e o `connection_token` não aparecem no log, nas respostas nem no banco em claro.
 - SSRF: IP literal privado e nome que resolve para IP privado (o `Agent` real com `resolve` simulado, que falha no `lookup` antes de conectar).
 - PostgreSQL real para as consultas, a busca (ligada e desligada), a fila (dois workers simultâneos) e a visibilidade.
