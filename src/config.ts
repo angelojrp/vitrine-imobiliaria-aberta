@@ -3,6 +3,7 @@ import { isIP } from "node:net";
 import Type, { type Static } from "typebox";
 import Value from "typebox/value";
 import { CryptoError, type MasterKey, parseMasterKeys } from "./crypto/keyring.js";
+import { DEFAULT_AVAILABILITY_MAX_AGE_MS } from "./offers/visibility.js";
 
 /**
  * Variáveis de ambiente lidas pela vitrine. A lista completa e planejada fica em
@@ -30,10 +31,21 @@ const EnvSchema = Type.Object({
   FEED_KEYS_FILE: Type.Optional(Type.String()),
   FEED_KEY_ACTIVE: Type.Optional(Type.String({ pattern: "^[A-Za-z0-9_-]{1,32}$" })),
   FEED_ALLOW_PRIVATE: Type.Optional(Type.Union([Type.Literal("true"), Type.Literal("false")])),
+  FEED_TIMEOUT: Type.Optional(Type.String()),
+  FEED_MAX_RESPONSE_BYTES: Type.Optional(Type.String()),
+  FEED_MAX_OFFER_BYTES: Type.Optional(Type.String()),
+  FEED_READ_INTERVAL: Type.Optional(Type.String()),
+  FEED_CONCURRENCY: Type.Optional(Type.Integer({ minimum: 1, maximum: 32 })),
+  SITE_STALE_AFTER: Type.Optional(Type.String()),
+  SITE_STALE_RETIRE_AFTER: Type.Optional(Type.String()),
+  AVAILABILITY_MAX_AGE: Type.Optional(Type.String()),
+  TOMBSTONE_RETENTION_DAYS: Type.Optional(Type.Integer({ minimum: 1, maximum: 3650 })),
+  READ_LOG_RETENTION_DAYS: Type.Optional(Type.Integer({ minimum: 1, maximum: 3650 })),
   CONNECTION_APPROVAL: Type.Optional(Type.Union([Type.Literal("manual"), Type.Literal("auto")])),
   MARKETPLACE_NAME: Type.Optional(Type.String({ maxLength: 100, pattern: "^[^\\x00-\\x1f]+$" })),
   MARKETPLACE_REGION_STATES: Type.Optional(Type.String()),
   MARKETPLACE_REGION_CITIES: Type.Optional(Type.String()),
+  ROBOTS_DISALLOW_ALL: Type.Optional(Type.Union([Type.Literal("true"), Type.Literal("false")])),
   TRUST_PROXY: Type.Optional(Type.String()),
   AUTH_MODE: Type.Optional(Type.String()),
   AUDIT_RETENTION_DAYS: Type.Optional(Type.Integer({ minimum: 1, maximum: 3650 })),
@@ -54,11 +66,21 @@ export interface Config {
   /** Diretório do tema do operador, ou null para usar só o tema embutido. */
   themeDir: string | null;
   searchTextEnabled: boolean;
+  /** ROBOTS_DISALLOW_ALL: o robots.txt bloqueia tudo (homologação, ADR-004). */
+  robotsDisallowAll: boolean;
   /** Chaves mestras de FEED_KEYS (ou FEED_KEYS_FILE) e a ativa (ADR-001, item 5). */
   masterKeys: MasterKey[];
   masterKeyActive: string;
   /** Libera endereços privados no cliente seguro; só com PUBLIC_URL local ou .test. */
   feedAllowPrivate: boolean;
+  /** Limites da leitura do feed (ADR-001, item 6; #44). */
+  feed: FeedLimits;
+  /** Fila de leitura dos feeds no worker (ADR-001, item 4; #5). */
+  queue: QueueConfig;
+  /** Site parado e prazos de retenção (ADR-003; #5). */
+  retention: RetentionConfig;
+  /** Idade máxima da confirmação de disponibilidade para a oferta aparecer (ADR-001, item 7; #6). */
+  availabilityMaxAgeMs: number;
   /** Estado inicial da conexão: manual grava pending; auto grava approved (ADR-008). */
   connectionApproval: ConnectionApproval;
   marketplace: MarketplaceConfig;
@@ -71,6 +93,33 @@ export interface Config {
 }
 
 export type AuthMode = "local";
+
+export interface FeedLimits {
+  /** Prazo da leitura (conexão e resposta), em milissegundos (FEED_TIMEOUT, padrão 30s). */
+  timeoutMs: number;
+  /** Tamanho máximo da resposta do feed, em bytes (FEED_MAX_RESPONSE_BYTES, padrão 20MB). */
+  maxResponseBytes: number;
+  /** Tamanho máximo de uma oferta, em bytes (FEED_MAX_OFFER_BYTES, padrão 256KB). */
+  maxOfferBytes: number;
+}
+
+export interface QueueConfig {
+  /** Intervalo entre leituras de cada site (FEED_READ_INTERVAL, padrão 30m). */
+  readIntervalMs: number;
+  /** Leituras simultâneas por worker (FEED_CONCURRENCY, padrão 4). */
+  concurrency: number;
+}
+
+export interface RetentionConfig {
+  /** Sem sucesso há mais que isto, as ofertas do site somem (SITE_STALE_AFTER, padrão 72h). */
+  siteStaleAfterMs: number;
+  /** Sem sucesso há mais que isto, as ofertas viram marcador (SITE_STALE_RETIRE_AFTER, padrão 30d). */
+  siteStaleRetireAfterMs: number;
+  /** Dias de guarda dos marcadores (TOMBSTONE_RETENTION_DAYS, padrão 180). */
+  tombstoneRetentionDays: number;
+  /** Dias de guarda do histórico de leituras (READ_LOG_RETENTION_DAYS, padrão 30). */
+  readLogRetentionDays: number;
+}
 
 export type ConnectionApproval = "manual" | "auto";
 
@@ -201,6 +250,129 @@ function readRegion(
   };
 }
 
+const DURATION_UNITS: Record<string, number> = {
+  ms: 1,
+  s: 1000,
+  m: 60_000,
+  h: 3_600_000,
+  d: 86_400_000,
+};
+
+/** Duração como `30s`, `500ms`, `2m`, `1h` ou `30d`, em milissegundos; null se inválida. */
+export function parseDuration(raw: string): number | null {
+  const match = /^([0-9]{1,9})(ms|s|m|h|d)$/.exec(raw.trim());
+  if (!match) return null;
+  return Number(match[1]) * (DURATION_UNITS[match[2] as string] as number);
+}
+
+const SIZE_UNITS: Record<string, number> = { B: 1, KB: 1024, MB: 1024 * 1024 };
+
+/** Tamanho como `256KB`, `20MB` ou `1000B`, em bytes; null se inválido. */
+export function parseSize(raw: string): number | null {
+  const match = /^([0-9]{1,9})(B|KB|MB)$/i.exec(raw.trim());
+  if (!match) return null;
+  return Number(match[1]) * (SIZE_UNITS[(match[2] as string).toUpperCase()] as number);
+}
+
+/** Uma variável com unidade, dentro dos limites; o erro diz a faixa, sem o valor. */
+function readWithUnit(
+  name: string,
+  raw: string | undefined,
+  parse: (raw: string) => number | null,
+  limits: { fallback: number; min: number; max: number; hint: string },
+  problems: string[],
+): number {
+  if (raw === undefined) return limits.fallback;
+  const value = parse(raw);
+  if (value === null || value < limits.min || value > limits.max) {
+    problems.push(`${name}: ${limits.hint}`);
+    return limits.fallback;
+  }
+  return value;
+}
+
+function readFeedLimits(env: Env, problems: string[]): FeedLimits {
+  return {
+    timeoutMs: readWithUnit(
+      "FEED_TIMEOUT",
+      env.FEED_TIMEOUT,
+      parseDuration,
+      { fallback: 30_000, min: 1000, max: 600_000, hint: "use de 1s a 10m (ex.: 30s)" },
+      problems,
+    ),
+    maxResponseBytes: readWithUnit(
+      "FEED_MAX_RESPONSE_BYTES",
+      env.FEED_MAX_RESPONSE_BYTES,
+      parseSize,
+      {
+        fallback: 20 * 1024 * 1024,
+        min: 1024,
+        max: 512 * 1024 * 1024,
+        hint: "use de 1KB a 512MB (ex.: 20MB)",
+      },
+      problems,
+    ),
+    maxOfferBytes: readWithUnit(
+      "FEED_MAX_OFFER_BYTES",
+      env.FEED_MAX_OFFER_BYTES,
+      parseSize,
+      {
+        fallback: 256 * 1024,
+        min: 1024,
+        max: 16 * 1024 * 1024,
+        hint: "use de 1KB a 16MB (ex.: 256KB)",
+      },
+      problems,
+    ),
+  };
+}
+
+const HOUR_MS = 3_600_000;
+const DAY_MS = 24 * HOUR_MS;
+
+function readQueue(env: Env, problems: string[]): QueueConfig {
+  return {
+    readIntervalMs: readWithUnit(
+      "FEED_READ_INTERVAL",
+      env.FEED_READ_INTERVAL,
+      parseDuration,
+      { fallback: 30 * 60_000, min: 60_000, max: DAY_MS, hint: "use de 1m a 24h (ex.: 30m)" },
+      problems,
+    ),
+    concurrency: env.FEED_CONCURRENCY ?? 4,
+  };
+}
+
+function readRetention(env: Env, queue: QueueConfig, problems: string[]): RetentionConfig {
+  const siteStaleAfterMs = readWithUnit(
+    "SITE_STALE_AFTER",
+    env.SITE_STALE_AFTER,
+    parseDuration,
+    { fallback: 72 * HOUR_MS, min: HOUR_MS, max: 90 * DAY_MS, hint: "use de 1h a 90d (ex.: 72h)" },
+    problems,
+  );
+  const siteStaleRetireAfterMs = readWithUnit(
+    "SITE_STALE_RETIRE_AFTER",
+    env.SITE_STALE_RETIRE_AFTER,
+    parseDuration,
+    { fallback: 30 * DAY_MS, min: HOUR_MS, max: 365 * DAY_MS, hint: "use de 1h a 365d (ex.: 30d)" },
+    problems,
+  );
+  // Um site lido no prazo não pode sumir entre duas leituras.
+  if (siteStaleAfterMs < 2 * queue.readIntervalMs) {
+    problems.push("SITE_STALE_AFTER: use pelo menos o dobro de FEED_READ_INTERVAL");
+  }
+  if (siteStaleRetireAfterMs <= siteStaleAfterMs) {
+    problems.push("SITE_STALE_RETIRE_AFTER: use um prazo maior que SITE_STALE_AFTER");
+  }
+  return {
+    siteStaleAfterMs,
+    siteStaleRetireAfterMs,
+    tombstoneRetentionDays: env.TOMBSTONE_RETENTION_DAYS ?? 180,
+    readLogRetentionDays: env.READ_LOG_RETENTION_DAYS ?? 30,
+  };
+}
+
 /** Endereço IP ou faixa CIDR (IPv4 ou IPv6). */
 function isAddressOrRange(value: string): boolean {
   const [address = "", prefix, extra] = value.split("/");
@@ -246,6 +418,21 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       "FEED_ALLOW_PRIVATE: só em desenvolvimento e testes (PUBLIC_URL em localhost ou .test)",
     );
   }
+  const feed = readFeedLimits(parsed, problems);
+  const queue = readQueue(parsed, problems);
+  const retention = readRetention(parsed, queue, problems);
+  const availabilityMaxAgeMs = readWithUnit(
+    "AVAILABILITY_MAX_AGE",
+    parsed.AVAILABILITY_MAX_AGE,
+    parseDuration,
+    {
+      fallback: DEFAULT_AVAILABILITY_MAX_AGE_MS,
+      min: DAY_MS,
+      max: 365 * DAY_MS,
+      hint: "use de 1d a 365d (ex.: 30d)",
+    },
+    problems,
+  );
   const trustProxy = splitList(parsed.TRUST_PROXY);
   if (trustProxy.some((entry) => !isAddressOrRange(entry))) {
     problems.push("TRUST_PROXY: use endereços IP ou faixas CIDR separados por vírgula");
@@ -268,9 +455,14 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     logLevel: parsed.LOG_LEVEL ?? "info",
     themeDir: parsed.THEME_DIR ?? null,
     searchTextEnabled: (parsed.SEARCH_TEXT_ENABLED ?? "true") === "true",
+    robotsDisallowAll: parsed.ROBOTS_DISALLOW_ALL === "true",
     masterKeys: masterKeys.keys,
     masterKeyActive: masterKeys.active,
     feedAllowPrivate,
+    feed,
+    queue,
+    retention,
+    availabilityMaxAgeMs,
     connectionApproval: parsed.CONNECTION_APPROVAL ?? "manual",
     marketplace: { name: parsed.MARKETPLACE_NAME?.trim() || null, ...region },
     trustProxy,

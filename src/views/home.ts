@@ -1,3 +1,4 @@
+import type { CityCount } from "../search/query.js";
 import { buildPageView, type PageContext, type PageView } from "./page.js";
 
 export interface HomeCityView {
@@ -13,7 +14,7 @@ export interface HomeTypeView {
   url: string;
 }
 
-/** Modelo de visão do início (home.liquid). Listas vazias até a leitura dos feeds. */
+/** Modelo de visão do início (home.liquid). Os tipos e as ofertas recentes ainda vêm vazios. */
 export interface HomeView {
   /** Título e introdução do theme.json (home.title, home.intro). */
   title: string;
@@ -30,6 +31,8 @@ export interface HomeTemplateData {
 
 export interface HomeContext extends PageContext {
   home: { title: string; intro: string | null };
+  /** Municípios com oferta visível (src/search/query.ts); sem eles, a lista vem vazia. */
+  cities?: CityCount[];
 }
 
 export function buildHomeView(context: HomeContext): HomeTemplateData {
@@ -39,7 +42,12 @@ export function buildHomeView(context: HomeContext): HomeTemplateData {
     home: {
       title: context.home.title,
       intro: context.home.intro,
-      cities: [],
+      cities: (context.cities ?? []).map((city) => ({
+        name: city.name,
+        state: city.state,
+        url: `/${city.state.toLowerCase()}/${city.slug}`,
+        offerCount: city.offerCount,
+      })),
       types: [],
       recentOffers: [],
     },

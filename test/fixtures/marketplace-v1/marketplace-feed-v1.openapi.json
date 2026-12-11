@@ -1,0 +1,734 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Feed do marketplace — Imobiliária Aberta",
+    "version": "1.1",
+    "description": "Feed autenticado das ofertas que o dono do site autorizou divulgar (ADR-004).\n\nCada instalação é um site próprio: o endereço do servidor é o do site.\n\nA chave é de somente leitura e opaca: trate-a como um texto de até 255 caracteres, sem conferir prefixo nem formato. Cada conexão tem a própria chave, e desligar uma não afeta as outras. A instalação a entrega ao marketplace na conexão automática, ou o dono cria uma conexão manual no painel (Marketplace) e cola a chave no marketplace.\n\nVersionamento: o caminho leva o MAJOR; `version`, no corpo, leva MAJOR.MINOR. Um MINOR novo só acrescenta campos opcionais; ignore campos desconhecidos.\n\nValores em centavos de real; datas em ISO 8601 (UTC); campos sem valor vêm `null`.",
+    "license": {
+      "name": "Apache-2.0",
+      "identifier": "Apache-2.0"
+    }
+  },
+  "servers": [
+    {
+      "url": "https://{site}",
+      "variables": {
+        "site": {
+          "default": "imobiliaria-exemplo.test",
+          "description": "Endereço do site."
+        }
+      }
+    }
+  ],
+  "security": [
+    {
+      "feedKey": []
+    }
+  ],
+  "paths": {
+    "/api/marketplace/v1/offers": {
+      "get": {
+        "operationId": "listOffers",
+        "summary": "Ofertas divulgadas",
+        "description": "Todas as ofertas publicadas, disponíveis e marcadas para divulgação, numa resposta só. A oferta que deixa de aparecer foi retirada, ficou indisponível ou deixou de ser divulgada: retire-a do marketplace.",
+        "responses": {
+          "200": {
+            "description": "Feed completo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["version", "generatedAt", "advertiser", "offers"],
+                  "properties": {
+                    "version": {
+                      "type": "string",
+                      "pattern": "^1\\.[0-9]+$",
+                      "description": "Versão do contrato (MAJOR.MINOR). O MINOR só acrescenta campos opcionais."
+                    },
+                    "generatedAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "Momento da resposta."
+                    },
+                    "installationVersion": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "description": "Versão da Imobiliária Aberta instalada no site (X.Y.Z), para saber se a instalação está atualizada; null quando desconhecida. Desde a 1.1, opcional como todo campo de um MINOR."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "advertiser": {
+                      "type": "object",
+                      "required": ["name", "url", "creci", "whatsapp", "email"],
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "description": "Nome comercial do site."
+                        },
+                        "url": {
+                          "type": "string",
+                          "format": "uri",
+                          "description": "Endereço do site."
+                        },
+                        "creci": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "description": "Registro no CRECI da empresa ou do corretor."
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "whatsapp": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "description": "WhatsApp do site, só com dígitos e o DDI 55."
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "email": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "email",
+                              "description": "E-mail de contato do site."
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "additionalProperties": false,
+                      "description": "Quem anuncia: os contatos públicos do site."
+                    },
+                    "offers": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "propertyId",
+                          "url",
+                          "purpose",
+                          "priceCents",
+                          "currency",
+                          "condoFeeCents",
+                          "iptu",
+                          "conditions",
+                          "property",
+                          "location",
+                          "photos",
+                          "attributes",
+                          "responsible",
+                          "publishedAt",
+                          "availabilityCheckedAt",
+                          "updatedAt"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "description": "Identificador da oferta; estável enquanto ela existir."
+                          },
+                          "propertyId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "description": "Identificador do imóvel. Venda e aluguel do mesmo imóvel são duas ofertas com o mesmo propertyId."
+                          },
+                          "url": {
+                            "type": "string",
+                            "format": "uri",
+                            "description": "Página do anúncio no site, com a oferta em destaque."
+                          },
+                          "purpose": {
+                            "enum": ["sale", "rent"],
+                            "description": "Finalidade: sale (venda) ou rent (aluguel mensal)."
+                          },
+                          "priceCents": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "description": "Preço em centavos de real: total na venda, mensal no aluguel."
+                          },
+                          "currency": {
+                            "type": "string",
+                            "const": "BRL",
+                            "description": "Moeda de todos os valores: sempre real."
+                          },
+                          "condoFeeCents": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Condomínio mensal em centavos; null se não informado."
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "iptu": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": ["amountCents", "period"],
+                                "properties": {
+                                  "amountCents": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "description": "Valor do IPTU em centavos, no período informado."
+                                  },
+                                  "period": {
+                                    "enum": ["month", "year"],
+                                    "description": "Período do valor: month (mensal) ou year (anual)."
+                                  }
+                                },
+                                "additionalProperties": false,
+                                "description": "IPTU como informado; null se não informado."
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "conditions": {
+                            "type": "array",
+                            "items": {
+                              "enum": [
+                                "acceptsFinancing",
+                                "acceptsFgts",
+                                "acceptsExchange",
+                                "acceptsPets",
+                                "furnished",
+                                "suretyInsurance",
+                                "securityDeposit",
+                                "documentsOk"
+                              ],
+                              "description": "Condição marcada pelo corretor. Venda: acceptsFinancing, acceptsFgts, acceptsExchange. Aluguel: acceptsPets, furnished, suretyInsurance, securityDeposit. As duas: documentsOk."
+                            },
+                            "description": "Só as condições marcadas e válidas para a finalidade. Ausente significa não informado, nunca uma negativa."
+                          },
+                          "property": {
+                            "type": "object",
+                            "required": [
+                              "type",
+                              "title",
+                              "description",
+                              "bedrooms",
+                              "bathrooms",
+                              "parkingSpaces",
+                              "builtArea",
+                              "landArea"
+                            ],
+                            "properties": {
+                              "type": {
+                                "enum": ["house", "apartment", "land", "commercial", "rural"],
+                                "description": "Tipo: house, apartment, land, commercial ou rural."
+                              },
+                              "title": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 120,
+                                "description": "Título do anúncio."
+                              },
+                              "description": {
+                                "type": "string",
+                                "maxLength": 5000,
+                                "description": "Descrição; pode ser vazia."
+                              },
+                              "bedrooms": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "description": "Quartos."
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "bathrooms": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "description": "Banheiros."
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "parkingSpaces": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "description": "Vagas de garagem."
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "builtArea": {
+                                "anyOf": [
+                                  {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "description": "Área útil ou construída, em m², com até uma casa decimal."
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "landArea": {
+                                "anyOf": [
+                                  {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "description": "Área do terreno, em m², com até uma casa decimal."
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "location": {
+                            "type": "object",
+                            "required": [
+                              "precision",
+                              "cityCode",
+                              "city",
+                              "state",
+                              "neighborhood",
+                              "reference",
+                              "latitude",
+                              "longitude"
+                            ],
+                            "properties": {
+                              "precision": {
+                                "enum": ["city", "neighborhood", "reference", "point"],
+                                "description": "Quanto o corretor autorizou mostrar: city, neighborhood, reference ou point. Os campos acima dela vêm null."
+                              },
+                              "cityCode": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "description": "Código do IBGE do município; null em cadastro antigo."
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "city": {
+                                "type": "string",
+                                "description": "Município."
+                              },
+                              "state": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "pattern": "^[A-Z]{2}$",
+                                    "description": "Sigla da UF."
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "neighborhood": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "description": "Bairro, se autorizado."
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "reference": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "description": "Referência em texto livre (rua, ponto conhecido), se autorizada."
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "latitude": {
+                                "anyOf": [
+                                  {
+                                    "type": "number",
+                                    "minimum": -90,
+                                    "maximum": 90,
+                                    "description": "Só com precisão point."
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "longitude": {
+                                "anyOf": [
+                                  {
+                                    "type": "number",
+                                    "minimum": -180,
+                                    "maximum": 180,
+                                    "description": "Só com precisão point."
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "additionalProperties": false,
+                            "description": "Localização já cortada na precisão autorizada. Nunca há rua e número."
+                          },
+                          "photos": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": ["url", "position", "width", "height"],
+                              "properties": {
+                                "url": {
+                                  "type": "string",
+                                  "format": "uri",
+                                  "description": "Endereço público da foto no site."
+                                },
+                                "position": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "description": "Ordem na galeria; 1 é a foto principal."
+                                },
+                                "width": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "description": "Largura em pixels."
+                                },
+                                "height": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "description": "Altura em pixels."
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "description": "Galeria na ordem do anúncio; pode ser vazia."
+                          },
+                          "attributes": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": ["label", "value", "unit"],
+                              "properties": {
+                                "label": {
+                                  "type": "string",
+                                  "description": "Nome do campo, escrito pelo dono do site."
+                                },
+                                "value": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "integer"
+                                    }
+                                  ],
+                                  "description": "Valor: texto curto ou número inteiro."
+                                },
+                                "unit": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "Unidade do número (ex.: m), se houver."
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false,
+                              "description": "Campo adicional público do tipo do imóvel (ADR-007). Sem equivalente no VRSync nem no RESO."
+                            }
+                          },
+                          "responsible": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": ["name", "creci", "whatsapp"],
+                                "properties": {
+                                  "name": {
+                                    "type": "string",
+                                    "description": "Nome do corretor responsável."
+                                  },
+                                  "creci": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "description": "Registro no CRECI."
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "whatsapp": {
+                                    "type": "string",
+                                    "description": "WhatsApp só com dígitos, com o DDI 55."
+                                  }
+                                },
+                                "additionalProperties": false,
+                                "description": "Corretor responsável pelo imóvel, se estiver visível no site."
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "publishedAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "description": "Última publicação da oferta."
+                          },
+                          "availabilityCheckedAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time",
+                                "description": "Última confirmação da disponibilidade pelo corretor; null se nunca."
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "updatedAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "description": "Mudança mais recente da oferta, do imóvel, das fotos ou dos campos."
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "description": "Todas as ofertas publicadas, disponíveis e marcadas para divulgação, das mais recentes às mais antigas. Oferta que sai da lista deve sair do marketplace."
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "example": {
+                  "version": "1.1",
+                  "generatedAt": "2026-12-03T14:30:00.000Z",
+                  "installationVersion": "0.3.0",
+                  "advertiser": {
+                    "name": "Imobiliária Exemplo",
+                    "url": "https://imobiliaria-exemplo.test/",
+                    "creci": "J-00000",
+                    "whatsapp": "5573999990000",
+                    "email": "contato@imobiliaria-exemplo.test"
+                  },
+                  "offers": [
+                    {
+                      "id": "6f1c2a7e-0000-4000-8000-000000000101",
+                      "propertyId": "6f1c2a7e-0000-4000-8000-000000000001",
+                      "url": "https://imobiliaria-exemplo.test/imoveis/6f1c2a7e-0000-4000-8000-000000000001?finalidade=sale",
+                      "purpose": "sale",
+                      "priceCents": 68000000,
+                      "currency": "BRL",
+                      "condoFeeCents": 65000,
+                      "iptu": {
+                        "amountCents": 180000,
+                        "period": "year"
+                      },
+                      "conditions": ["acceptsFinancing", "acceptsFgts", "documentsOk"],
+                      "property": {
+                        "type": "apartment",
+                        "title": "Apartamento de 3 quartos perto da praia",
+                        "description": "Apartamento ventilado, com varanda, suíte e duas vagas, a cinco minutos a pé da praia.",
+                        "bedrooms": 3,
+                        "bathrooms": 2,
+                        "parkingSpaces": 2,
+                        "builtArea": 92.5,
+                        "landArea": null
+                      },
+                      "location": {
+                        "precision": "neighborhood",
+                        "cityCode": 2925303,
+                        "city": "Porto Seguro",
+                        "state": "BA",
+                        "neighborhood": "Centro",
+                        "reference": null,
+                        "latitude": null,
+                        "longitude": null
+                      },
+                      "photos": [
+                        {
+                          "url": "https://imobiliaria-exemplo.test/fotos/0f9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c.jpg",
+                          "position": 1,
+                          "width": 2048,
+                          "height": 1365
+                        }
+                      ],
+                      "attributes": [
+                        {
+                          "label": "Distância da praia",
+                          "value": 400,
+                          "unit": "m"
+                        }
+                      ],
+                      "responsible": null,
+                      "publishedAt": "2026-11-20T13:00:00.000Z",
+                      "availabilityCheckedAt": "2026-12-01T12:00:00.000Z",
+                      "updatedAt": "2026-12-01T12:00:00.000Z"
+                    },
+                    {
+                      "id": "6f1c2a7e-0000-4000-8000-000000000102",
+                      "propertyId": "6f1c2a7e-0000-4000-8000-000000000001",
+                      "url": "https://imobiliaria-exemplo.test/imoveis/6f1c2a7e-0000-4000-8000-000000000001?finalidade=rent",
+                      "purpose": "rent",
+                      "priceCents": 320000,
+                      "currency": "BRL",
+                      "condoFeeCents": 65000,
+                      "iptu": null,
+                      "conditions": ["furnished", "securityDeposit"],
+                      "property": {
+                        "type": "apartment",
+                        "title": "Apartamento de 3 quartos perto da praia",
+                        "description": "Apartamento ventilado, com varanda, suíte e duas vagas, a cinco minutos a pé da praia.",
+                        "bedrooms": 3,
+                        "bathrooms": 2,
+                        "parkingSpaces": 2,
+                        "builtArea": 92.5,
+                        "landArea": null
+                      },
+                      "location": {
+                        "precision": "neighborhood",
+                        "cityCode": 2925303,
+                        "city": "Porto Seguro",
+                        "state": "BA",
+                        "neighborhood": "Centro",
+                        "reference": null,
+                        "latitude": null,
+                        "longitude": null
+                      },
+                      "photos": [],
+                      "attributes": [],
+                      "responsible": {
+                        "name": "Corretora Exemplo",
+                        "creci": "F-00000",
+                        "whatsapp": "5573988880000"
+                      },
+                      "publishedAt": "2026-11-25T09:00:00.000Z",
+                      "availabilityCheckedAt": null,
+                      "updatedAt": "2026-11-25T09:00:00.000Z"
+                    },
+                    {
+                      "id": "6f1c2a7e-0000-4000-8000-000000000201",
+                      "propertyId": "6f1c2a7e-0000-4000-8000-000000000002",
+                      "url": "https://imobiliaria-exemplo.test/imoveis/6f1c2a7e-0000-4000-8000-000000000002?finalidade=sale",
+                      "purpose": "sale",
+                      "priceCents": 11990050,
+                      "currency": "BRL",
+                      "condoFeeCents": null,
+                      "iptu": null,
+                      "conditions": [],
+                      "property": {
+                        "type": "land",
+                        "title": "Terreno plano com 450 m²",
+                        "description": "",
+                        "bedrooms": null,
+                        "bathrooms": null,
+                        "parkingSpaces": null,
+                        "builtArea": null,
+                        "landArea": 450
+                      },
+                      "location": {
+                        "precision": "point",
+                        "cityCode": 2925303,
+                        "city": "Porto Seguro",
+                        "state": "BA",
+                        "neighborhood": "Village",
+                        "reference": "Rua Exemplo, perto da praça",
+                        "latitude": -16.4321,
+                        "longitude": -39.0654
+                      },
+                      "photos": [],
+                      "attributes": [],
+                      "responsible": null,
+                      "publishedAt": "2026-10-02T18:45:00.000Z",
+                      "availabilityCheckedAt": "2026-11-30T10:15:00.000Z",
+                      "updatedAt": "2026-11-30T10:15:00.000Z"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Chave ausente, desconhecida ou revogada, ou conexão desligada pelo dono do site. Retire do marketplace as ofertas deste site.",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Sempre `Bearer realm=\"marketplace\", error=\"invalid_token\"`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "const": "invalid_token",
+                      "description": "Chave ausente, desconhecida ou revogada. Remova as ofertas deste site."
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "example": {
+                  "error": "invalid_token"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Mais de 60 consultas por minuto com a mesma chave. Espere os segundos de `retry-after`."
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "feedKey": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Chave do feed no cabeçalho `Authorization: Bearer <chave>`. Nunca é aceita na URL."
+      }
+    }
+  }
+}

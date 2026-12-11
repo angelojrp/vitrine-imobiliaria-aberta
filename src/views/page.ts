@@ -4,6 +4,8 @@
  * catálogo reprova o teste de renderização.
  */
 
+import { escapeHtml, renderHead } from "../seo/head.js";
+
 export interface LinkView {
   label: string;
   url: string;
@@ -55,34 +57,51 @@ export interface PageContext {
   connectUrl?: string | null;
   /** Identidade já resolvida do tema (buildPresentation). */
   site: SiteView;
+  /** Origem pública (PUBLIC_URL, sem barra final), base das canônicas; null sem ela. */
+  publicUrl?: string | null;
 }
 
-const HTML_ESCAPES: Record<string, string> = {
-  "&": "&amp;",
-  "<": "&lt;",
-  ">": "&gt;",
-  '"': "&quot;",
-  "'": "&#39;",
-};
+export { escapeHtml };
 
-export function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, (char) => HTML_ESCAPES[char] ?? char);
+/** O que cada página decide sobre os seus metadados (ADR-004); o resto vem do contexto. */
+export interface PageSeo {
+  /** URL absoluta da canônica; sem ela, a própria página (origem pública + caminho). */
+  canonicalUrl?: string;
+  /** `noindex, follow`; a canônica continua, apontando para a página indexável. */
+  noindex?: boolean;
+  /** Imagem do Open Graph (https). */
+  imageUrl?: string | null;
+  ogType?: "website" | "article";
+  jsonLd?: Record<string, unknown> | null;
+  /** Sem canônica: páginas de status e de retorno de fluxo, que não são indexadas. */
+  noCanonical?: boolean;
 }
 
-/** Metadados do <head>. A canônica, o Open Graph e o JSON-LD chegam com as ofertas. */
-function buildHeadHtml(site: SiteView, description: string | null): string {
-  const text = description ?? site.tagline;
-  return text ? `<meta name="description" content="${escapeHtml(text)}">` : "";
-}
+const DEFAULT_DESCRIPTION = "Ofertas de imóveis direto dos sites dos corretores da região.";
 
 export function buildPageView(
   context: PageContext,
   title: string,
   description: string | null = null,
+  seo: PageSeo = {},
 ): PageView {
+  const canonicalUrl = seo.noCanonical
+    ? null
+    : (seo.canonicalUrl ??
+      (context.publicUrl ? `${context.publicUrl}${context.currentPath}` : null));
+  const headHtml = renderHead({
+    title,
+    siteName: context.site.name,
+    description: description ?? context.site.tagline ?? DEFAULT_DESCRIPTION,
+    canonicalUrl,
+    noindex: seo.noindex ?? false,
+    imageUrl: seo.imageUrl ?? null,
+    ogType: seo.ogType ?? "website",
+    jsonLd: seo.jsonLd ?? null,
+  });
   return {
     site: context.site,
-    seo: { title, headHtml: buildHeadHtml(context.site, description) },
+    seo: { title, headHtml },
     nav: {
       homeUrl: "/",
       searchUrl: "/busca",

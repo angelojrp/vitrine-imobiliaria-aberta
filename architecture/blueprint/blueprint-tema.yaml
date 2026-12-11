@@ -14,19 +14,19 @@ description: >
   do THEME_DIR, o theme.json, o catálogo de templates sobrescrevíveis, os
   modelos de visão, os filtros Liquid, os estáticos, os limites de segurança e
   a acessibilidade do tema padrão. A #9 confirmou o catálogo como a versão 1.0
-  da API. Os templates e modelos das páginas de busca, oferta e oferta retirada
-  já fazem parte da 1.0 e entram com a #6. A #33 subiu a API para 1.1: páginas
-  de conexão dos sites (ADR-008), páginas legais do tema e os campos novos de
-  legal e nav. O catálogo só muda pelas regras de versão.
+  da API. A #33 subiu a API para 1.1: páginas de conexão dos sites (ADR-008),
+  páginas legais do tema e os campos novos de legal e nav. A #7 subiu para 1.2
+  (oferta e oferta retirada) e a #6 para 1.3 (busca). O catálogo só muda pelas
+  regras de versão.
 
 # ─────────────────────────────────────────────────────────────────────────────
 # VERSÃO DA API DO TEMA
 # ─────────────────────────────────────────────────────────────────────────────
 
 theme_api:
-  status: implemented # #9; 1.1 na #33
+  status: implemented # #9; 1.1 na #33; 1.2 na #7; 1.3 na #6
   module: src/theme/api.ts
-  version: "1.1"
+  version: "1.3"
   rules:
     - "Acrescentar template, campo ou filtro: sobe o MINOR."
     - "Remover, renomear, mudar tipo ou sentido de campo, template ou filtro: sobe o MAJOR e exige versão maior da vitrine."
@@ -36,6 +36,8 @@ theme_api:
     - "As notas de cada versão listam os templates embutidos que mudaram."
     - "Campo de modelo de visão fora deste catálogo reprova os testes de renderização."
   changelog:
+    "1.3": "#6: template search (/busca e as páginas por município e tipo) com os modelos de visão search e OfferCard; partials offer-card e pagination; partials/search-form passa a receber search e mostrar os filtros; home.cities passa a vir preenchido. gone.cityUrl e gone.typeUrl passam a apontar para a busca do mesmo município e tipo. Embutidos que mudaram: partials/search-form.liquid e assets/base.css (filtros, lista de ofertas e paginação)."
+    "1.2": "#7: templates offer e gone com os modelos de visão offer e gone (já previstos no catálogo); partials gallery e contact; buildPageView aceita HTML extra no head (a canônica da oferta em seo.headHtml). Embutidos que mudaram: assets/base.css (galeria, página da oferta, botão secundário)."
     "1.1": "#33 (ADR-008): templates connect, connect-redirect e connect-result; templates só do tema legal/privacy e legal/adhesion-terms; page.site.legal.adhesionTermsUrl; page.nav.connectUrl; theme.json legal.adhesionTermsUrl e legal.adhesionTermsVersion. Embutidos que mudaram: partials/footer.liquid (links de /conectar e do termo de adesão) e assets/base.css (avisos e formulário de conexão)."
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -84,13 +86,13 @@ theme_json:
 # ─────────────────────────────────────────────────────────────────────────────
 
 templates:
-  status: planned # #9 implementou layout, home, not-found, error e os partials header, footer e search-form; a #33, connect, connect-redirect, connect-result e as páginas legais; os demais entram com a #6
+  status: implemented # #9 implementou layout, home, not-found, error e os partials header, footer e search-form; a #33, connect, connect-redirect, connect-result e as páginas legais; a #7, offer, gone e os partials gallery e contact; a #6, search e os partials offer-card e pagination
   pages:
     layout.liquid: "estrutura comum (head, header, main, footer); recebe page"
     home.liquid: "início; recebe page e home"
-    search.liquid: "(planned: #6) busca e páginas de município e município + tipo; recebe page e search"
-    offer.liquid: "(planned: #6) página da oferta; recebe page e offer"
-    gone.liquid: "(planned: #6) oferta retirada (410); recebe page e gone"
+    search.liquid: "(1.3, #6) busca em /busca e páginas por município e município + tipo; recebe page e search"
+    offer.liquid: "(1.2, #7) página da oferta em /imovel/<slug>; recebe page e offer"
+    gone.liquid: "(1.2, #7) oferta retirada (410); recebe page e gone"
     not-found.liquid: "404; recebe page"
     error.liquid: "erro inesperado (500); recebe page, sem detalhes internos; se o template falhar, a vitrine responde texto puro"
     connect.liquid: "(1.1) /conectar: formulário com o endereço do site e o aceite do termo, confirmação quando o endereço vem da instalação (?site=) e as recusas; recebe page e connect"
@@ -102,11 +104,11 @@ templates:
   partials:
     partials/header.liquid: "cabeçalho; recebe page (via render)"
     partials/footer.liquid: "rodapé, contatos do operador, links legais e selo; recebe page"
-    partials/search-form.liquid: "formulário de busca; respeita page.search.textEnabled; recebe page (os filtros entram com a #6)"
-    partials/offer-card.liquid: "(planned: #6) cartão de oferta na lista"
-    partials/pagination.liquid: "(planned: #6) anterior e próxima (keyset)"
-    partials/gallery.liquid: "(planned: #6) galeria de fotos da oferta"
-    partials/contact.liquid: "(planned: #6) botões de contato da oferta"
+    partials/search-form.liquid: "formulário de busca; respeita page.search.textEnabled; recebe page e, na página de busca (1.3), search, o que mostra também os filtros de município, tipo, finalidade, preço e ordenação"
+    partials/offer-card.liquid: "(1.3, #6) cartão de oferta na lista; recebe offer (um OfferCard, via render)"
+    partials/pagination.liquid: "(1.3, #6) anterior e próxima (keyset); recebe pagination (via render)"
+    partials/gallery.liquid: "(1.2, #7) galeria de fotos da oferta; recebe photos e title (via render)"
+    partials/contact.liquid: "(1.2, #7) contato direto: responsável, anunciante, WhatsApp e link do site do corretor; recebe offer (via render)"
   not_overridable:
     - "templates/panel/** (painel do operador)"
     - "sitemap.xml e robots.txt (gerados pela vitrine)"
@@ -116,7 +118,7 @@ templates:
 # ─────────────────────────────────────────────────────────────────────────────
 
 view_models:
-  status: planned # #9 implementou page e home (src/views/) e o teste que os compara com este catálogo; search, OfferCard, offer e gone entram com a #6
+  status: implemented # #9 implementou page e home (src/views/) e o teste que os compara com este catálogo; a #7, offer e gone (src/views/offer.ts, test/offer-page.test.ts); a #6, search e OfferCard (src/views/search.ts, test/theme-routes.test.ts)
   conventions:
     - "Nomes em inglês, camelCase; datas como string ISO e também formatadas (field e fieldLabel)."
     - "Dinheiro já formatado em pt-BR (priceLabel) e também em centavos (priceCents)."
@@ -125,23 +127,28 @@ view_models:
     - "URLs de contato e de navegação vêm prontas e validadas."
   page:
     site: "name, tagline, logoUrl, faviconUrl, stylesheetUrls[], footer{text, links[]}, operator{name, email, whatsappUrl, url}, legal{privacyUrl, termsUrl, adhesionTermsUrl}, madeWithBadge"
-    seo: "title, headHtml (meta, canônica, Open Graph, robots e JSON-LD; a #9 monta só a meta description, o resto entra com a #8)"
+    seo: "title, headHtml (meta description, canônica, robots, Open Graph e JSON-LD, montados pela vitrine, #8)"
     nav: "homeUrl, searchUrl, connectUrl (/conectar ou null, 1.1), currentPath"
     search: "textEnabled"
   home:
     title: "título da página inicial (theme.json home.title)"
     intro: "introdução da página inicial | null (theme.json home.intro)"
-    cities: "[{name, state, url, offerCount}] com oferta visível"
+    cities: "[{name, state, url, offerCount}] com oferta visível (1.3: preenchido; url é /<uf>/<municipio>)"
     types: "[{type, label, url}]"
     recentOffers: "[OfferCard]"
   search:
     filters: "city{code, name, state} | null, type | null, purpose | null, priceMin | null, priceMax | null, q | null, sort"
-    options: "cities[{code, name, state, selected}], types[], purposes[], sorts[]"
+    options: "cities[{code, name, state, selected}], types[{value, label, selected}], purposes[{value, label, selected}], sorts[{value, label, selected}]"
     heading: "título da página (ex.: 'Apartamentos em Campinas - SP')"
     results: "[OfferCard]"
     suggestions: "[OfferCard] da busca por similaridade, quando results está vazio"
     pagination: "prevUrl | null, nextUrl | null"
     isEmpty: "boolean"
+    rules:
+      - "type, purpose e sort trazem o valor da URL (casas, apartamentos, terrenos, comerciais, rurais; venda, aluguel; recentes, menor-preco, maior-preco, relevancia); priceMin e priceMax são reais inteiros."
+      - "options.cities traz só municípios com oferta visível; options.sorts só traz relevancia quando há texto, e a primeira opção (a ordem padrão: relevância com texto, recentes sem) vem com value vazio, para um texto novo cair na relevância; sem busca textual (page.search.textEnabled falso), q é sempre null."
+      - "prevUrl e nextUrl já vêm prontos e com os filtros; o cursor é opaco."
+      - "O cartão nunca mostra localização mais precisa que a do feed (location.precision)."
   OfferCard:
     fields: "url, title, typeLabel, purposeLabel, priceLabel, priceCents, cityName, state, neighborhood | null, bedrooms | null, builtArea | null, photo{url, width, height, alt} | null, advertiserName, updatedAtLabel"
   offer:
@@ -149,8 +156,12 @@ view_models:
     rules:
       - "location nunca traz precisão maior que a informada; latitude e longitude só com precision point."
       - "contact.listingUrl é sempre a url da oferta no site do corretor; whatsappUrl é do responsável ou do anunciante; nunca da vitrine."
+      - "Sem responsible, o template mostra advertiser (nome e CRECI). description e conditions desconhecidas não aparecem; photos só com https; os modelos nunca trazem o payload cru."
+      - "page.seo.headHtml da oferta traz a canônica na url da oferta no site do corretor (ADR-004); traz também Open Graph e o JSON-LD RealEstateListing (#8), sem mudar os campos do modelo."
   gone:
     fields: "searchUrl, cityUrl | null, typeUrl | null"
+    rules:
+      - "cityUrl e typeUrl (1.3) levam à busca do mesmo município e do mesmo tipo; cityUrl é null quando o município da oferta não foi resolvido."
   connect: # 1.1 (#33)
     fields: "available, marketplaceName, formAction, site | null, confirmHost | null, terms{url, version} | null, error{title, message, hint} | null"
     rules:
@@ -210,11 +221,11 @@ security:
 # ─────────────────────────────────────────────────────────────────────────────
 
 accessibility:
-  status: implemented # #9; as fotos (alt, width, height) entram com a #6
+  status: implemented # #9; as fotos (alt, width, height) na #7 e na #6
   module: src/theme/contrast.ts
   rules:
     - "Contraste WCAG AA no tema padrão (critério da #9); as cores do theme.json que reprovam o contraste geram aviso no log."
     - "Foco visível, ordem de tabulação lógica, rótulos em todos os campos do formulário."
-    - "Páginas funcionam sem JavaScript e são legíveis no celular (#6)."
+    - "Páginas funcionam sem JavaScript e são legíveis no celular (#6: a busca é um GET comum, com grade que se ajusta à largura)."
     - "Fotos com alt montado pela vitrine (título e posição) e width/height declarados."
     - "lang=pt-BR no documento."

@@ -26,6 +26,7 @@ export const AUDIT_ACTIONS = {
   "site.suspended": "Conexão suspensa",
   "site.reactivated": "Conexão reativada",
   "site.ended": "Conexão encerrada",
+  "site.ended_by_feed": "Conexão encerrada pelo feed (chave recusada)",
   "site.key_revoked": "Chave revogada na instalação",
   "site.revocation_failed": "Revogação da chave sem sucesso",
   "site.read_requested": "Leitura imediata pedida",

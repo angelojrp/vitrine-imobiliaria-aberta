@@ -9,6 +9,7 @@ import type { Keyring } from "./crypto/keyring.js";
 import type { Db } from "./db/client.js";
 import { LOG_SERIALIZERS } from "./logger.js";
 import type { SafeFetch } from "./net/safe-fetch.js";
+import { DEFAULT_SITE_STALE_AFTER_MS } from "./offers/visibility.js";
 import { panelCookieNames } from "./routes/panel/context.js";
 import { panelRoutes } from "./routes/panel/index.js";
 import { connectionStatusRoutes } from "./routes/public/connection-status.js";
@@ -16,9 +17,14 @@ import { connectionRoutes } from "./routes/public/connections.js";
 import { healthRoutes } from "./routes/public/health.js";
 import { homeRoutes } from "./routes/public/home.js";
 import { legalRoutes } from "./routes/public/legal.js";
+import { offerRoutes } from "./routes/public/offer.js";
+import { searchRoutes } from "./routes/public/search.js";
+import { seoRoutes } from "./routes/public/seo.js";
 import { themeRoutes } from "./routes/public/theme.js";
+import { CityList } from "./search/query.js";
 import { Csrf } from "./security/csrf.js";
 import { registerSecurityHeaders } from "./security/headers.js";
+import { Sitemap } from "./seo/sitemap.js";
 import { createPublicEngine } from "./theme/engine.js";
 import { type LoadedTheme, loadTheme } from "./theme/identity.js";
 import { BUILTIN_ASSETS, BUILTIN_ASSETS_PREFIX, buildPresentation } from "./theme/presentation.js";
@@ -34,6 +40,12 @@ export interface ConnectionDependencies {
   publicUrl: string;
   approval: ConnectionApproval;
   marketplace: MarketplaceConfig;
+  /** SITE_STALE_AFTER: as páginas públicas escondem as ofertas do site parado (ADR-003). */
+  siteStaleAfterMs?: number;
+  /** AVAILABILITY_MAX_AGE: a regra de visibilidade esconde a oferta com disponibilidade velha (#6). */
+  availabilityMaxAgeMs?: number;
+  /** Validade da lista de municípios em memória (ms); sem ela, a lista é lida a cada pedido. */
+  cityListCacheMs?: number;
   /** Relógio (testes). */
   now?: () => Date;
 }
@@ -50,13 +62,15 @@ export interface PanelDependencies {
   safeFetch?: SafeFetch;
   /** CONNECTION_APPROVAL, mostrado na lista de sites (padrão manual). */
   approval?: ConnectionApproval;
+  /** SITE_STALE_AFTER, para o painel dizer que as ofertas de um site parado sumiram. */
+  siteStaleAfterMs?: number;
   /** Relógio (testes). */
   now?: () => Date;
 }
 
 export interface AppDependencies {
   config: Pick<Config, "logLevel" | "themeDir" | "searchTextEnabled" | "publicUrlIsHttps"> &
-    Partial<Pick<Config, "trustProxy">>;
+    Partial<Pick<Config, "trustProxy" | "publicUrl" | "robotsDisallowAll">>;
   /** Confere se o banco responde (usado pelo /healthz). */
   checkDatabase: () => Promise<boolean>;
   /** Tema já carregado (testes); por padrão, lido de config.themeDir. */
@@ -132,6 +146,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
   });
 
   const connections = deps.connections;
+  let cities: CityList | null = null;
   const availability = connections
     ? resolveMarketplace({
         publicUrl: connections.publicUrl,
@@ -148,8 +163,12 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     );
   }
   const connectUrl = availability?.available ? CONNECT_PATH : null;
+  // Base das canônicas, do Open Graph e do sitemap (ADR-004).
+  const publicUrl =
+    deps.config.publicUrl ?? connections?.publicUrl ?? deps.panel?.publicUrl ?? null;
   const pageContext = (currentPath: string): PageContext => ({
     currentPath,
+    publicUrl,
     searchTextEnabled: deps.config.searchTextEnabled,
     site: presentation.site,
     connectUrl,
@@ -162,7 +181,14 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     currentPath: string,
   ): Promise<string | null> => {
     try {
-      const page = buildPageView(pageContext(currentPath), title);
+      const page = buildPageView(
+        pageContext(currentPath),
+        title,
+        template === "error"
+          ? "Algo deu errado. Tente de novo em alguns instantes."
+          : "A página que você procurou não existe ou saiu do ar.",
+        { noindex: true, noCanonical: true },
+      );
       return await engine.renderFile(template, { page });
     } catch (err) {
       app.log.error({ err }, "falha ao renderizar a página de status");
@@ -247,7 +273,6 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     themeStatic: theme.staticDir,
     builtinAssets: BUILTIN_ASSETS,
   });
-  await app.register(homeRoutes, { engine, presentation, pageContext });
   await app.register(legalRoutes, { engine, pageContext, pages: theme.legalPages });
   if (connections && availability) {
     await app.register(connectionRoutes, {
@@ -267,9 +292,52 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     });
   }
   if (connections) {
+    const staleAfterMs = connections.siteStaleAfterMs ?? DEFAULT_SITE_STALE_AFTER_MS;
+    const availabilityMaxAgeMs = connections.availabilityMaxAgeMs;
+    const clock = connections.now;
+    // A regra única de visibilidade (src/offers/visibility.ts), com a configuração e o relógio.
+    const visibility = () => ({
+      staleAfterMs,
+      ...(availabilityMaxAgeMs !== undefined ? { availabilityMaxAgeMs } : {}),
+      ...(clock ? { now: clock() } : {}),
+    });
+    cities = new CityList(connections.db, visibility, connections.cityListCacheMs ?? 0);
+    await app.register(searchRoutes, {
+      db: connections.db,
+      engine,
+      pageContext,
+      visibility,
+      cities,
+      searchTextEnabled: deps.config.searchTextEnabled,
+    });
+    await app.register(offerRoutes, { db: connections.db, engine, pageContext, visibility });
     // O status responde mesmo sem a conexão de novos sites disponível.
     await app.register(connectionStatusRoutes, { db: connections.db });
   }
+  let sitemap: Sitemap | null = null;
+  if (connections && publicUrl) {
+    const staleAfterMs = connections.siteStaleAfterMs ?? DEFAULT_SITE_STALE_AFTER_MS;
+    const clock = connections.now;
+    sitemap = new Sitemap(
+      connections.db,
+      () => ({
+        staleAfterMs,
+        ...(connections.availabilityMaxAgeMs !== undefined
+          ? { availabilityMaxAgeMs: connections.availabilityMaxAgeMs }
+          : {}),
+        ...(clock ? { now: clock() } : {}),
+      }),
+      connections.cityListCacheMs ?? 0,
+    );
+  }
+  if (publicUrl) {
+    await app.register(seoRoutes, {
+      publicUrl,
+      disallowAll: deps.config.robotsDisallowAll ?? false,
+      sitemap,
+    });
+  }
+  await app.register(homeRoutes, { engine, presentation, pageContext, cities });
   if (panel && csrf) {
     await app.register(panelRoutes, {
       db: panel.db,
@@ -282,6 +350,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
       themeWarnings: theme.warnings,
       now: panelNow,
       approval: panel.approval ?? "manual",
+      siteStaleAfterMs: panel.siteStaleAfterMs ?? DEFAULT_SITE_STALE_AFTER_MS,
       revocation: panel.safeFetch
         ? {
             db: panel.db,

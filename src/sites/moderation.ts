@@ -2,6 +2,7 @@ import { asc, eq, inArray, sql } from "drizzle-orm";
 import { type Actor, type AuditAction, recordAudit } from "../audit/log.js";
 import type { Db } from "../db/client.js";
 import { type ConnectionStatus, siteConnections } from "../db/schema.js";
+import { retireAllSiteOffers } from "../offers/store.js";
 import { CLOSED_STATUSES, isReadable, MAX_STATUS_MESSAGE } from "./states.js";
 
 /**
@@ -104,8 +105,9 @@ export interface StatusChange {
 
 /**
  * Muda o estado da conexão. Recusar e encerrar param a leitura (sem next_read_at e
- * sem concessão) e marcam a revogação pendente; quem chama tenta revogar em seguida.
- * Reativar agenda leitura imediata.
+ * sem concessão), retiram todas as ofertas como marcadores na mesma transação (ADR-003,
+ * item 2) e marcam a revogação pendente; quem chama tenta revogar em seguida.
+ * Suspender só esconde as ofertas. Reativar agenda leitura imediata.
  */
 export async function changeStatus(
   db: Db,
@@ -141,6 +143,7 @@ export async function changeStatus(
         ...(action === "reactivate" ? { nextReadAt: now } : {}),
       })
       .where(eq(siteConnections.id, site.id));
+    const offersRemoved = closing ? await retireAllSiteOffers(tx, site.id, now) : 0;
     await recordAudit(tx, {
       actor: requester,
       action: transition.audit,
@@ -150,6 +153,7 @@ export async function changeStatus(
         previousStatus: site.status,
         status: transition.to,
         withMessage: message !== null,
+        ...(closing ? { offersRemoved } : {}),
       },
       at: now,
     });
@@ -196,8 +200,9 @@ export async function requestReadNow(
 
 /**
  * Remove o registro de uma conexão recusada ou encerrada (ADR-003, item 2): o site e,
- * com a #5, as ofertas, os marcadores e o histórico de leituras. Com a revogação ainda
- * pendente, a chave cifrada é necessária para tentar de novo, e a remoção espera.
+ * pela chave estrangeira em cascata, os marcadores das ofertas (#44) e o histórico de
+ * leituras (#5). Com a revogação ainda pendente, a chave cifrada é
+ * necessária para tentar de novo, e a remoção espera.
  * A auditoria guarda só o id e o domínio.
  */
 export async function deleteSite(

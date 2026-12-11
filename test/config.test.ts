@@ -33,9 +33,19 @@ describe("loadConfig", () => {
       logLevel: "info",
       themeDir: null,
       searchTextEnabled: true,
+      robotsDisallowAll: false,
       masterKeys: [{ id: "k1", key: masterKey }],
       masterKeyActive: "k1",
       feedAllowPrivate: false,
+      feed: { timeoutMs: 30_000, maxResponseBytes: 20 * 1024 * 1024, maxOfferBytes: 256 * 1024 },
+      queue: { readIntervalMs: 30 * 60_000, concurrency: 4 },
+      retention: {
+        siteStaleAfterMs: 72 * 3_600_000,
+        siteStaleRetireAfterMs: 30 * 24 * 3_600_000,
+        tombstoneRetentionDays: 180,
+        readLogRetentionDays: 30,
+      },
+      availabilityMaxAgeMs: 30 * 24 * 3_600_000,
       connectionApproval: "manual",
       marketplace: { name: null, regionStates: [], regionCities: [] },
       trustProxy: [],
@@ -50,6 +60,21 @@ describe("loadConfig", () => {
       /AUTH_MODE: o modo oidc ainda não está disponível/,
     );
     expect(() => loadConfig({ ...base, AUTH_MODE: "ldap" })).toThrow(/AUTH_MODE: use local/);
+  });
+
+  it("AVAILABILITY_MAX_AGE aceita de 1d a 365d, com padrão de 30 dias", () => {
+    expect(loadConfig({ ...base, AVAILABILITY_MAX_AGE: "7d" }).availabilityMaxAgeMs).toBe(
+      7 * 24 * 3_600_000,
+    );
+    expect(() => loadConfig({ ...base, AVAILABILITY_MAX_AGE: "2h" })).toThrow(
+      /AVAILABILITY_MAX_AGE: use de 1d a 365d/,
+    );
+    expect(() => loadConfig({ ...base, AVAILABILITY_MAX_AGE: "400d" })).toThrow(
+      /AVAILABILITY_MAX_AGE/,
+    );
+    expect(() => loadConfig({ ...base, AVAILABILITY_MAX_AGE: "muito" })).toThrow(
+      /AVAILABILITY_MAX_AGE/,
+    );
   });
 
   it("AUDIT_RETENTION_DAYS aceita de 1 a 3650 dias", () => {
@@ -197,6 +222,29 @@ describe("loadConfig", () => {
       FEED_ALLOW_PRIVATE: "true",
     });
     expect(local.feedAllowPrivate).toBe(true);
+  });
+
+  it("lê os limites do feed com unidade e recusa fora da faixa sem ecoar o valor", () => {
+    expect(
+      loadConfig({
+        ...base,
+        FEED_TIMEOUT: "10s",
+        FEED_MAX_RESPONSE_BYTES: "5MB",
+        FEED_MAX_OFFER_BYTES: "128KB",
+      }).feed,
+    ).toEqual({ timeoutMs: 10_000, maxResponseBytes: 5 * 1024 * 1024, maxOfferBytes: 128 * 1024 });
+    expect(
+      problemsOf({
+        ...base,
+        FEED_TIMEOUT: "30",
+        FEED_MAX_RESPONSE_BYTES: "1GB",
+        FEED_MAX_OFFER_BYTES: "1B",
+      }),
+    ).toEqual([
+      "FEED_TIMEOUT: use de 1s a 10m (ex.: 30s)",
+      "FEED_MAX_RESPONSE_BYTES: use de 1KB a 512MB (ex.: 20MB)",
+      "FEED_MAX_OFFER_BYTES: use de 1KB a 16MB (ex.: 256KB)",
+    ]);
   });
 
   it("TRUST_PROXY aceita endereços e faixas", () => {

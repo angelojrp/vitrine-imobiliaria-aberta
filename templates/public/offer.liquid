@@ -1,0 +1,84 @@
+{% layout "layout" %}
+{% block content %}
+<article class="offer">
+  <header class="offer-header">
+    <p class="offer-kind">{{ offer.typeLabel }}{% if offer.purposeLabel %} · {{ offer.purposeLabel }}{% endif %}</p>
+    <h1>{{ offer.title }}</h1>
+    <p class="offer-price">{{ offer.priceLabel }}</p>
+    {%- if offer.condoFeeLabel or offer.iptuLabel %}
+    <p class="offer-costs">
+      {%- if offer.condoFeeLabel %}Condomínio: {{ offer.condoFeeLabel }}{% endif %}
+      {%- if offer.condoFeeLabel and offer.iptuLabel %} · {% endif %}
+      {%- if offer.iptuLabel %}IPTU: {{ offer.iptuLabel }}{% endif %}
+    </p>
+    {%- endif %}
+  </header>
+
+  {% render "partials/gallery", photos: offer.photos, title: offer.title %}
+
+  <div class="offer-layout">
+    <div class="offer-main">
+      {%- if offer.description %}
+      <section aria-labelledby="oferta-descricao">
+        <h2 id="oferta-descricao">Descrição</h2>
+        <p class="offer-description">{{ offer.description }}</p>
+      </section>
+      {%- endif %}
+
+      {%- assign f = offer.features %}
+      {%- if f.bedrooms != nil or f.bathrooms != nil or f.parkingSpaces != nil or f.builtArea != nil or f.landArea != nil %}
+      <section aria-labelledby="oferta-caracteristicas">
+        <h2 id="oferta-caracteristicas">Características</h2>
+        <ul class="offer-features">
+          {%- if f.bedrooms != nil %}<li>{{ f.bedrooms | pluralize: "quarto", "quartos" }}</li>{% endif %}
+          {%- if f.bathrooms != nil %}<li>{{ f.bathrooms | pluralize: "banheiro", "banheiros" }}</li>{% endif %}
+          {%- if f.parkingSpaces != nil %}<li>{{ f.parkingSpaces | pluralize: "vaga", "vagas" }}</li>{% endif %}
+          {%- if f.builtArea != nil %}<li>Área construída: {{ f.builtArea | area }}</li>{% endif %}
+          {%- if f.landArea != nil %}<li>Área do terreno: {{ f.landArea | area }}</li>{% endif %}
+          {%- for attribute in offer.attributes %}
+          <li>{{ attribute.label }}: {{ attribute.value }}{% if attribute.unit %} {{ attribute.unit }}{% endif %}</li>
+          {%- endfor %}
+        </ul>
+      </section>
+      {%- elsif offer.attributes.size > 0 %}
+      <section aria-labelledby="oferta-caracteristicas">
+        <h2 id="oferta-caracteristicas">Características</h2>
+        <ul class="offer-features">
+          {%- for attribute in offer.attributes %}
+          <li>{{ attribute.label }}: {{ attribute.value }}{% if attribute.unit %} {{ attribute.unit }}{% endif %}</li>
+          {%- endfor %}
+        </ul>
+      </section>
+      {%- endif %}
+
+      {%- if offer.conditions.size > 0 %}
+      <section aria-labelledby="oferta-condicoes">
+        <h2 id="oferta-condicoes">Condições</h2>
+        <ul class="offer-features">
+          {%- for condition in offer.conditions %}<li>{{ condition.label }}</li>{% endfor %}
+        </ul>
+      </section>
+      {%- endif %}
+
+      <section aria-labelledby="oferta-localizacao">
+        <h2 id="oferta-localizacao">Localização</h2>
+        <p>
+          {%- if offer.location.neighborhood %}{{ offer.location.neighborhood }}, {% endif -%}
+          {{ offer.location.cityName }}{% if offer.location.state %} - {{ offer.location.state }}{% endif %}
+        </p>
+        {%- if offer.location.reference %}<p>Referência: {{ offer.location.reference }}</p>{% endif %}
+        {%- if offer.location.latitude != nil and offer.location.longitude != nil %}
+        <p>Coordenadas: {{ offer.location.latitude }}, {{ offer.location.longitude }}</p>
+        {%- endif %}
+      </section>
+
+      <p class="offer-updated">
+        Atualizada em {{ offer.updatedAtLabel }}.
+        {%- if offer.availabilityCheckedAtLabel %} Disponibilidade confirmada em {{ offer.availabilityCheckedAtLabel }}.{% endif %}
+      </p>
+    </div>
+
+    {% render "partials/contact", offer: offer %}
+  </div>
+</article>
+{% endblock %}

@@ -1,0 +1,10 @@
+{% layout "layout" %}
+{% block content %}
+<h1>Esta oferta não está mais disponível</h1>
+<p>O anunciante retirou a oferta da vitrine. Veja outros imóveis.</p>
+<p>
+  <a class="button" href="{{ gone.searchUrl }}">Buscar imóveis</a>
+  {%- if gone.cityUrl %} <a href="{{ gone.cityUrl }}">Mais imóveis na mesma cidade</a>{% endif %}
+  {%- if gone.typeUrl %} <a href="{{ gone.typeUrl }}">Mais imóveis do mesmo tipo</a>{% endif %}
+</p>
+{% endblock %}

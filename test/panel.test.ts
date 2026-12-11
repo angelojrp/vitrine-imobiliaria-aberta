@@ -36,6 +36,13 @@ import {
   tokenFromLink,
 } from "./helpers/panel-app.js";
 
+/** Prazos de retenção das ofertas (#5), com os padrões do ADR-003. */
+const RETENTION = {
+  tombstoneRetentionDays: 180,
+  readLogRetentionDays: 30,
+  siteStaleRetireAfterMs: 30 * 24 * 60 * 60 * 1000,
+};
+
 let databaseUrl: string;
 let ctx: PanelTestContext;
 
@@ -1016,7 +1023,7 @@ describe("limpeza (ADR-003)", () => {
     const later2 = new Date(later.getTime() + 12 * 60 * 60 * 1000);
     const result = await runHousekeeping(
       db,
-      { auditRetentionDays: 365, workerId: "w-teste" },
+      { ...RETENTION, auditRetentionDays: 365, workerId: "w-teste" },
       later2,
     );
     // O link vencido de "vencida" e o link já usado do admin (há mais de um dia).
@@ -1031,6 +1038,7 @@ describe("limpeza (ADR-003)", () => {
     const logged: object[] = [];
     let clock = later2;
     const task = housekeepingTask(db, {
+      ...RETENTION,
       auditRetentionDays: 365,
       workerId: "w-teste",
       log: { info: (obj) => void logged.push(obj) },

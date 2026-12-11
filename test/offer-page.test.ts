@@ -1,0 +1,418 @@
+import { readFileSync } from "node:fs";
+import { eq } from "drizzle-orm";
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { parse as parseYaml } from "yaml";
+import type { FeedLimits } from "../src/config.js";
+import { auditLog, offers, siteConnections } from "../src/db/schema.js";
+import { readSite } from "../src/feed/read.js";
+import { shortId } from "../src/offers/slug.js";
+import { changeStatus } from "../src/sites/moderation.js";
+import { createPublicEngine } from "../src/theme/engine.js";
+import { loadTheme } from "../src/theme/identity.js";
+import { buildPresentation } from "../src/theme/presentation.js";
+import {
+  buildGonePage,
+  buildLocation,
+  buildOfferPage,
+  buildOfferView,
+  whatsappUrl,
+} from "../src/views/offer.js";
+import { resetTestDatabase } from "./helpers/db.js";
+import { feedFixture, mockFeed } from "./helpers/feed.js";
+import {
+  connectSite,
+  type SitesTestContext,
+  sitesApp,
+  type TestSite,
+} from "./helpers/sites-app.js";
+
+const LIMITS: FeedLimits = {
+  timeoutMs: 5000,
+  maxResponseBytes: 5 * 1024 * 1024,
+  maxOfferBytes: 256 * 1024,
+};
+const SALE = "6f1c2a7e-0000-4000-8000-000000000101";
+const RENT = "6f1c2a7e-0000-4000-8000-000000000102";
+
+let databaseUrl: string;
+let ctx: SitesTestContext;
+
+beforeAll(async () => {
+  databaseUrl = await resetTestDatabase();
+});
+
+beforeEach(async () => {
+  ctx = await sitesApp(databaseUrl);
+  await ctx.database.db.delete(auditLog);
+  await ctx.database.db.delete(siteConnections);
+});
+
+afterEach(async () => {
+  await ctx.close();
+});
+
+async function readFeed(site: TestSite, body: unknown) {
+  mockFeed(ctx.agent, site.origin, { body });
+  await readSite(
+    {
+      db: ctx.database.db,
+      keyring: ctx.keyring,
+      safeFetch: ctx.safeFetch,
+      limits: LIMITS,
+      readIntervalMs: 30 * 60_000,
+      log: { info: () => {}, warn: () => {} } as never,
+      now: ctx.clock.now,
+    },
+    site.id,
+  );
+}
+
+async function approvedSite() {
+  const site = await connectSite(ctx);
+  await changeStatus(
+    ctx.database.db,
+    { kind: "cli" },
+    site.id,
+    "approve",
+    undefined,
+    ctx.clock.now(),
+  );
+  return site;
+}
+
+async function slugOf(offerId: string) {
+  const [row] = await ctx.database.db.select().from(offers).where(eq(offers.offerId, offerId));
+  return row?.slug as string;
+}
+
+describe("GET /imovel/:slug", () => {
+  it("renderiza a oferta com contato direto ao corretor", async () => {
+    const site = await approvedSite();
+    await readFeed(site, feedFixture(site.origin));
+    const slug = await slugOf(SALE);
+
+    const response = await ctx.app.inject({ method: "GET", url: `/imovel/${slug}` });
+    expect(response.statusCode).toBe(200);
+    const html = response.body.replaceAll("\u00a0", " ");
+    expect(html).toContain("<h1>Apartamento de 3 quartos perto da praia</h1>");
+    expect(html).toContain("R$ 680.000,00");
+    expect(html).toContain("Distância da praia: 400 m");
+    expect(html).toContain("Centro, Porto Seguro - BA");
+    expect(html).toContain("Imobiliária Exemplo");
+    expect(html).toContain("CRECI J-00000");
+    // canônica e link ao site do corretor
+    const listing = `${site.origin}/imoveis/6f1c2a7e-0000-4000-8000-000000000001?finalidade=sale`;
+    expect(html).toContain(`<link rel="canonical" href="${listing}">`);
+    expect(html).toContain(`href="${listing}"`);
+    // WhatsApp do anunciante (a oferta de venda não tem responsável)
+    expect(html).toContain('href="https://wa.me/5573999990000?text=');
+    // sem formulário de proposta
+    expect(html).not.toContain("<form");
+    // foto direta do site, preguiçosa e com dimensões
+    expect(html).toContain(`src="${site.origin}/fotos/0f9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c.jpg"`);
+    expect(html).toContain('loading="lazy"');
+    expect(html).toContain('width="2048" height="1365"');
+  });
+
+  it("usa o WhatsApp e mostra o nome e o CRECI do responsável quando ele existe", async () => {
+    const site = await approvedSite();
+    await readFeed(site, feedFixture(site.origin));
+    const response = await ctx.app.inject({
+      method: "GET",
+      url: `/imovel/${await slugOf(RENT)}`,
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.body).toContain("Corretora Exemplo");
+    expect(response.body).toContain("CRECI F-00000");
+    expect(response.body).toContain('href="https://wa.me/5573988880000?text=');
+    expect(response.body).not.toContain("5573999990000");
+  });
+
+  it("slug antigo responde 301 ao slug atual e id desconhecido responde 404", async () => {
+    const site = await approvedSite();
+    await readFeed(site, feedFixture(site.origin));
+    const slug = await slugOf(SALE);
+    const id = slug.slice(-12);
+    const old = await ctx.app.inject({ method: "GET", url: `/imovel/titulo-antigo-${id}` });
+    expect(old.statusCode).toBe(301);
+    expect(old.headers.location).toBe(`/imovel/${slug}`);
+    const unknown = await ctx.app.inject({
+      method: "GET",
+      url: "/imovel/qualquer-coisa-000000000000",
+    });
+    expect(unknown.statusCode).toBe(404);
+    const malformed = await ctx.app.inject({ method: "GET", url: "/imovel/sem-id" });
+    expect(malformed.statusCode).toBe(404);
+  });
+
+  it("oferta que saiu do feed responde 410 com link para a busca", async () => {
+    const site = await approvedSite();
+    const feed = feedFixture(site.origin);
+    await readFeed(site, feed);
+    const slug = await slugOf(SALE);
+    feed.offers = feed.offers.filter((o) => o.id !== SALE);
+    ctx.clock.advance(1000);
+    await readFeed(site, feed);
+
+    const response = await ctx.app.inject({ method: "GET", url: `/imovel/${slug}` });
+    expect(response.statusCode).toBe(410);
+    expect(response.body).toContain('href="/busca"');
+    expect(response.body).not.toContain("Apartamento de 3 quartos");
+  });
+
+  it("oferta de site suspenso ou pendente responde 404, e volta a 200 ao reativar", async () => {
+    const site = await approvedSite();
+    await readFeed(site, feedFixture(site.origin));
+    const slug = await slugOf(SALE);
+    await changeStatus(
+      ctx.database.db,
+      { kind: "cli" },
+      site.id,
+      "suspend",
+      "Pausa",
+      ctx.clock.now(),
+    );
+    expect((await ctx.app.inject({ method: "GET", url: `/imovel/${slug}` })).statusCode).toBe(404);
+    await changeStatus(
+      ctx.database.db,
+      { kind: "cli" },
+      site.id,
+      "reactivate",
+      undefined,
+      ctx.clock.now(),
+    );
+    expect((await ctx.app.inject({ method: "GET", url: `/imovel/${slug}` })).statusCode).toBe(200);
+
+    const pending = await connectSite(ctx);
+    const feed = feedFixture(pending.origin);
+    feed.offers[0] = { ...feed.offers[0], id: "6f1c2a7e-0000-4000-8000-000000000301" } as never;
+    feed.offers.length = 1;
+    await readFeed(pending, feed);
+    const hidden = await slugOf("6f1c2a7e-0000-4000-8000-000000000301");
+    expect((await ctx.app.inject({ method: "GET", url: `/imovel/${hidden}` })).statusCode).toBe(
+      404,
+    );
+  });
+
+  it("oferta de site parado há mais que SITE_STALE_AFTER responde 404 e volta na leitura seguinte", async () => {
+    const site = await approvedSite();
+    await readFeed(site, feedFixture(site.origin));
+    const slug = await slugOf(SALE);
+    ctx.clock.advance(72 * 60 * 60_000 + 60_000);
+    expect((await ctx.app.inject({ method: "GET", url: `/imovel/${slug}` })).statusCode).toBe(404);
+    await readFeed(site, feedFixture(site.origin));
+    expect((await ctx.app.inject({ method: "GET", url: `/imovel/${slug}` })).statusCode).toBe(200);
+  });
+
+  it("escapa o texto do anunciante e não aceita link que não seja https", async () => {
+    const site = await approvedSite();
+    const feed = feedFixture(site.origin);
+    const offer = feed.offers[0];
+    if (!offer) throw new Error("fixture sem oferta");
+    offer.property.title = "<script>alert(1)</script> Casa";
+    offer.property.description = '"><img src=x onerror=alert(1)>';
+    await readFeed(site, feed);
+    const response = await ctx.app.inject({
+      method: "GET",
+      url: `/imovel/${await slugOf(SALE)}`,
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.body).not.toContain("<script>alert");
+    expect(response.body).not.toContain("<img src=x");
+    expect(response.body).toContain("&lt;script&gt;");
+  });
+});
+
+describe("modelo de visão da oferta", () => {
+  const advertiser = { name: "Imobiliária Exemplo", url: "https://imobiliaria.example.com/" };
+  const base = {
+    id: SALE,
+    url: "https://imobiliaria.example.com/imoveis/1",
+    purpose: "sale",
+    priceCents: 100000,
+    property: { type: "house", title: "Casa simples" },
+    location: { precision: "city", city: "Porto Seguro", state: null },
+  };
+  const view = (payload: Record<string, unknown>, adv: unknown = advertiser) =>
+    buildOfferView({
+      payload: { ...base, ...payload },
+      advertiser: adv,
+      siteBaseUrl: "https://imobiliaria.example.com",
+      sourceUpdatedAt: null,
+    });
+
+  it("renderiza com todos os campos opcionais null ou ausentes", async () => {
+    const offer = view({
+      condoFeeCents: null,
+      iptu: null,
+      conditions: null,
+      photos: null,
+      attributes: null,
+      responsible: null,
+      availabilityCheckedAt: null,
+      updatedAt: "2026-12-01T12:00:00.000Z",
+      property: {
+        type: "land",
+        title: "Terreno",
+        description: null,
+        bedrooms: null,
+        bathrooms: null,
+        parkingSpaces: null,
+        builtArea: null,
+        landArea: null,
+      },
+      location: {
+        precision: "point",
+        city: "Porto Seguro",
+        state: null,
+        neighborhood: null,
+        reference: null,
+        latitude: null,
+        longitude: null,
+      },
+    });
+    expect(offer).not.toBeNull();
+    if (!offer) return;
+    expect(offer).toMatchObject({
+      description: null,
+      condoFeeLabel: null,
+      iptuLabel: null,
+      conditions: [],
+      photos: [],
+      attributes: [],
+      responsible: null,
+      availabilityCheckedAtLabel: null,
+      location: { neighborhood: null, reference: null, latitude: null, longitude: null },
+    });
+    const presentation = buildPresentation(loadTheme(null));
+    const context = { currentPath: "/imovel/x", searchTextEnabled: true, site: presentation.site };
+    const engine = createPublicEngine({ themeDir: null });
+    const html = await engine.renderFile("offer", buildOfferPage(context, offer));
+    expect(html).toContain("<h1>Terreno</h1>");
+    expect(html).not.toContain("Descrição");
+    expect(html).not.toContain("Características");
+    expect(html).not.toContain("Coordenadas");
+    expect(html).not.toContain("<img");
+    expect(html).toContain("Ver no site do anunciante");
+    const gone = await engine.renderFile(
+      "gone",
+      buildGonePage(context, { searchUrl: "/busca", cityUrl: null, typeUrl: null }),
+    );
+    expect(gone).toContain('href="/busca"');
+  });
+
+  it("nunca mostra localização mais exata que a precisão informada", () => {
+    const full = {
+      city: "Porto Seguro",
+      state: "BA",
+      neighborhood: "Centro",
+      reference: "Perto da praça",
+      latitude: -16.45,
+      longitude: -39.06,
+    };
+    expect(buildLocation({ ...full, precision: "city" }, null)).toMatchObject({
+      neighborhood: null,
+      reference: null,
+      latitude: null,
+      longitude: null,
+    });
+    expect(buildLocation({ ...full, precision: "neighborhood" }, null)).toMatchObject({
+      neighborhood: "Centro",
+      reference: null,
+      latitude: null,
+      longitude: null,
+    });
+    expect(buildLocation({ ...full, precision: "reference" }, null)).toMatchObject({
+      neighborhood: "Centro",
+      reference: "Perto da praça",
+      latitude: null,
+      longitude: null,
+    });
+    expect(buildLocation({ ...full, precision: "point" }, null)).toMatchObject({
+      latitude: -16.45,
+      longitude: -39.06,
+    });
+    // ponto sem uma das coordenadas, precisão desconhecida e localização ausente
+    expect(
+      buildLocation({ ...full, precision: "point", longitude: null }, null).latitude,
+    ).toBeNull();
+    expect(buildLocation({ ...full, precision: "exact" }, null).latitude).toBeNull();
+    expect(buildLocation(null, "Campinas").cityName).toBe("Campinas");
+  });
+
+  it("monta o link do WhatsApp só com telefone válido, sempre do corretor", () => {
+    expect(whatsappUrl("(73) 99888-8000", "Oi")).toBe("https://wa.me/5573998888000?text=Oi");
+    expect(whatsappUrl("+55 73 3288-8000", "Oi")).toBe("https://wa.me/557332888000?text=Oi");
+    expect(whatsappUrl("123", "Oi")).toBeNull();
+    expect(whatsappUrl(null, "Oi")).toBeNull();
+    expect(whatsappUrl("javascript:alert(1)", "Oi")).toBeNull();
+    const offer = view(
+      { responsible: { name: "R", creci: null, whatsapp: "abc" } },
+      {
+        ...advertiser,
+        whatsapp: null,
+      },
+    );
+    expect(offer?.contact.whatsappUrl).toBeNull();
+    expect(offer?.contact.listingUrl).toBe("https://imobiliaria.example.com/imoveis/1");
+  });
+
+  it("recusa url que não é https e cai no site cadastrado", () => {
+    const offer = view({ url: "javascript:alert(1)" }, { ...advertiser, url: "http://x.test" });
+    expect(offer?.contact.listingUrl).toBe("https://imobiliaria.example.com/");
+    expect(offer?.advertiser.url).toBe("https://imobiliaria.example.com/");
+    expect(view({ priceCents: null })).toBeNull();
+  });
+
+  it("o id curto do slug vem do id interno", () => {
+    expect(shortId("6f1c2a7e-0000-4000-8000-000000000101")).toBe("6f1c2a7e0000");
+  });
+});
+
+describe("catálogo do blueprint de tema", () => {
+  it("offer e gone trazem só os campos do catálogo", () => {
+    const blueprint = parseYaml(
+      readFileSync(
+        new URL("../architecture/blueprint/blueprint-tema.yaml", import.meta.url),
+        "utf8",
+      ),
+    ) as { view_models: Record<string, { fields?: string }> };
+    const names = (spec: string) => topLevel(spec);
+    const offer = buildOfferView({
+      payload: {
+        url: "https://a.test/x",
+        purpose: "sale",
+        priceCents: 1,
+        property: { type: "house", title: "T" },
+        location: { precision: "city", city: "C" },
+      },
+      advertiser: { name: "A", url: "https://a.test/" },
+      siteBaseUrl: "https://a.test",
+      sourceUpdatedAt: new Date(),
+    });
+    expect(Object.keys(offer ?? {}).sort()).toEqual(
+      names(blueprint.view_models.offer?.fields ?? "").sort(),
+    );
+    expect(["searchUrl", "cityUrl", "typeUrl"].sort()).toEqual(
+      names(blueprint.view_models.gone?.fields ?? "").sort(),
+    );
+  });
+});
+
+/** Nomes do primeiro nível de "a, b{c, d}, e[{f}] | null (nota)". */
+function topLevel(spec: string): string[] {
+  const text = spec.replace(/\([^)]*\)/g, "");
+  const parts: string[] = [];
+  let depth = 0;
+  let current = "";
+  for (const char of text) {
+    if (char === "{" || char === "[") depth++;
+    if (char === "}" || char === "]") depth--;
+    if (char === "," && depth === 0) {
+      parts.push(current);
+      current = "";
+    } else current += char;
+  }
+  parts.push(current);
+  return parts.map((p) => /^\s*(\w+)/.exec(p)?.[1] ?? "").filter(Boolean);
+}

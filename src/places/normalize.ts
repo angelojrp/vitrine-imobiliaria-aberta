@@ -1,6 +1,6 @@
 /**
  * Normalização de nomes de municípios (ADR-005). A mesma função gera o `name_key` da
- * tabela do IBGE e normaliza o `city` do feed na resolução do município (#5).
+ * tabela do IBGE e normaliza o `city` do feed na resolução do município (src/places/resolve.ts, #44).
  */
 
 /** Nome em minúsculas, sem acentos e sem pontuação, com espaços simples. */

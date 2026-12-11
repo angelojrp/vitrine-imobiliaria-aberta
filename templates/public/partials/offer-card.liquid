@@ -1,0 +1,23 @@
+<article class="offer-card">
+  <a class="offer-card-link" href="{{ offer.url }}">
+    {%- if offer.photo %}
+    <img class="offer-card-photo" src="{{ offer.photo.url }}" alt=""
+      {%- if offer.photo.width and offer.photo.height %} width="{{ offer.photo.width }}" height="{{ offer.photo.height }}"{% endif %}
+      loading="lazy" decoding="async" referrerpolicy="no-referrer">
+    {%- endif %}
+    <span class="offer-card-title">{{ offer.title }}</span>
+  </a>
+  <p class="offer-kind">{{ offer.typeLabel }}{% if offer.purposeLabel %} · {{ offer.purposeLabel }}{% endif %}</p>
+  <p class="offer-price">{{ offer.priceLabel }}</p>
+  <p class="offer-card-place">
+    {%- if offer.neighborhood %}{{ offer.neighborhood }}, {% endif %}{{ offer.cityName }}{% if offer.state %} - {{ offer.state }}{% endif %}
+  </p>
+  {%- if offer.bedrooms != nil or offer.builtArea != nil %}
+  <p class="offer-card-features">
+    {%- if offer.bedrooms != nil %}{{ offer.bedrooms | pluralize: "quarto", "quartos" }}{% endif %}
+    {%- if offer.bedrooms != nil and offer.builtArea != nil %} · {% endif %}
+    {%- if offer.builtArea != nil %}{{ offer.builtArea | area }}{% endif %}
+  </p>
+  {%- endif %}
+  <p class="offer-updated">{{ offer.advertiserName }} · atualizado em {{ offer.updatedAtLabel }}</p>
+</article>

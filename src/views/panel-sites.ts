@@ -1,6 +1,7 @@
 import { hasPermission } from "../authz/permissions.js";
 import type { ConnectionStatus, Role } from "../db/schema.js";
 import type { SiteDetail, SiteSummary } from "../sites/moderation.js";
+import type { ReadEntry } from "../sites/reads.js";
 import { MAX_REVOCATION_ATTEMPTS } from "../sites/revocation.js";
 import {
   CLOSED_STATUSES,
@@ -52,7 +53,7 @@ export function formatAge(from: Date, now: Date): string {
   return days === 1 ? "há 1 dia" : `há ${days} dias`;
 }
 
-/** Nome do anunciante, se o feed já o trouxe (o advertiser é validado na #5). */
+/** Nome do anunciante, se o feed já o trouxe (o advertiser é validado pelo contrato v1 na leitura, #44). */
 function advertiserName(advertiser: unknown): string | null {
   if (!advertiser || typeof advertiser !== "object") return null;
   const name = (advertiser as { name?: unknown }).name;
@@ -155,6 +156,8 @@ export interface SiteDetailView extends SiteRowView {
   origin: string;
   statusMessage: string | null;
   offersShown: boolean;
+  /** Aprovada, mas sem leitura bem-sucedida há mais que SITE_STALE_AFTER: ofertas escondidas. */
+  stale: boolean;
   keyHint: string | null;
   keyState: "active" | "revocation_pending" | "revoked" | "revocation_failed";
   revocationAttempts: number;
@@ -170,7 +173,7 @@ export interface SiteDetailView extends SiteRowView {
   maxMessageLength: number;
 }
 
-export function siteDetail(site: SiteDetail, now: Date): SiteDetailView {
+export function siteDetail(site: SiteDetail, now: Date, staleAfterMs: number): SiteDetailView {
   const closed = CLOSED_STATUSES.includes(site.status);
   const keyState: SiteDetailView["keyState"] = !closed
     ? "active"
@@ -180,11 +183,15 @@ export function siteDetail(site: SiteDetail, now: Date): SiteDetailView {
         ? "revocation_failed"
         : "revoked";
   const leased = site.leaseUntil !== null && site.leaseUntil.getTime() > now.getTime();
+  const fresh =
+    site.lastSuccessAt !== null && site.lastSuccessAt.getTime() > now.getTime() - staleAfterMs;
+  const stale = offersVisible(site.status) && site.offerCount > 0 && !fresh;
   return {
     ...siteRow(site, now),
     origin: site.baseUrl,
     statusMessage: site.statusMessage,
-    offersShown: offersVisible(site.status),
+    offersShown: offersVisible(site.status) && !stale,
+    stale,
     keyHint: site.hasKey && site.keyLast4 ? `…${site.keyLast4}` : null,
     keyState,
     revocationAttempts: site.revocationAttempts,
@@ -198,5 +205,59 @@ export function siteDetail(site: SiteDetail, now: Date): SiteDetailView {
     lastReadAt: formatDate(site.lastReadAt),
     lastResult: site.lastResult,
     maxMessageLength: MAX_STATUS_MESSAGE,
+  };
+}
+
+/** Leituras mostradas no detalhe do site. */
+export const RECENT_READS = 20;
+
+/** Rótulo do resultado da leitura no histórico. */
+const READ_RESULT_LABELS: Readonly<Record<string, string>> = {
+  ok: "Sucesso",
+  partial: "Sucesso com ofertas recusadas",
+  unauthorized: "Chave recusada (conexão encerrada)",
+  discarded: "Descartada",
+};
+
+export interface ReadEntryView {
+  startedAt: string | null;
+  durationSeconds: string;
+  result: string;
+  resultLabel: string;
+  success: boolean;
+  httpStatus: number | null;
+  offersSeen: number | null;
+  offersUpserted: number | null;
+  offersRemoved: number | null;
+  offersRejected: number | null;
+  /** Avisos (id da oferta e motivo), até 5 por leitura. */
+  warnings: string[];
+  moreWarnings: number;
+  error: string | null;
+}
+
+const WARNINGS_SHOWN = 5;
+
+export function readEntryView(entry: ReadEntry): ReadEntryView {
+  const duration = Math.max(0, entry.finishedAt.getTime() - entry.startedAt.getTime()) / 1000;
+  const warnings = entry.warnings.map((warning) =>
+    warning.kind === "rejected"
+      ? `${warning.offerId ?? "sem id"}: recusada (${warning.reason ?? "motivo não informado"})`
+      : `${warning.offerId ?? "sem id"}: município não encontrado`,
+  );
+  return {
+    startedAt: formatDate(entry.startedAt),
+    durationSeconds: duration.toFixed(1),
+    result: entry.result,
+    resultLabel: READ_RESULT_LABELS[entry.result] ?? "Falha",
+    success: entry.result === "ok" || entry.result === "partial",
+    httpStatus: entry.httpStatus,
+    offersSeen: entry.offersSeen,
+    offersUpserted: entry.offersUpserted,
+    offersRemoved: entry.offersRemoved,
+    offersRejected: entry.offersRejected,
+    warnings: warnings.slice(0, WARNINGS_SHOWN),
+    moreWarnings: Math.max(0, warnings.length - WARNINGS_SHOWN),
+    error: entry.error,
   };
 }

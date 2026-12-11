@@ -6,19 +6,20 @@ import {
   resetAccess,
 } from "./auth/accounts.js";
 import { ConfigError, loadConfig } from "./config.js";
-import { CryptoError, generateMasterKey } from "./crypto/keyring.js";
+import { CryptoError, generateMasterKey, Keyring } from "./crypto/keyring.js";
 import { createDatabase } from "./db/client.js";
 import { runMigrations } from "./db/migrate.js";
+import { failureMessage, findSiteId, readSite } from "./feed/read.js";
 import { createLogger } from "./logger.js";
+import { createSafeFetch } from "./net/safe-fetch.js";
 import { isWorkerHealthy } from "./queue/heartbeat.js";
 
 /**
- * Comandos de execução única: `migrate`, `healthcheck`, `generate-key`, `create-admin`
- * e `reset-access`. Os demais (reencrypt-keys, read-site) entram nas issues que os
- * implementam.
+ * Comandos de execução única: `migrate`, `healthcheck`, `generate-key`, `create-admin`,
+ * `reset-access` e `read-site`. O reencrypt-keys entra na issue que o implementa.
  */
 const USAGE =
-  "uso: node dist/cli.js <migrate | healthcheck web|worker | generate-key [id] | create-admin <usuario> | reset-access <usuario>>";
+  "uso: node dist/cli.js <migrate | healthcheck web|worker | generate-key [id] | create-admin <usuario> | reset-access <usuario> | read-site <id|origem>>";
 
 const log = createLogger("cli");
 
@@ -115,6 +116,67 @@ async function accountCommand(
   }
 }
 
+/**
+ * read-site <id|origem> (#44): lê o feed de um site uma vez, pelo cliente seguro, e
+ * grava as ofertas. Respeita a concessão (não lê um site que já está sendo lido) e
+ * audita o pedido com o ator cli. O stdout recebe só o resumo, sem chave nem dados
+ * das ofertas.
+ */
+async function readSiteCommand(target: string | undefined): Promise<number> {
+  if (!target) {
+    log.error(USAGE);
+    return 2;
+  }
+  const config = loadConfig();
+  if (config.feedAllowPrivate) log.warn("FEED_ALLOW_PRIVATE=true: endereços privados liberados");
+  const database = createDatabase(config.databaseUrl, { max: 2 });
+  try {
+    const siteId = await findSiteId(database.db, target);
+    if (!siteId) {
+      log.error("site não encontrado");
+      return 1;
+    }
+    const result = await readSite(
+      {
+        db: database.db,
+        keyring: new Keyring(config.masterKeys, config.masterKeyActive),
+        safeFetch: createSafeFetch({ allowPrivate: config.feedAllowPrivate }),
+        limits: config.feed,
+        readIntervalMs: config.queue.readIntervalMs,
+        log,
+      },
+      siteId,
+      { requester: { kind: "cli" } },
+    );
+    if (result.ok) {
+      const c = result.counts;
+      process.stdout.write(
+        `${result.result}: ${c.seen} no feed, ${c.inserted} novas, ${c.updated} alteradas, ` +
+          `${c.unchanged} sem mudança, ${c.removed} retiradas, ${c.rejected} recusadas; ` +
+          `${c.active} ativas\n`,
+      );
+      if (result.warning) process.stdout.write(`${result.warning}\n`);
+      return 0;
+    }
+    if (result.code === "discarded") {
+      log.error(
+        "a conexão mudou durante a leitura (encerrada, reconectada ou lida por outra leitura); nada foi gravado",
+      );
+      return 1;
+    }
+    if (result.code === "unauthorized") {
+      log.error(
+        `${failureMessage("unauthorized")}; ${result.offersRemoved} ofertas retiradas. O corretor precisa conectar o site de novo.`,
+      );
+      return 1;
+    }
+    log.error(failureMessage(result.code, result.httpStatus));
+    return 1;
+  } finally {
+    await database.close();
+  }
+}
+
 async function main(argv: string[]): Promise<number> {
   const [command, ...args] = argv;
   switch (command) {
@@ -127,6 +189,8 @@ async function main(argv: string[]): Promise<number> {
     case "create-admin":
     case "reset-access":
       return accountCommand(command, args[0]);
+    case "read-site":
+      return readSiteCommand(args[0]);
     default:
       log.error(USAGE);
       return 2;

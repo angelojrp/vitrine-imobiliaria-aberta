@@ -109,7 +109,18 @@ Uma instalação real da Imobiliária Aberta (v0.8.0 ou superior) só conversa c
 
 8. Autorize de novo para testar a reconexão: a linha continua a mesma, com `key_version` maior.
 9. No painel da vitrine, em `/painel/sites`, abra o site e aprove. No painel da instalação, peça "Verificar agora": o status passa a "Aprovado". Suspenda com uma mensagem e confira que a instalação mostra o texto.
-10. Recuse ou encerre (de preferência numa segunda conexão): a vitrine revoga a chave na instalação, a página do site diz "A chave foi revogada" e a instalação mostra "Encerrado" (ou "Recusado") na verificação seguinte. Com a instalação fora do ar, a página avisa que a revogação ficou pendente, e o `worker` tenta de novo.
+10. Leia o feed uma vez e grave as ofertas (#44). O comando aceita o id do site ou a origem dele, respeita a leitura em andamento e imprime só o resumo:
+
+    ```sh
+    docker compose -f compose.yaml -f compose.dev.yaml exec web node dist/cli.js read-site https://instalacao-teste.example.net
+    docker compose -f compose.yaml -f compose.dev.yaml exec db \
+      psql -U vitrine -d vitrine -c "select slug, status, city_code, price_cents from offers"
+    ```
+
+    Rode de novo sem mudar nada no site: o resumo diz "sem mudança". Tire uma oferta da divulgação na instalação e leia outra vez: ela vira marcador (`status = removed`, sem payload).
+11. Leitura periódica (#5): o `worker` lê o site logo depois da conexão e depois a cada `FEED_READ_INTERVAL`. Para ver sem esperar, ponha `FEED_READ_INTERVAL=1m` no `.env` e reinicie o `worker`, ou use "Ler agora" no painel. Mude uma oferta na instalação: ela muda na leitura seguinte, sem comando. O detalhe do site no painel mostra o histórico das leituras, e `make logs` mostra `feed gravado` ou `leitura do feed sem sucesso`. Com a instalação fora do ar, as ofertas ficam e a próxima leitura vem com espera crescente (1, 2, 4... minutos).
+12. Desligue a conexão no painel da instalação: na leitura seguinte, o feed responde `401`, a vitrine encerra a conexão, retira as ofertas e a instalação mostra "Encerrado".
+13. Recuse ou encerre (de preferência numa segunda conexão): a vitrine retira as ofertas do site (viram marcadores), revoga a chave na instalação, a página do site diz "A chave foi revogada" e a instalação mostra "Encerrado" (ou "Recusado") na verificação seguinte. Com a instalação fora do ar, a página avisa que a revogação ficou pendente, e o `worker` tenta de novo.
 
 Ao terminar, tire `DEV_PUBLIC_URL` do `.env` e feche o túnel.
 

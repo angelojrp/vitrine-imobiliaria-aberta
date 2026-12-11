@@ -15,6 +15,11 @@ const TITLES: Record<LegalPage, string> = {
   adhesionTerms: "Termo de adesão",
 };
 
+const DESCRIPTIONS: Record<LegalPage, string> = {
+  privacy: "Como esta vitrine trata os dados de quem a visita.",
+  adhesionTerms: "Condições para conectar o site de um corretor a esta vitrine.",
+};
+
 /**
  * GET /privacidade e GET /termo-de-adesao: textos legais do operador, nos templates
  * do tema (templates/legal/privacy.liquid e templates/legal/adhesion-terms.liquid).
@@ -25,7 +30,9 @@ export async function legalRoutes(app: FastifyInstance, options: LegalRouteOptio
     const { template, path } = LEGAL_PAGES[page];
     app.get(path, async (_request, reply) => {
       if (!options.pages[page]) return reply.callNotFound();
-      const data = { page: buildPageView(options.pageContext(path), TITLES[page]) };
+      const data = {
+        page: buildPageView(options.pageContext(path), TITLES[page], DESCRIPTIONS[page]),
+      };
       const html = await options.engine.renderFile(template, data);
       return reply.type("text/html; charset=utf-8").send(html);
     });
