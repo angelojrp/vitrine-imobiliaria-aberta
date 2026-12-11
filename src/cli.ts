@@ -142,6 +142,7 @@ async function readSiteCommand(target: string | undefined): Promise<number> {
         keyring: new Keyring(config.masterKeys, config.masterKeyActive),
         safeFetch: createSafeFetch({ allowPrivate: config.feedAllowPrivate }),
         limits: config.feed,
+        readIntervalMs: config.queue.readIntervalMs,
         log,
       },
       siteId,
@@ -159,6 +160,12 @@ async function readSiteCommand(target: string | undefined): Promise<number> {
     }
     if (result.code === "discarded") {
       log.error("a conexão mudou durante a leitura (encerrada ou reconectada); nada foi gravado");
+      return 1;
+    }
+    if (result.code === "unauthorized") {
+      log.error(
+        `${failureMessage("unauthorized")}; ${result.offersRemoved} ofertas retiradas. O corretor precisa conectar o site de novo.`,
+      );
       return 1;
     }
     log.error(failureMessage(result.code, result.httpStatus));

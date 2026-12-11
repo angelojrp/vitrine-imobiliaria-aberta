@@ -13,8 +13,11 @@ import {
   type SiteRequester,
   type StatusAction,
 } from "../../sites/moderation.js";
+import { listReads } from "../../sites/reads.js";
 import { type RevocationOutcome, revokeSiteKey } from "../../sites/revocation.js";
 import {
+  RECENT_READS,
+  readEntryView,
   SITES_PATH,
   STATUS_SLUGS,
   siteActions,
@@ -91,10 +94,12 @@ export async function siteRoutes(app: FastifyInstance, ctx: PanelContext) {
     const site = await getSite(ctx.db, id);
     if (!site) return renderList(request, reply, 404, ERROR_MESSAGES.not_found);
     const now = ctx.now();
-    const view = siteDetail(site, now);
+    const view = siteDetail(site, now, ctx.siteStaleAfterMs);
+    const reads = await listReads(ctx.db, site.id, RECENT_READS);
     return renderPanel(ctx, reply, status, "site", {
       shell: sessionLayout(ctx, request, view.host, SITES_PATH),
       site: view,
+      reads: reads.map(readEntryView),
       actions: siteActions(site, role(request)),
       auditUrl: hasPermission(role(request), "audit:read")
         ? `/painel/auditoria?alvo_tipo=site&alvo=${site.id}`

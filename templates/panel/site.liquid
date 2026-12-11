@@ -15,7 +15,7 @@
   <h2>Conexão</h2>
   <dl class="details">
     <dt>Estado</dt><dd>{{ site.statusLabel }} desde {{ site.statusSince }} ({{ site.statusAge }})</dd>
-    <dt>Ofertas na vitrine</dt><dd>{% if site.offersShown %}Exibidas{% elsif site.status == "pending" or site.status == "suspended" %}Guardadas, sem aparecer na vitrine{% else %}Retiradas{% endif %}</dd>
+    <dt>Ofertas na vitrine</dt><dd>{% if site.offersShown %}Exibidas{% elsif site.stale %}Escondidas: o site está sem leitura com sucesso há muito tempo (voltam na próxima leitura com sucesso){% elsif site.status == "pending" or site.status == "suspended" %}Guardadas, sem aparecer na vitrine{% else %}Retiradas{% endif %}</dd>
     <dt>Mensagem para o corretor</dt><dd>{% if site.statusMessage %}<span class="pre-line">{{ site.statusMessage }}</span>{% else %}Texto padrão do estado{% endif %}</dd>
     <dt>Origem</dt><dd><code>{{ site.origin }}</code></dd>
     <dt>Anunciante</dt><dd>{% if site.advertiserName %}{{ site.advertiserName }}{% else %}Ainda não lido{% endif %}</dd>
@@ -38,6 +38,29 @@
     <dt>Próxima leitura</dt><dd>{{ site.nextReadAt }}</dd>
     {%- endif %}
   </dl>
+  {%- if reads.size > 0 %}
+  <h3>Histórico</h3>
+  <table>
+    <thead><tr><th scope="col">Início</th><th scope="col">Resultado</th><th scope="col">Ofertas</th><th scope="col">Detalhes</th></tr></thead>
+    <tbody>
+    {%- for read in reads %}
+      <tr>
+        <td>{{ read.startedAt }} ({{ read.durationSeconds }} s)</td>
+        <td>{% if read.success %}{{ read.resultLabel }}{% else %}<strong>{{ read.resultLabel }}</strong>{% endif %}{% if read.httpStatus %} · HTTP {{ read.httpStatus }}{% endif %}</td>
+        <td>{% if read.offersSeen != nil %}{{ read.offersSeen }} no feed, {{ read.offersUpserted }} gravadas, {{ read.offersRemoved }} retiradas, {{ read.offersRejected }} recusadas{% elsif read.offersRemoved != nil %}{{ read.offersRemoved }} retiradas{% else %}—{% endif %}</td>
+        <td>
+          {%- if read.error %}{{ read.error }}{% endif %}
+          {%- if read.warnings.size > 0 %}
+          <ul>{% for warning in read.warnings %}<li><code>{{ warning }}</code></li>{% endfor %}{% if read.moreWarnings > 0 %}<li>e mais {{ read.moreWarnings }}</li>{% endif %}</ul>
+          {%- endif %}
+        </td>
+      </tr>
+    {%- endfor %}
+    </tbody>
+  </table>
+  {%- else %}
+  <p class="hint">Nenhuma leitura nos últimos dias.</p>
+  {%- endif %}
 </section>
 {%- if actions.any %}
 <section>

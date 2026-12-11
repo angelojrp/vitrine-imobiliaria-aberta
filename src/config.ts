@@ -33,6 +33,12 @@ const EnvSchema = Type.Object({
   FEED_TIMEOUT: Type.Optional(Type.String()),
   FEED_MAX_RESPONSE_BYTES: Type.Optional(Type.String()),
   FEED_MAX_OFFER_BYTES: Type.Optional(Type.String()),
+  FEED_READ_INTERVAL: Type.Optional(Type.String()),
+  FEED_CONCURRENCY: Type.Optional(Type.Integer({ minimum: 1, maximum: 32 })),
+  SITE_STALE_AFTER: Type.Optional(Type.String()),
+  SITE_STALE_RETIRE_AFTER: Type.Optional(Type.String()),
+  TOMBSTONE_RETENTION_DAYS: Type.Optional(Type.Integer({ minimum: 1, maximum: 3650 })),
+  READ_LOG_RETENTION_DAYS: Type.Optional(Type.Integer({ minimum: 1, maximum: 3650 })),
   CONNECTION_APPROVAL: Type.Optional(Type.Union([Type.Literal("manual"), Type.Literal("auto")])),
   MARKETPLACE_NAME: Type.Optional(Type.String({ maxLength: 100, pattern: "^[^\\x00-\\x1f]+$" })),
   MARKETPLACE_REGION_STATES: Type.Optional(Type.String()),
@@ -64,6 +70,10 @@ export interface Config {
   feedAllowPrivate: boolean;
   /** Limites da leitura do feed (ADR-001, item 6; #44). */
   feed: FeedLimits;
+  /** Fila de leitura dos feeds no worker (ADR-001, item 4; #5). */
+  queue: QueueConfig;
+  /** Site parado e prazos de retenção (ADR-003; #5). */
+  retention: RetentionConfig;
   /** Estado inicial da conexão: manual grava pending; auto grava approved (ADR-008). */
   connectionApproval: ConnectionApproval;
   marketplace: MarketplaceConfig;
@@ -84,6 +94,24 @@ export interface FeedLimits {
   maxResponseBytes: number;
   /** Tamanho máximo de uma oferta, em bytes (FEED_MAX_OFFER_BYTES, padrão 256KB). */
   maxOfferBytes: number;
+}
+
+export interface QueueConfig {
+  /** Intervalo entre leituras de cada site (FEED_READ_INTERVAL, padrão 30m). */
+  readIntervalMs: number;
+  /** Leituras simultâneas por worker (FEED_CONCURRENCY, padrão 4). */
+  concurrency: number;
+}
+
+export interface RetentionConfig {
+  /** Sem sucesso há mais que isto, as ofertas do site somem (SITE_STALE_AFTER, padrão 72h). */
+  siteStaleAfterMs: number;
+  /** Sem sucesso há mais que isto, as ofertas viram marcador (SITE_STALE_RETIRE_AFTER, padrão 30d). */
+  siteStaleRetireAfterMs: number;
+  /** Dias de guarda dos marcadores (TOMBSTONE_RETENTION_DAYS, padrão 180). */
+  tombstoneRetentionDays: number;
+  /** Dias de guarda do histórico de leituras (READ_LOG_RETENTION_DAYS, padrão 30). */
+  readLogRetentionDays: number;
 }
 
 export type ConnectionApproval = "manual" | "auto";
@@ -215,11 +243,17 @@ function readRegion(
   };
 }
 
-const DURATION_UNITS: Record<string, number> = { ms: 1, s: 1000, m: 60_000, h: 3_600_000 };
+const DURATION_UNITS: Record<string, number> = {
+  ms: 1,
+  s: 1000,
+  m: 60_000,
+  h: 3_600_000,
+  d: 86_400_000,
+};
 
-/** Duração como `30s`, `500ms`, `2m` ou `1h`, em milissegundos; null se inválida. */
+/** Duração como `30s`, `500ms`, `2m`, `1h` ou `30d`, em milissegundos; null se inválida. */
 export function parseDuration(raw: string): number | null {
-  const match = /^([0-9]{1,9})(ms|s|m|h)$/.exec(raw.trim());
+  const match = /^([0-9]{1,9})(ms|s|m|h|d)$/.exec(raw.trim());
   if (!match) return null;
   return Number(match[1]) * (DURATION_UNITS[match[2] as string] as number);
 }
@@ -286,6 +320,52 @@ function readFeedLimits(env: Env, problems: string[]): FeedLimits {
   };
 }
 
+const HOUR_MS = 3_600_000;
+const DAY_MS = 24 * HOUR_MS;
+
+function readQueue(env: Env, problems: string[]): QueueConfig {
+  return {
+    readIntervalMs: readWithUnit(
+      "FEED_READ_INTERVAL",
+      env.FEED_READ_INTERVAL,
+      parseDuration,
+      { fallback: 30 * 60_000, min: 60_000, max: DAY_MS, hint: "use de 1m a 24h (ex.: 30m)" },
+      problems,
+    ),
+    concurrency: env.FEED_CONCURRENCY ?? 4,
+  };
+}
+
+function readRetention(env: Env, queue: QueueConfig, problems: string[]): RetentionConfig {
+  const siteStaleAfterMs = readWithUnit(
+    "SITE_STALE_AFTER",
+    env.SITE_STALE_AFTER,
+    parseDuration,
+    { fallback: 72 * HOUR_MS, min: HOUR_MS, max: 90 * DAY_MS, hint: "use de 1h a 90d (ex.: 72h)" },
+    problems,
+  );
+  const siteStaleRetireAfterMs = readWithUnit(
+    "SITE_STALE_RETIRE_AFTER",
+    env.SITE_STALE_RETIRE_AFTER,
+    parseDuration,
+    { fallback: 30 * DAY_MS, min: HOUR_MS, max: 365 * DAY_MS, hint: "use de 1h a 365d (ex.: 30d)" },
+    problems,
+  );
+  // Um site lido no prazo não pode sumir entre duas leituras.
+  if (siteStaleAfterMs < 2 * queue.readIntervalMs) {
+    problems.push("SITE_STALE_AFTER: use pelo menos o dobro de FEED_READ_INTERVAL");
+  }
+  if (siteStaleRetireAfterMs <= siteStaleAfterMs) {
+    problems.push("SITE_STALE_RETIRE_AFTER: use um prazo maior que SITE_STALE_AFTER");
+  }
+  return {
+    siteStaleAfterMs,
+    siteStaleRetireAfterMs,
+    tombstoneRetentionDays: env.TOMBSTONE_RETENTION_DAYS ?? 180,
+    readLogRetentionDays: env.READ_LOG_RETENTION_DAYS ?? 30,
+  };
+}
+
 /** Endereço IP ou faixa CIDR (IPv4 ou IPv6). */
 function isAddressOrRange(value: string): boolean {
   const [address = "", prefix, extra] = value.split("/");
@@ -332,6 +412,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     );
   }
   const feed = readFeedLimits(parsed, problems);
+  const queue = readQueue(parsed, problems);
+  const retention = readRetention(parsed, queue, problems);
   const trustProxy = splitList(parsed.TRUST_PROXY);
   if (trustProxy.some((entry) => !isAddressOrRange(entry))) {
     problems.push("TRUST_PROXY: use endereços IP ou faixas CIDR separados por vírgula");
@@ -358,6 +440,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     masterKeyActive: masterKeys.active,
     feedAllowPrivate,
     feed,
+    queue,
+    retention,
     connectionApproval: parsed.CONNECTION_APPROVAL ?? "manual",
     marketplace: { name: parsed.MARKETPLACE_NAME?.trim() || null, ...region },
     trustProxy,
