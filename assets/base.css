@@ -317,14 +317,38 @@ button:hover,
   color: var(--color-text);
 }
 
-.site-nav ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 0.5rem;
-  align-items: center;
-  margin: 0;
-  padding: 0;
+/* Celular: o menu é um <details> (sem script) e a lista abre como painel sob a barra. */
+.site-bar {
+  position: relative;
+}
+
+.nav-menu {
+  position: static;
+}
+
+.nav-toggle {
   list-style: none;
+}
+
+.nav-toggle::-webkit-details-marker {
+  display: none;
+}
+
+.site-nav ul {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0.5rem var(--space) var(--space);
+  list-style: none;
+  background: var(--color-surface);
+  border-bottom: var(--border);
 }
 
 .site-nav a {
@@ -704,27 +728,65 @@ button:hover,
   font-weight: 600;
 }
 
-/* Ordenação: acima da grade, alinhada à direita. */
-.search-toolbar {
+/* Controles da busca: "Filtros (N)" e a ordenação lado a lado no celular. */
+.search-controls {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
   align-items: center;
-  justify-content: flex-end;
   margin-bottom: var(--space);
 }
 
-/* Total da busca (1.4, #61), à esquerda da ordenação. */
+.filters-panel {
+  flex: 0 0 auto;
+}
+
+.filters-panel[open] {
+  flex: 1 0 100%;
+}
+
+.filters-toggle {
+  list-style: none;
+}
+
+.filters-toggle::-webkit-details-marker {
+  display: none;
+}
+
+.filters-panel .search-filters {
+  margin: 0.5rem 0 0;
+}
+
+.search-toolbar {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+/* Total da busca (1.4, #61): na própria linha no celular, à esquerda da ordenação no computador. */
 .search-total {
-  margin: 0 auto 0 0;
+  order: 3;
+  flex: 1 0 100%;
+  margin: 0;
   font-weight: 600;
 }
 
 .search-toolbar label {
   font-weight: 600;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .search-toolbar select {
+  flex: 1 1 auto;
+  min-width: 0;
   min-height: var(--control-height);
   padding: 0.5rem 0.75rem;
   font: inherit;
@@ -1286,6 +1348,217 @@ button:hover,
   flex-wrap: wrap;
   justify-content: center;
   gap: 0.5rem;
+}
+
+/* ── Celular (#60): 360 e 390 px, sem JavaScript ────────────────────────── */
+
+/* Faixa de fotos: no celular o mosaico some e todas as fotos rolam na horizontal. */
+.gallery-full {
+  display: none;
+}
+
+.gallery-mosaic {
+  display: none;
+}
+
+@media (min-width: 40rem) {
+  .gallery-mosaic {
+    display: grid;
+  }
+
+  .gallery-full {
+    display: block;
+  }
+
+  .gallery-full-short {
+    display: none;
+  }
+}
+
+@media (max-width: 39.999rem) {
+  .gallery-full {
+    display: block;
+    margin-top: 0;
+  }
+
+  .gallery-list {
+    display: flex;
+    gap: 0.5rem;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    overscroll-behavior-x: contain;
+    margin-inline: calc(var(--space) * -1);
+    padding-inline: var(--space);
+    scroll-padding-inline: var(--space);
+    padding-bottom: 0.25rem;
+  }
+
+  .gallery-list li {
+    flex: 0 0 88%;
+    scroll-snap-align: start;
+  }
+
+  .gallery-list li:only-child {
+    flex-basis: 100%;
+  }
+
+  .gallery-list img {
+    aspect-ratio: 4 / 3;
+    height: auto;
+    object-fit: cover;
+  }
+
+  /* Início: o formulário ocupa a largura toda, em coluna única. */
+  .home-search {
+    grid-template-columns: 1fr;
+    width: 100%;
+  }
+
+  .home-search .search-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .home-search .search-actions a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--control-height);
+  }
+
+  /* Busca: formulário em coluna única, cartões em coluna única. */
+  .search-filters {
+    grid-template-columns: 1fr;
+  }
+
+  .offer-list {
+    grid-template-columns: 1fr;
+  }
+
+  /* Alvos de toque de pelo menos 44 px. */
+  .chip,
+  .active-filters-clear,
+  .breadcrumbs a,
+  .footer-links a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--control-height);
+  }
+
+  .chip {
+    padding-block: 0.5rem;
+  }
+
+  .search-toolbar select {
+    min-height: var(--control-height);
+  }
+
+  /* Barra fixa de contato: preço, responsável e WhatsApp. */
+  .contact-bar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 4;
+    display: flex;
+    gap: var(--space);
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.5rem var(--space);
+    padding-bottom: calc(0.5rem + env(safe-area-inset-bottom, 0px));
+    background: var(--color-surface);
+    border-top: var(--border);
+  }
+
+  .contact-bar-info {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    margin: 0;
+    line-height: 1.3;
+  }
+
+  .contact-bar-price {
+    font-size: 1.125rem;
+    font-weight: 800;
+  }
+
+  .contact-bar-person {
+    overflow: hidden;
+    font-size: 0.875rem;
+    color: var(--color-text-muted);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .contact-bar-action {
+    flex: none;
+  }
+
+  /* Espaço reservado no fim: a barra fixa não cobre o rodapé. */
+  body:has(.contact-bar) {
+    padding-bottom: 4.5rem;
+  }
+}
+
+@media (min-width: 40rem) {
+  .contact-bar {
+    display: none;
+  }
+}
+
+/* Computador: o menu e os filtros aparecem direto (sem o botão). Navegador sem
+   ::details-content mantém o botão como alternância, que também funciona. */
+@media (min-width: 52rem) {
+  .site-nav ul {
+    position: static;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.5rem;
+    padding: 0;
+    background: none;
+    border: 0;
+  }
+
+  .search-total {
+    order: 0;
+    flex: 1 1 0;
+  }
+
+  .search-toolbar {
+    flex: 0 0 auto;
+  }
+
+  .search-toolbar label {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+  }
+}
+
+@supports selector(::details-content) {
+  @media (min-width: 52rem) {
+    .nav-toggle,
+    .filters-toggle {
+      display: none;
+    }
+
+    .nav-menu::details-content,
+    .filters-panel::details-content {
+      content-visibility: visible;
+    }
+
+    .filters-panel {
+      flex: 1 0 100%;
+    }
+
+    .filters-panel .search-filters {
+      margin-top: 0;
+    }
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

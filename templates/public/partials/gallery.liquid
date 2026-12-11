@@ -13,8 +13,8 @@
     <a class="button button-secondary gallery-more" href="#galeria-completa">Ver {{ photos.size }} fotos</a>
     {%- endif %}
   </div>
-  {%- if photos.size > 3 %}
-  <div class="gallery-full" id="galeria-completa" tabindex="-1">
+  {%- comment %}No celular o mosaico some e todas as fotos viram uma faixa de rolagem horizontal com scroll-snap (sem script). Com até três fotos, a lista só aparece no celular.{% endcomment %}
+  <div class="gallery-full{% if photos.size <= 3 %} gallery-full-short{% endif %}"{% if photos.size > 3 %} id="galeria-completa"{% endif %} tabindex="-1">
     <h2 class="visually-hidden">Todas as fotos ({{ photos.size }})</h2>
     <ul class="gallery-list">
       {%- for photo in photos %}
@@ -26,6 +26,5 @@
       {%- endfor %}
     </ul>
   </div>
-  {%- endif %}
 </section>
 {%- endif %}

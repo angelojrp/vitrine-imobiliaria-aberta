@@ -402,7 +402,19 @@ describe("modelo de visão da oferta", () => {
       expect(html).toContain("gallery-mosaic-2");
       expect(html).not.toContain("galeria-completa");
       expect(html).not.toContain("Ver 2 fotos");
-      expect(html.match(/<img /g)).toHaveLength(2);
+      // A faixa do celular (#60) é sempre renderizada; o CSS a esconde no computador.
+      expect(html).toContain("gallery-full gallery-full-short");
+      expect(html.match(/<img /g)).toHaveLength(2 + 2);
+    });
+
+    it("barra fixa do celular com preço, responsável e WhatsApp (#60)", async () => {
+      const html = await render({ photos: [1].map(photo) });
+      const bar = /<div class="contact-bar"[\s\S]*?<\/div>/.exec(html)?.[0] ?? "";
+      expect(bar).toContain('aria-label="Contato rápido"');
+      expect(bar).toContain("contact-bar-price");
+      expect(bar).toContain("contact-bar-person");
+      expect(bar).toContain("contact-bar-action");
+      expect(bar).not.toContain("<script");
     });
 
     it("faixa de fatos-chave só com o que existe", async () => {
