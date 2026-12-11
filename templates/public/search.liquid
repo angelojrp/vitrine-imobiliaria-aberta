@@ -3,6 +3,18 @@
 <h1>{{ search.heading }}</h1>
 {% render "partials/search-form", page: page, search: search %}
 
+{%- if search.activeFilters.size > 0 %}
+<section class="active-filters" aria-labelledby="filtros-ativos">
+  <h2 id="filtros-ativos" class="active-filters-title">Filtros ativos</h2>
+  <ul class="active-filters-list">
+    {%- for filter in search.activeFilters %}
+    <li><a class="chip" href="{{ filter.removeUrl }}">{{ filter.label }}<span class="chip-remove" aria-hidden="true">×</span><span class="visually-hidden"> (remover filtro)</span></a></li>
+    {%- endfor %}
+  </ul>
+  <a class="active-filters-clear" href="{{ page.nav.searchUrl }}">Limpar filtros</a>
+</section>
+{%- endif %}
+
 {%- if search.isEmpty %}
 <section class="notice" aria-labelledby="busca-vazia">
   <h2 id="busca-vazia">Nenhum imóvel encontrado</h2>
@@ -20,6 +32,15 @@
 </section>
 {%- endif %}
 {%- else %}
+<div class="search-toolbar">
+  <label for="filtro-ordem">Ordenar por</label>
+  <select id="filtro-ordem" name="ordem" form="filtros-busca">
+    {%- for sort in search.options.sorts %}
+    <option value="{{ sort.value }}"{% if sort.selected %} selected{% endif %}>{{ sort.label }}</option>
+    {%- endfor %}
+  </select>
+  <button class="button-secondary" type="submit" form="filtros-busca">Ordenar</button>
+</div>
 <ul class="offer-list">
   {%- for offer in search.results %}
   <li>{% render "partials/offer-card", offer: offer %}</li>

@@ -381,6 +381,9 @@ function searchInput(overrides: Partial<SearchInput> = {}): SearchInput {
     suggestions: [],
     prevUrl: null,
     nextUrl: "/busca?apos=x",
+    basePath: "/busca",
+    omit: [],
+    explicitSort: null,
     heading: "Casas em Porto Seguro - BA",
     ...overrides,
   };
@@ -405,9 +408,175 @@ describe("template de busca", () => {
     expect(html).toContain('name="q"');
     expect(html).toContain('href="/imovel/casa-com-piscina-6f1c2a7e0000"');
     expect(html).toContain("R$ 250.000,00");
-    expect(html).toContain("3 quartos · 120,0 m²");
+    expect(html).toContain("<span>3 quartos</span>");
+    expect(html).toContain("<span>120,0 m²</span>");
     expect(html).toContain('rel="next" href="/busca?apos=x"');
     expect(html).not.toContain('rel="prev"');
+    expect(html).toContain("1 imóvel nesta página");
+    // O anunciante e a data de atualização ficam na página da oferta, não no cartão.
+    expect(html).not.toContain("Imobiliária Exemplo");
+    expect(html).not.toContain("atualizado em");
+    // A ordenação fica acima da grade e usa o formulário dos filtros (GET, sem JavaScript).
+    expect(html).toContain('<select id="filtro-ordem" name="ordem" form="filtros-busca">');
+    expect(html).toContain('id="filtros-busca"');
+  });
+
+  it("o cartão mostra a foto, o selo, o preço e o /mês só no aluguel", async () => {
+    const engine = createPublicEngine({ themeDir: null });
+    const base = searchInput();
+    const sale = (
+      await engine.renderFile("search", buildSearchPage(context(true), base))
+    ).replaceAll("\u00a0", " ");
+    expect(sale).toContain('class="offer-card-photo"');
+    expect(sale).toContain('width="800" height="600"');
+    expect(sale).toContain('<span class="badge badge-primary offer-card-badge">Venda</span>');
+    expect(sale).not.toContain("/mês");
+    expect(sale).not.toContain("sem foto");
+
+    const rent = (
+      await engine.renderFile(
+        "search",
+        buildSearchPage(
+          context(true),
+          searchInput({
+            results: base.results.map((row) => ({ ...row, purpose: "rent" as const })),
+          }),
+        ),
+      )
+    ).replaceAll("\u00a0", " ");
+    expect(rent).toContain('<span class="offer-card-period">/mês</span>');
+    expect(rent).toContain('offer-card-badge">Aluguel</span>');
+  });
+
+  it("o cartão sem foto mostra o ícone do tipo e o texto 'sem foto', na mesma estrutura", async () => {
+    const engine = createPublicEngine({ themeDir: null });
+    const base = searchInput();
+    const noPhoto = (type: "house" | "apartment" | "land" | "commercial" | "rural") =>
+      engine.renderFile(
+        "search",
+        buildSearchPage(
+          context(true),
+          searchInput({ results: base.results.map((row) => ({ ...row, type, photos: [] })) }),
+        ),
+      );
+    const icons = new Set<string>();
+    for (const type of ["house", "apartment", "land", "commercial", "rural"] as const) {
+      const html = await noPhoto(type);
+      expect(html).toContain('class="offer-card-nophoto"');
+      expect(html).toContain("<span>sem foto</span>");
+      expect(html).not.toContain('class="offer-card-photo"');
+      expect(html).toContain('class="offer-card-media"');
+      // O ícone é SVG embutido e decorativo, sem estilo inline.
+      const svg = /<div class="offer-card-nophoto">\s*(<svg[\s\S]*?<\/svg>)/.exec(html)?.[1] ?? "";
+      expect(svg).toContain('aria-hidden="true"');
+      expect(svg).not.toContain("style=");
+      icons.add(svg);
+    }
+    expect(icons.size).toBe(5);
+  });
+
+  it("os chips removem só o seu filtro e mantêm os outros", async () => {
+    const engine = createPublicEngine({ themeDir: null });
+    const input = searchInput({
+      criteria: {
+        cityCode: 2925303,
+        type: "apartment",
+        purpose: "rent",
+        priceMinCents: 100_000,
+        priceMaxCents: 500_000,
+        q: "praia",
+      },
+      explicitSort: "price_asc",
+      sort: "price_asc",
+    });
+    const data = buildSearchPage(context(true), input);
+    const urls = Object.fromEntries(data.search.activeFilters.map((f) => [f.key, f.removeUrl]));
+    expect(data.search.activeFilters.map((f) => f.key)).toEqual([
+      "q",
+      "city",
+      "type",
+      "purpose",
+      "priceMin",
+      "priceMax",
+    ]);
+    expect(urls.q).toBe(
+      "/busca?municipio=2925303&tipo=apartamentos&finalidade=aluguel&preco_min=1000&preco_max=5000&ordem=menor-preco",
+    );
+    expect(urls.city).toBe(
+      "/busca?q=praia&tipo=apartamentos&finalidade=aluguel&preco_min=1000&preco_max=5000&ordem=menor-preco",
+    );
+    expect(urls.purpose).toBe(
+      "/busca?q=praia&municipio=2925303&tipo=apartamentos&preco_min=1000&preco_max=5000&ordem=menor-preco",
+    );
+    expect(urls.priceMax).toBe(
+      "/busca?q=praia&municipio=2925303&tipo=apartamentos&finalidade=aluguel&preco_min=1000&ordem=menor-preco",
+    );
+    const labels = data.search.activeFilters.map((f) => f.label.replaceAll("\u00a0", " "));
+    expect(labels).toEqual([
+      "“praia”",
+      "Porto Seguro - BA",
+      "Apartamentos",
+      "Aluguel",
+      "A partir de R$ 1.000,00",
+      "Até R$ 5.000,00",
+    ]);
+
+    const html = await engine.renderFile("search", data);
+    expect(html).toContain('class="chip" href="/busca?q=praia&amp;municipio=2925303');
+    expect(html).toContain('<a class="active-filters-clear" href="/busca">Limpar filtros</a>');
+    expect(html).toContain("(remover filtro)");
+  });
+
+  it("sem filtro ativo não há chips nem 'Limpar filtros'", async () => {
+    const engine = createPublicEngine({ themeDir: null });
+    const html = await engine.renderFile(
+      "search",
+      buildSearchPage(
+        context(true),
+        searchInput({
+          criteria: {
+            cityCode: null,
+            type: null,
+            purpose: null,
+            priceMinCents: null,
+            priceMaxCents: null,
+            q: null,
+          },
+          sort: "recent",
+          city: null,
+        }),
+      ),
+    );
+    expect(html).not.toContain("Limpar filtros");
+    expect(html).not.toContain('class="chip"');
+  });
+
+  it("nas páginas por município, o chip do caminho sai para /busca e os outros ficam na página", () => {
+    const input = searchInput({
+      criteria: {
+        cityCode: 2925303,
+        type: "house",
+        purpose: "sale",
+        priceMinCents: null,
+        priceMaxCents: null,
+        q: null,
+      },
+      sort: "recent",
+      basePath: "/ba/porto-seguro/casas",
+      omit: ["city", "type"],
+    });
+    const urls = Object.fromEntries(
+      buildSearchPage(context(false), input).search.activeFilters.map((f) => [f.key, f.removeUrl]),
+    );
+    expect(urls.purpose).toBe("/ba/porto-seguro/casas");
+    expect(urls.type).toBe("/busca?municipio=2925303&finalidade=venda");
+    expect(urls.city).toBe("/busca?tipo=casas&finalidade=venda");
+  });
+
+  it("remover o texto descarta a ordenação por relevância", () => {
+    const input = searchInput({ explicitSort: "relevance", sort: "relevance" });
+    const q = buildSearchPage(context(true), input).search.activeFilters.find((f) => f.key === "q");
+    expect(q?.removeUrl).not.toContain("ordem=");
   });
 
   it("renderiza vazio, sem texto e com campos null", async () => {

@@ -454,6 +454,28 @@ describe("busca textual ligada", () => {
     expect((await search("!!! ---")).statusCode).toBe(200);
   });
 
+  it("mostra os filtros ativos como chips que mantêm os outros e a busca vazia mantém o caminho de volta", async () => {
+    await approvedSite(CATALOG);
+    const response = await search("casa", "&tipo=casas&finalidade=aluguel&ordem=menor-preco");
+    const chips = [...response.body.matchAll(/class="chip" href="([^"]+)"/g)].map((m) =>
+      decodeEntities(m[1] ?? ""),
+    );
+    expect(chips).toEqual([
+      "/busca?tipo=casas&finalidade=aluguel&ordem=menor-preco",
+      "/busca?q=casa&finalidade=aluguel&ordem=menor-preco",
+      "/busca?q=casa&tipo=casas&ordem=menor-preco",
+    ]);
+    expect(response.body).toContain('class="active-filters-clear" href="/busca"');
+    // Cada chip leva a uma busca que funciona.
+    for (const chip of chips) expect((await get(chip)).statusCode).toBe(200);
+
+    // Sem resultado, a mensagem e o caminho de volta continuam, com os chips acima.
+    const empty = await get("/busca?preco_min=999999999");
+    expect(empty.body).toContain("Nenhum imóvel encontrado");
+    expect(empty.body).toContain("Ver todos os imóveis");
+    expect(empty.body).toContain('class="chip"');
+  });
+
   it("mantém o texto na URL das páginas e no campo", async () => {
     await approvedSite(CATALOG);
     const response = await search("casa", "&ordem=menor-preco");

@@ -112,6 +112,9 @@ export async function searchRoutes(app: FastifyInstance, options: SearchRouteOpt
       prevUrl:
         page.prev !== null || (cursor !== null && page.rows.length === 0) ? link(page.prev) : null,
       nextUrl: page.next !== null ? link(page.next) : null,
+      basePath: path.basePath,
+      omit,
+      explicitSort: parsed.sort,
       heading: searchHeading(criteria, city),
       seo: { noindex, ...(canonicalUrl ? { canonicalUrl } : {}) },
     });
