@@ -179,6 +179,17 @@ describe("base.css: identidade do tema padrão", () => {
     for (const palette of palettes) expect(failures(palette), palette.primary).toEqual([]);
   });
 
+  it("o link de anúncio ativo continua com texto claro sobre a primária", () => {
+    const block = (selector: string) =>
+      css.match(new RegExp(`${selector.replace(/[.[\]"=]/g, "\\$&")}\\s*{([^}]*)}`))?.[1] ?? "";
+    const active = block('.site-nav .button,\n.site-nav .button[aria-current="page"]');
+    expect(active).toContain("color: var(--color-primary-contrast);");
+    expect(active).toContain("background: var(--color-primary);");
+    const hover = block(".site-nav .button:hover");
+    expect(hover).toContain("color: var(--color-primary-contrast);");
+    expect(hover).toContain("background: color-mix(in srgb, var(--color-primary) 85%, #000000);");
+  });
+
   it("o tema padrão não usa estilo de outra origem", () => {
     expect(css).not.toMatch(/https?:\/\//);
   });
