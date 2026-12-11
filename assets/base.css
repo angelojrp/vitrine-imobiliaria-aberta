@@ -100,6 +100,9 @@ main:focus {
 }
 
 .site-brand {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.5rem;
   font-size: 1.25rem;
   font-weight: 700;
   color: var(--color-text);
@@ -108,8 +111,15 @@ main:focus {
 
 .site-logo {
   display: block;
-  max-height: 3rem;
+  /* Altura fixa: um SVG só com viewBox não tem tamanho próprio e, com `width: auto`
+     dentro de um item flex, encolhe a zero. O alt aparece se a imagem falhar. */
+  height: 2.5rem;
   width: auto;
+  min-width: 2.5rem;
+  max-width: min(100%, 16rem);
+  object-fit: contain;
+  object-position: left center;
+  color: var(--color-text);
 }
 
 h1 {
