@@ -2,7 +2,7 @@
 
 Guia prático para o código em `src/`, os templates do painel, as migrações e os testes. Fonte normativa: [`../blueprint/blueprint-backend.yaml`](../blueprint/blueprint-backend.yaml). Leia este handbook **antes** de codificar.
 
-> **Status:** o esqueleto (#3) criou os três processos, a configuração, o banco com as migrações iniciais (extensões, municípios do IBGE e batimento do worker), o motor Liquid, a página inicial e o `/healthz`. A #33 trouxe a cifragem (`src/crypto/`), o cliente seguro (`src/net/`) e a conexão dos sites pelo protocolo de marketplace v1 (`src/connections/`). A #4 trouxe o painel no modo `local`: contas, sessões, papéis, auditoria e a limpeza do painel (`src/auth/`, `src/authz/`, `src/audit/`, `src/housekeeping/` e `src/routes/panel/`). A #34 trouxe o status da conexão e a moderação dos sites no painel (`src/sites/`). A #44 trouxe a tabela de ofertas, o contrato do feed v1 (`src/feed/`), a gravação, os marcadores e a visibilidade (`src/offers/`), a resolução do município e o comando `read-site`. As seções marcadas como *planned* descrevem as regras decididas; as issues seguintes preenchem os detalhes reais e mudam o status. O layout de `src/` está em `project_structure` do [blueprint de backend](../blueprint/blueprint-backend.yaml), e os comandos no [guia de desenvolvimento](../../docs/desenvolvimento.md).
+> **Status:** o esqueleto (#3) criou os três processos, a configuração, o banco com as migrações iniciais (extensões, municípios do IBGE e batimento do worker), o motor Liquid, a página inicial e o `/healthz`. A #33 trouxe a cifragem (`src/crypto/`), o cliente seguro (`src/net/`) e a conexão dos sites pelo protocolo de marketplace v1 (`src/connections/`). A #4 trouxe o painel no modo `local`: contas, sessões, papéis, auditoria e a limpeza do painel (`src/auth/`, `src/authz/`, `src/audit/`, `src/housekeeping/` e `src/routes/panel/`). A #34 trouxe o status da conexão e a moderação dos sites no painel (`src/sites/`). A #44 trouxe a tabela de ofertas, o contrato do feed v1 (`src/feed/`), a gravação, os marcadores e a visibilidade (`src/offers/`), a resolução do município e o comando `read-site`. A #5 trouxe a fila de leitura no worker (`src/queue/`), o `401`, o `429`, a espera crescente, o histórico `site_reads`, o site parado e a limpeza das ofertas. As seções marcadas como *planned* descrevem as regras decididas; as issues seguintes preenchem os detalhes reais e mudam o status. O layout de `src/` está em `project_structure` do [blueprint de backend](../blueprint/blueprint-backend.yaml), e os comandos no [guia de desenvolvimento](../../docs/desenvolvimento.md).
 
 ---
 
@@ -44,39 +44,52 @@ A mesma imagem roda três processos ([ADR-001](../../docs/adr/adr-001-hospedagem
 
 ---
 
-## 4. Conexão e leitura do feed *(planned)*
+## 4. Conexão e leitura do feed *(#5)*
 
 ### Fluxo de uma leitura
 
-1. O worker reivindica a conexão (`pending`, `approved` ou `suspended`) com `SELECT ... FOR UPDATE SKIP LOCKED`, grava `lease_until` e **fecha a transação**.
-2. Decifra a chave e chama o `feed_endpoint` guardado pelo **cliente seguro** (`src/net/`).
+1. A cada ciclo de 15 s, o worker completa o pool de leituras (`createFeedQueue`, até `FEED_CONCURRENCY`). `claimDueSites` reivindica as conexões `pending`, `approved` ou `suspended` com chave e `next_read_at` vencido com `SELECT ... FOR UPDATE SKIP LOCKED`, grava `lease_until` e **fecha a transação**.
+2. Cada leitura (`readClaimed`) decifra a chave e chama o `feed_endpoint` guardado pelo **cliente seguro** (`src/net/`). As leituras correm fora do ciclo: uma leitura lenta não atrasa o batimento. Quando uma termina, o pool reivindica a próxima.
 3. Valida o envelope e cada oferta pelo contrato v1, **mantendo campos desconhecidos**.
-4. Numa transação: grava as ofertas que mudaram (`payload_hash`), transforma em marcador as que saíram, atualiza o `advertiser` e o registro da leitura.
-5. Calcula o próximo `next_read_at`.
+4. Numa transação: grava as ofertas que mudaram (`payload_hash`), transforma em marcador as que saíram, atualiza o `advertiser`, o registro da leitura, o próximo `next_read_at` e o histórico `site_reads`.
+
+O feed v1 entrega tudo numa resposta só e não define paginação. Se um MINOR do contrato passar a paginar, leia as páginas em sequência no `readClaimed`, na mesma concessão.
 
 ### Respostas
 
 | Situação | Ofertas | Site |
 | --- | --- | --- |
-| `200` válido | Atualizadas, e as que saíram viram marcador | Zera as falhas e grava `last_success_at` |
-| Oferta inválida ou acima de 256 KB | Só ela é recusada | Aviso no histórico de leituras |
-| Rede, tempo, `5xx`, envelope inválido | **Mantidas** | Espera crescente. A partir de 3 falhas, aparece com problema |
-| `429` | Mantidas | Adia pelo `Retry-After` |
-| `401` | Viram marcadores | Conexão encerrada (`ended`); o corretor autoriza de novo ([ADR-008](../../docs/adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md), item 6) |
-| Sem sucesso há mais de `SITE_STALE_AFTER` | Ocultadas (não apagadas) | — |
-| Sem sucesso há mais de `SITE_STALE_RETIRE_AFTER` | Viram marcadores | — |
+| `200` válido | Atualizadas, e as que saíram viram marcador | Zera as falhas, grava `last_success_at` e agenda a leitura na fase do site |
+| Oferta inválida ou acima de `FEED_MAX_OFFER_BYTES` | Só ela é recusada | Aviso (id e motivo) no histórico e no resumo em `last_error` |
+| Rede, prazo, `5xx`, envelope inválido | **Mantidas** | Espera crescente: 1 min dobrando, até o intervalo. A partir de 3 falhas, aparece com problema |
+| `429` | **Mantidas** | Como acima, esperando pelo menos o `Retry-After` |
+| `401` | Viram marcadores | Conexão encerrada (`ended`) e chave apagada, na mesma transação, com auditoria `site.ended_by_feed`; o corretor autoriza de novo ([ADR-008](../../docs/adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md), item 6) |
+| A conexão mudou no meio (reconectada, recusada, encerrada) | Como estavam | Nada gravado; o histórico registra `discarded` |
+| Sem sucesso há mais de `SITE_STALE_AFTER` | Ocultadas (não apagadas) | O painel avisa; voltam na próxima leitura com sucesso |
+| Sem sucesso há mais de `SITE_STALE_RETIRE_AFTER` | Viram marcadores (limpeza de hora em hora) | — |
 
-**Faça:** use o mesmo código para o worker, o `read-site` do CLI e o "Ler agora" do painel, respeitando a concessão.
-**Não faça:** apagar ofertas numa falha temporária; seguir redirecionamento; pôr a chave na URL; usar `fetch` global ou outro cliente HTTP para falar com um site.
+### Agenda *(src/queue/schedule.ts)*
+
+- **Distribuição:** cada site tem uma fase fixa no intervalo, tirada do SHA-256 do id. Depois de um sucesso, a próxima leitura é o primeiro instante da fase a pelo menos meio intervalo de agora. Lido na fase, o site volta exatamente um intervalo depois; uma leitura fora dela (a primeira depois da conexão, a reativação, o "Ler agora") devolve o site à fase. Assim as leituras ficam espalhadas, mesmo depois de o worker ficar parado.
+- **Falha:** `backoffDelay` dá 1, 2, 4, 8, 16 min e depois o intervalo. O `Retry-After` (segundos ou data HTTP, teto de 24 h) só alonga a espera.
+
+| Arquivo | O que faz |
+| --- | --- |
+| `src/queue/feed-queue.ts` | Pool das leituras: `fill` (reivindica até completar), `idle` e `stop` (espera as leituras em andamento) |
+| `src/queue/schedule.ts` | `sitePhase`, `nextReadAfterSuccess`, `backoffDelay`, `parseRetryAfter`, `nextReadAfterFailure` |
+| `src/sites/reads.ts` | `recordRead` (na transação do resultado, até 100 avisos) e `listReads` (painel) |
+
+**Faça:** use o mesmo código para o worker (`claimDueSites` + `readClaimed`), o `read-site` do CLI (`readSite`) e o "Ler agora" do painel (agenda para a fila), respeitando a concessão; grave o histórico na transação do resultado com `recordRead`.
+**Não faça:** apagar ofertas numa falha temporária; esperar as leituras dentro da tarefa do ciclo; seguir redirecionamento; pôr a chave na URL; usar `fetch` global ou outro cliente HTTP para falar com um site; guardar no histórico dado da oferta, URL, cabeçalho ou corpo da resposta.
 
 ### Gravação das ofertas *(#44)*
 
-A #44 implementou uma leitura completa de um site, usada hoje pelo `read-site` do CLI. A #5 a chama da fila do worker e acrescenta paginação, `401`, `429`, espera crescente e o histórico `site_reads`.
+A #44 implementou a leitura completa de um site e a gravação. A #5 separou a reivindicação (`claimSite` para o CLI, `claimDueSites` para a fila) da leitura (`readClaimed`) e acrescentou o `401`, o `429`, a espera crescente e o histórico `site_reads`.
 
 | Arquivo | O que faz |
 | --- | --- |
 | `src/feed/contract.ts` | Schema TypeBox do feed v1 (compilado), `parseEnvelope`, `checkFeedOffer(s)`, `checkOfferUrl` e o `payload_hash` |
-| `src/feed/read.ts` | `readSite`: reivindica a conexão (`lease_until`), decifra a chave, chama o feed pelo `safe_fetch`, registra a falha ou grava; `findSiteId` (id ou origem) |
+| `src/feed/read.ts` | `readSite` (CLI: reivindica pelo id, com auditoria) e `claimDueSites` (fila); `readClaimed`: decifra a chave, chama o feed pelo `safe_fetch`, encerra no `401`, registra a falha com espera crescente ou grava; `findSiteId` (id ou origem) |
 | `src/offers/store.ts` | `storeFeed` (transação por site) e `retireAllSiteOffers` (recusa e encerramento) |
 | `src/offers/slug.ts` | Slug `<titulo-normalizado>-<id-curto>` e id curto (12 dígitos hexadecimais do id interno) |
 | `src/offers/visibility.ts` | `visibleOfferCondition` e `visibleOffers`: a regra de visibilidade das consultas públicas |
@@ -92,9 +105,9 @@ A #44 implementou uma leitura completa de um site, usada hoje pelo `read-site` d
 
 **Gravação:** numa transação por site, `storeFeed` trava a conexão, confere o estado e a `key_version` lida antes da leitura, pula as ofertas com o mesmo `payload_hash`, grava as que mudaram (upsert por `site_id` e `offer_id`), transforma em marcador as que saíram e atualiza `advertiser`, `offer_count`, `last_read_at`, `last_success_at`, `last_result` (`ok` ou `partial`) e `last_error`. Uma conexão encerrada ou reconectada no meio da leitura **descarta o resultado**, sem gravar nada.
 
-**Registro:** até a #5 criar o `site_reads`, as recusas vão para o log (id da oferta e motivo, nunca dados dela) e para o resumo em `last_error`. A falha da leitura grava o código em `last_result`, um texto sem URL, cabeçalho, chave nem corpo em `last_error` e soma `consecutive_failures`.
+**Registro:** as recusas vão para o log e para os avisos do `site_reads` (id da oferta e motivo, nunca dados dela) e para o resumo em `last_error`. A falha da leitura grava o código em `last_result`, um texto sem URL, cabeçalho, chave nem corpo em `last_error`, soma `consecutive_failures` e agenda a próxima leitura com a espera crescente.
 
-**Faça:** chame `readSite` (com a reivindicação) em vez de ler o feed por conta própria; use `retireAllSiteOffers` dentro da transação que fecha a conexão; acrescente condições de visibilidade em `visibleOfferCondition`.
+**Faça:** chame `readSite` ou `claimDueSites` + `readClaimed` (com a reivindicação) em vez de ler o feed por conta própria; use `retireAllSiteOffers` dentro da transação que fecha a conexão; acrescente condições de visibilidade em `visibleOfferCondition`.
 **Não faça:** gravar oferta fora de `storeFeed`; mudar o `id` de uma oferta existente; guardar a oferta recusada; registrar o payload, a chave ou o corpo da resposta no log.
 
 ### Conexão dos sites *(#33; status e moderação: #34)*
@@ -177,7 +190,7 @@ Os erros da biblioteca carregam o corpo da resposta e os parâmetros do retorno 
 
 ## 5. Municípios *(planned; resolução: #44)*
 
-Resolva `city_code` pela tabela do IBGE ([ADR-005](../../docs/adr/adr-005-municipios-pela-tabela-do-ibge.md)) com o `CityResolver` de `src/places/resolve.ts`: primeiro o `cityCode`, depois o nome com a UF, e por fim o nome sem UF, aceito só se for único no país. Se nada resolver, grave `null` e registre um aviso (hoje no resumo da leitura em `last_error`; com a #5, no histórico do site). Exiba o nome e a UF da tabela.
+Resolva `city_code` pela tabela do IBGE ([ADR-005](../../docs/adr/adr-005-municipios-pela-tabela-do-ibge.md)) com o `CityResolver` de `src/places/resolve.ts`: primeiro o `cityCode`, depois o nome com a UF, e por fim o nome sem UF, aceito só se for único no país. Se nada resolver, grave `null` e registre um aviso no resumo da leitura em `last_error` e no histórico do site (`site_reads`). Exiba o nome e a UF da tabela.
 
 ---
 
@@ -185,7 +198,7 @@ Resolva `city_code` pela tabela do IBGE ([ADR-005](../../docs/adr/adr-005-munici
 
 ### Regra de visibilidade
 
-Toda consulta pública usa **a mesma** função de visibilidade de `src/offers/visibility.ts` (`visibleOfferCondition`, ou `visibleOffers` para começar a consulta). Hoje ela confere a oferta ativa e a conexão `approved` (#44); a #5 acrescenta o site parado e a #6, a disponibilidade:
+Toda consulta pública usa **a mesma** função de visibilidade de `src/offers/visibility.ts` (`visibleOfferCondition`, ou `visibleOffers` para começar a consulta). Hoje ela confere a oferta ativa, a conexão `approved` (#44) e o site parado (#5); a #6 acrescenta a disponibilidade. Passe `{ staleAfterMs: config.retention.siteStaleAfterMs }` (e `now`, nos testes); sem isso, valem 72 h contra o `now()` do banco:
 
 ```text
 offer.status = active
