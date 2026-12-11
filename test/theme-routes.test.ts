@@ -72,6 +72,39 @@ describe("rotas do tema", () => {
     await app.close();
   });
 
+  it("logo válido aparece em todas as páginas públicas", async () => {
+    const app = await appWithTheme();
+    for (const url of ["/", "/busca", "/pagina-que-nao-existe"]) {
+      const html = (await app.inject({ method: "GET", url })).body;
+      expect(html, url).toMatch(/<img class="site-logo" src="\/tema\/logo\.svg\?v=[0-9a-f]+"/);
+    }
+    await app.close();
+  });
+
+  it("logo apontando para arquivo inexistente mostra o nome do site e avisa", () => {
+    writeFileSync(
+      path.join(themeDir, "theme.json"),
+      JSON.stringify({ themeApi: "1.0", name: "Imóveis do Vale", logo: "sumiu.svg" }),
+    );
+    const theme = loadTheme(themeDir);
+    expect(theme.warnings.join("\n")).toContain("logo não encontrado");
+    const presentation = buildPresentation(theme);
+    expect(presentation.site.logoUrl).toBeNull();
+    expect(presentation.themeAssetUrl("sumiu.svg")).toBeNull();
+  });
+
+  it("sem logo o cabeçalho mostra o nome do site", async () => {
+    writeFileSync(
+      path.join(themeDir, "theme.json"),
+      JSON.stringify({ themeApi: "1.0", name: "Imóveis do Vale", logo: "sumiu.svg" }),
+    );
+    const app = await appWithTheme();
+    const html = (await app.inject({ method: "GET", url: "/" })).body;
+    expect(html).not.toContain("site-logo");
+    expect(html).toMatch(/<a class="site-brand"[^>]*>\s*Imóveis do Vale\s*<\/a>/);
+    await app.close();
+  });
+
   it("o tema padrão traz o selo e não se diz site oficial", async () => {
     const app = await buildApp({ config, checkDatabase: async () => true });
     const html = (await app.inject({ method: "GET", url: "/" })).body;
