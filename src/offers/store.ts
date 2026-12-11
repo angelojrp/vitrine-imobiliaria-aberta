@@ -32,10 +32,25 @@ const TYPE_TERMS: Readonly<Record<PropertyType, string>> = {
   rural: "rural",
 };
 
+/**
+ * Caracteres da descrição e dos campos adicionais que entram na busca textual. O
+ * PostgreSQL recusa um tsvector acima de 1 MB, e FEED_MAX_OFFER_BYTES vai até 16 MB:
+ * sem o corte, uma oferta grande faria a gravação do site inteiro falhar.
+ */
+const SEARCH_TEXT_MAX_CHARS = 100_000;
+
+/** Corta o texto sem deixar meio par substituto no fim. */
+function clip(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max);
+  const last = cut.charCodeAt(cut.length - 1);
+  return last >= 0xd800 && last <= 0xdbff ? cut.slice(0, -1) : cut;
+}
+
 /** Busca textual (ADR-001, item 7): título (A), bairro e tipo (B), descrição e campos adicionais (C). */
 function searchVectorOf(offer: ValidOffer): SQL {
   const b = `${offer.neighborhood ?? ""} ${TYPE_TERMS[offer.type]}`.trim();
-  const c = `${offer.description} ${offer.attributesText}`.trim();
+  const c = clip(`${offer.description} ${offer.attributesText}`.trim(), SEARCH_TEXT_MAX_CHARS);
   return sql`setweight(to_tsvector('public.vitrine_pt'::regconfig, ${offer.title}::text), 'A')
     || setweight(to_tsvector('public.vitrine_pt'::regconfig, ${b}::text), 'B')
     || setweight(to_tsvector('public.vitrine_pt'::regconfig, ${c}::text), 'C')`;
@@ -84,6 +99,12 @@ export interface StoreFeedInput {
   siteId: string;
   /** key_version lida antes da leitura: outra significa que a conexão foi reconectada. */
   keyVersion: number;
+  /**
+   * Concessão da leitura (lease_until gravado na reivindicação). Se a conexão tem outra,
+   * a concessão venceu e outra leitura assumiu o site: o resultado, mais antigo, é
+   * descartado. Sem ele (testes), a concessão não é conferida.
+   */
+  leaseUntil?: Date;
   /** Versão do envelope (MAJOR.MINOR), gravada em feed_version. */
   version: string;
   advertiser: Advertiser;
@@ -126,8 +147,11 @@ export interface StoredFeed {
 
 export type StoreFeedResult =
   | StoredFeed
-  /** Nada gravado: a conexão sumiu, fechou ou foi reconectada durante a leitura. */
-  | { stored: false; reason: "not_found" | "closed" | "reconnected" };
+  /**
+   * Nada gravado: a conexão sumiu, fechou ou foi reconectada durante a leitura, ou a
+   * concessão venceu e outra leitura assumiu o site.
+   */
+  | { stored: false; reason: "not_found" | "closed" | "reconnected" | "lease_lost" };
 
 /** Linhas inseridas de uma vez: bem abaixo do limite de parâmetros do PostgreSQL. */
 const INSERT_CHUNK = 200;
@@ -184,7 +208,11 @@ export async function storeFeed(db: Db, input: StoreFeedInput): Promise<StoreFee
   const { siteId, now, checked } = input;
   return db.transaction(async (tx) => {
     const [site] = await tx
-      .select({ status: siteConnections.status, keyVersion: siteConnections.keyVersion })
+      .select({
+        status: siteConnections.status,
+        keyVersion: siteConnections.keyVersion,
+        leaseUntil: siteConnections.leaseUntil,
+      })
       .from(siteConnections)
       .where(eq(siteConnections.id, siteId))
       .for("update");
@@ -192,6 +220,9 @@ export async function storeFeed(db: Db, input: StoreFeedInput): Promise<StoreFee
     if (!isReadable(site.status)) return { stored: false, reason: "closed" } as const;
     if (site.keyVersion !== input.keyVersion) {
       return { stored: false, reason: "reconnected" } as const;
+    }
+    if (input.leaseUntil && site.leaseUntil?.getTime() !== input.leaseUntil.getTime()) {
+      return { stored: false, reason: "lease_lost" } as const;
     }
 
     const existing = await tx

@@ -159,7 +159,9 @@ async function readSiteCommand(target: string | undefined): Promise<number> {
       return 0;
     }
     if (result.code === "discarded") {
-      log.error("a conexão mudou durante a leitura (encerrada ou reconectada); nada foi gravado");
+      log.error(
+        "a conexão mudou durante a leitura (encerrada, reconectada ou lida por outra leitura); nada foi gravado",
+      );
       return 1;
     }
     if (result.code === "unauthorized") {

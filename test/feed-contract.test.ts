@@ -175,6 +175,44 @@ describe("oferta", () => {
     );
   });
 
+  it("ano 0000 é recusado: o PostgreSQL não grava essa data", () => {
+    const [offer] = feedFixture().offers;
+    expect(rejection({ ...offer, publishedAt: "0000-01-01T00:00:00Z" })).toBe("invalid");
+    expect(rejection({ ...offer, availabilityCheckedAt: "0000-06-01T00:00:00Z" })).toBe("invalid");
+    expect(rejection({ ...offer, updatedAt: "0001-01-01T00:00:00Z" })).toBe("ok");
+  });
+
+  it("cityCode fora da faixa do IBGE é ignorado, sem recusar a oferta", () => {
+    const [offer] = feedFixture().offers;
+    const withCode = (cityCode: unknown) => {
+      const result = check({ ...offer, location: { ...offer?.location, cityCode } });
+      return result.ok ? result.offer.cityCode : result.reason;
+    };
+    expect(withCode(2925303)).toBe(2925303);
+    expect(withCode(99_999_999_999)).toBeNull();
+    expect(withCode(-2925303)).toBeNull();
+    expect(withCode(0)).toBeNull();
+  });
+
+  it("datas no futuro valem o momento da leitura nas colunas; o payload fica como veio", () => {
+    const [offer] = feedFixture().offers;
+    const now = new Date("2026-12-10T00:00:00Z");
+    const future = "2099-01-01T00:00:00Z";
+    const result = checkFeedOffer(
+      { ...offer, publishedAt: future, availabilityCheckedAt: future, updatedAt: future },
+      { ...OPTIONS, now },
+    );
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.offer.publishedAt).toEqual(now);
+    expect(result.offer.availabilityCheckedAt).toEqual(now);
+    expect(result.offer.sourceUpdatedAt).toEqual(now);
+    expect(result.offer.payload.updatedAt).toBe(future);
+    // Datas passadas ficam como vieram.
+    const past = checkFeedOffer(offer, { ...OPTIONS, now });
+    expect(past.ok && past.offer.sourceUpdatedAt).toEqual(new Date("2026-12-01T12:00:00.000Z"));
+  });
+
   it("recusa a oferta acima do limite de tamanho", () => {
     const [offer] = feedFixture().offers;
     const big = { ...offer, property: { ...offer?.property, description: "a".repeat(300_000) } };

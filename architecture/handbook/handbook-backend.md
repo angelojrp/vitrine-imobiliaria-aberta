@@ -50,7 +50,7 @@ A mesma imagem roda três processos ([ADR-001](../../docs/adr/adr-001-hospedagem
 
 1. A cada ciclo de 15 s, o worker completa o pool de leituras (`createFeedQueue`, até `FEED_CONCURRENCY`). `claimDueSites` reivindica as conexões `pending`, `approved` ou `suspended` com chave e `next_read_at` vencido com `SELECT ... FOR UPDATE SKIP LOCKED`, grava `lease_until` e **fecha a transação**.
 2. Cada leitura (`readClaimed`) decifra a chave e chama o `feed_endpoint` guardado pelo **cliente seguro** (`src/net/`). As leituras correm fora do ciclo: uma leitura lenta não atrasa o batimento. Quando uma termina, o pool reivindica a próxima.
-3. Valida o envelope e cada oferta pelo contrato v1, **mantendo campos desconhecidos**.
+3. Valida o envelope e cada oferta pelo contrato v1, **mantendo campos desconhecidos**. Valor que o banco não grava não pode derrubar o site inteiro: `cityCode` fora da faixa do IBGE é ignorado, o ano `0000` recusa a oferta, datas no futuro valem o momento da leitura nas colunas e a busca textual usa só os primeiros 100 mil caracteres da descrição e dos campos.
 4. Numa transação: grava as ofertas que mudaram (`payload_hash`), transforma em marcador as que saíram, atualiza o `advertiser`, o registro da leitura, o próximo `next_read_at` e o histórico `site_reads`.
 
 O feed v1 entrega tudo numa resposta só e não define paginação. Se um MINOR do contrato passar a paginar, leia as páginas em sequência no `readClaimed`, na mesma concessão.
@@ -64,7 +64,7 @@ O feed v1 entrega tudo numa resposta só e não define paginação. Se um MINOR 
 | Rede, prazo, `5xx`, envelope inválido | **Mantidas** | Espera crescente: 1 min dobrando, até o intervalo. A partir de 3 falhas, aparece com problema |
 | `429` | **Mantidas** | Como acima, esperando pelo menos o `Retry-After` |
 | `401` | Viram marcadores | Conexão encerrada (`ended`) e chave apagada, na mesma transação, com auditoria `site.ended_by_feed`; o corretor autoriza de novo ([ADR-008](../../docs/adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md), item 6) |
-| A conexão mudou no meio (reconectada, recusada, encerrada) | Como estavam | Nada gravado; o histórico registra `discarded` |
+| A conexão mudou no meio (reconectada, recusada, encerrada) ou a concessão venceu e outra leitura assumiu | Como estavam | Nada gravado; o histórico registra `discarded` |
 | Sem sucesso há mais de `SITE_STALE_AFTER` | Ocultadas (não apagadas) | O painel avisa; voltam na próxima leitura com sucesso |
 | Sem sucesso há mais de `SITE_STALE_RETIRE_AFTER` | Viram marcadores (limpeza de hora em hora) | — |
 
@@ -225,7 +225,7 @@ AND coalesce(availability_checked_at, published_at) > agora - AVAILABILITY_MAX_A
 
 ### Busca (`src/search/`, #6)
 
-1. A rota lê a query com `parseSearchRequest` (valor inválido some, sem erro) e escolhe a ordenação: relevância com texto, senão atualização.
+1. A rota lê a query com `parseSearchRequest` (valor inválido some, sem erro) e escolhe a ordenação: relevância com texto, senão atualização. No formulário, a ordem padrão vai com valor vazio, para um texto digitado numa página sem texto cair na relevância.
 2. `searchOffers` monta a consulta a partir de `visibleOfferCondition` e acrescenta os filtros, o texto e o cursor (keyset em linha, `(chave, id) < (…)`). Para ir à página anterior ele inverte a comparação e a ordem e vira as linhas de volta.
 3. O cartão é montado de colunas extraídas do payload no banco (`jsonb_build_object` e `->`), nunca do payload inteiro.
 4. Sem resultado na primeira página, `suggestOffers` busca por trigramas, com os mesmos filtros e a mesma visibilidade.

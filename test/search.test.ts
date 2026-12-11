@@ -407,6 +407,31 @@ describe("busca textual ligada", () => {
     ]);
   });
 
+  it("o formulário envia a ordem padrão vazia: um texto novo ordena por relevância", async () => {
+    await approvedSite([
+      {
+        n: 1,
+        title: "Casa simples",
+        description: "Perto da praia.",
+        reais: 100_000,
+        updatedDaysAgo: 1,
+      },
+      { n: 2, title: "Casa na praia", description: "Ampla.", reais: 100_000, updatedDaysAgo: 5 },
+    ]);
+    // Sem texto, "Mais recentes" é a padrão e vai sem valor.
+    const page = (await get("/busca")).body;
+    expect(page).toMatch(/<option value="" selected>Mais recentes<\/option>/);
+    expect(page).not.toContain('value="recentes"');
+    // O que o navegador envia ao digitar um texto nessa página.
+    const submitted = await get(
+      "/busca?q=praia&municipio=&tipo=&finalidade=&preco_min=&preco_max=&ordem=",
+    );
+    expect(titles(submitted.body)).toEqual(["Casa na praia", "Casa simples"]);
+    // Com texto, a padrão é a relevância, e "Mais recentes" tem valor próprio.
+    expect(submitted.body).toMatch(/<option value="" selected>Mais relevantes<\/option>/);
+    expect(submitted.body).toContain('<option value="recentes">Mais recentes</option>');
+  });
+
   it("sugere resultados próximos por trigramas quando nada é encontrado", async () => {
     await approvedSite(CATALOG);
     const response = await search("apartameto");

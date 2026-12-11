@@ -146,7 +146,7 @@ view_models:
     isEmpty: "boolean"
     rules:
       - "type, purpose e sort trazem o valor da URL (casas, apartamentos, terrenos, comerciais, rurais; venda, aluguel; recentes, menor-preco, maior-preco, relevancia); priceMin e priceMax são reais inteiros."
-      - "options.cities traz só municípios com oferta visível; options.sorts só traz relevancia quando há texto; sem busca textual (page.search.textEnabled falso), q é sempre null."
+      - "options.cities traz só municípios com oferta visível; options.sorts só traz relevancia quando há texto, e a primeira opção (a ordem padrão: relevância com texto, recentes sem) vem com value vazio, para um texto novo cair na relevância; sem busca textual (page.search.textEnabled falso), q é sempre null."
       - "prevUrl e nextUrl já vêm prontos e com os filtros; o cursor é opaco."
       - "O cartão nunca mostra localização mais precisa que a do feed (location.precision)."
   OfferCard:

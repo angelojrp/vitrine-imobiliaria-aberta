@@ -352,6 +352,40 @@ describe("gravação das ofertas", () => {
   });
 });
 
+describe("valores que o PostgreSQL não grava", () => {
+  it("cityCode fora da faixa, datas no futuro e descrição enorme não travam a gravação", async () => {
+    const site = await connectSite(ctx);
+    const feed = feedFor(site);
+    const [sale, rent, land] = feed.offers as Record<string, Record<string, unknown>>[];
+    Object.assign(sale?.location ?? {}, { cityCode: 99_999_999_999 });
+    Object.assign(rent ?? {}, {
+      updatedAt: "2099-01-01T00:00:00Z",
+      availabilityCheckedAt: "2099-01-01T00:00:00Z",
+    });
+    // Mais de 1 MB de lexemas diferentes: o tsvector inteiro passaria do limite.
+    const words = Array.from({ length: 250_000 }, (_, i) => `palavra${i}`).join(" ");
+    Object.assign(land?.property ?? {}, { description: words });
+    const big = { ...LIMITS, maxOfferBytes: 8 * 1024 * 1024, maxResponseBytes: 16 * 1024 * 1024 };
+    mockFeed(ctx.agent, site.origin, { body: feed });
+    const result = await readSite(deps({ limits: big }), site.id);
+    expect(result).toMatchObject({ ok: true, result: "ok", counts: { inserted: 3, active: 3 } });
+
+    const rows = await offerRows(site.id);
+    // O código inválido é ignorado e o município sai do nome e da UF.
+    expect(rows[0]?.cityCode).toBe(2925303);
+    // A data no futuro vale o momento da leitura; o payload guarda a do feed.
+    expect(rows[1]?.sourceUpdatedAt).toEqual(ctx.clock.now());
+    expect(rows[1]?.availabilityCheckedAt).toEqual(ctx.clock.now());
+    expect(rows[1]?.payload?.updatedAt).toBe("2099-01-01T00:00:00Z");
+    // A descrição entra na busca só até o corte.
+    const [vector] = await ctx.database.db
+      .select({ first: sql<boolean>`${offers.searchVector} @@ 'palavra1'::tsquery` })
+      .from(offers)
+      .where(eq(offers.offerId, LAND));
+    expect(vector?.first).toBe(true);
+  });
+});
+
 describe("estado da conexão", () => {
   it("pending e suspended gravam e escondem; approved mostra; rejected retira tudo", async () => {
     const pending = await connectSite(ctx);
@@ -473,6 +507,45 @@ describe("estado da conexão", () => {
         siteId: "00000000-0000-4000-8000-000000000000",
       }),
     ).toEqual({ stored: false, reason: "not_found" });
+  });
+
+  it("concessão vencida e assumida por outra leitura: a gravação mais antiga é descartada", async () => {
+    const site = await connectSite(ctx);
+    await read(site, feedFor(site));
+    const before = await offerRows(site.id);
+    const envelope = parseEnvelope(JSON.stringify(feedFor(site)));
+    const checked = checkFeedOffers(envelope, {
+      siteBaseUrl: site.origin,
+      maxOfferBytes: LIMITS.maxOfferBytes,
+    });
+    checked.valid.pop();
+    const mine = new Date(ctx.clock.now().getTime() + 60_000);
+    const other = new Date(ctx.clock.now().getTime() + 120_000);
+    await ctx.database.db
+      .update(siteConnections)
+      .set({ leaseUntil: other })
+      .where(eq(siteConnections.id, site.id));
+    const input = {
+      siteId: site.id,
+      keyVersion: 1,
+      leaseUntil: mine,
+      version: envelope.version,
+      advertiser: { name: "Outro nome", url: site.origin },
+      checked,
+      now: ctx.clock.now(),
+      nextReadAt: ctx.clock.now(),
+    };
+    expect(await storeFeed(ctx.database.db, input)).toEqual({
+      stored: false,
+      reason: "lease_lost",
+    });
+    expect(await offerRows(site.id)).toEqual(before);
+    expect((await siteRow(site.id))?.leaseUntil).toEqual(other);
+    // Com a própria concessão, grava.
+    expect(await storeFeed(ctx.database.db, { ...input, leaseUntil: other })).toMatchObject({
+      stored: true,
+      counts: { removed: 1, active: 2 },
+    });
   });
 
   it("reconexão entre a reivindicação e a gravação: readSite descarta e libera a concessão", async () => {

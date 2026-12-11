@@ -307,6 +307,22 @@ export interface OfferCheckOptions {
   maxOfferBytes: number;
   /** Versão do envelope (entra no hash). */
   version: string;
+  /**
+   * Momento da leitura: datas posteriores são gravadas nas colunas como este momento,
+   * para um feed não ficar sempre no topo de "Mais recentes" nem escapar da regra de
+   * disponibilidade com datas no futuro. O payload fica como veio.
+   */
+  now?: Date;
+}
+
+/** Faixa dos códigos do IBGE de município (7 dígitos). Fora dela, o código é ignorado. */
+const IBGE_CODE_MIN = 1_000_000;
+const IBGE_CODE_MAX = 9_999_999;
+
+function ibgeCode(value: number | null | undefined): number | null {
+  return typeof value === "number" && value >= IBGE_CODE_MIN && value <= IBGE_CODE_MAX
+    ? value
+    : null;
 }
 
 /**
@@ -346,9 +362,13 @@ export function checkFeedOffer(raw: unknown, options: OfferCheckOptions): OfferC
   const dates = [source.publishedAt, source.updatedAt, source.availabilityCheckedAt ?? null]
     .filter((d): d is string => d !== null)
     .map((d) => new Date(d));
-  if (dates.some((d) => Number.isNaN(d.getTime()))) {
+  // O ano 0000 é uma data válida no JavaScript, mas o PostgreSQL a recusa.
+  if (dates.some((d) => Number.isNaN(d.getTime()) || d.getUTCFullYear() < 1)) {
     return { ok: false, reason: "invalid", offerId };
   }
+  const now = options.now ?? new Date();
+  const notAfterNow = (date: Date): Date => (date.getTime() > now.getTime() ? now : date);
+  const availability = toDate(source.availabilityCheckedAt ?? null);
 
   let payload: Record<string, unknown> = source;
   let discardedPhotos = 0;
@@ -375,13 +395,13 @@ export function checkFeedOffer(raw: unknown, options: OfferCheckOptions): OfferC
       title: source.property.title,
       description: source.property.description ?? "",
       neighborhood: source.location.neighborhood ?? null,
-      cityCode: source.location.cityCode ?? null,
+      cityCode: ibgeCode(source.location.cityCode),
       city: source.location.city,
       state: source.location.state ?? null,
       attributesText,
-      publishedAt: toDate(source.publishedAt) as Date,
-      availabilityCheckedAt: toDate(source.availabilityCheckedAt ?? null),
-      sourceUpdatedAt: toDate(source.updatedAt) as Date,
+      publishedAt: notAfterNow(toDate(source.publishedAt) as Date),
+      availabilityCheckedAt: availability && notAfterNow(availability),
+      sourceUpdatedAt: notAfterNow(toDate(source.updatedAt) as Date),
       payload,
       payloadHash: payloadHash(options.version, payload),
       discardedPhotos,

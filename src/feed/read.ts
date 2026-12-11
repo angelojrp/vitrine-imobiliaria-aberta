@@ -88,6 +88,7 @@ const DISCARD_MESSAGES = {
   not_found: "o site foi removido durante a leitura",
   closed: "a conexão foi recusada ou encerrada durante a leitura; nada foi gravado",
   reconnected: "o site foi reconectado durante a leitura; nada foi gravado",
+  lease_lost: "a leitura passou da concessão e outra leitura assumiu o site; nada foi gravado",
 } as const;
 
 type DiscardReason = keyof typeof DISCARD_MESSAGES;
@@ -490,6 +491,7 @@ export async function readClaimed(deps: FeedReadDependencies, claim: Claim): Pro
   const checked = checkFeedOffers(envelope, {
     siteBaseUrl: claim.baseUrl,
     maxOfferBytes: deps.limits.maxOfferBytes,
+    now: now(),
   });
   for (const { offerId, reason } of checked.rejected) {
     deps.log.warn({ siteId: claim.id, offerId, reason }, "oferta do feed recusada");
@@ -500,6 +502,7 @@ export async function readClaimed(deps: FeedReadDependencies, claim: Claim): Pro
   const stored = await storeFeed(deps.db, {
     siteId: claim.id,
     keyVersion: claim.keyVersion,
+    leaseUntil: claim.leaseUntil,
     version: envelope.version,
     advertiser: envelope.advertiser,
     checked,

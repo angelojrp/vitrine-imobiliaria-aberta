@@ -199,7 +199,12 @@ export function buildSearchView(input: SearchInput): SearchView {
       purposes: Object.entries(PURPOSE_SLUGS).map(([slug, purpose]) =>
         option(slug, purpose === "sale" ? "Venda" : "Aluguel", criteria.purpose === purpose),
       ),
-      sorts: sorts.map((sort) => option(sortSlug(sort), SORT_LABELS[sort], input.sort === sort)),
+      // A ordem padrão (relevância com texto, recentes sem) vai com valor vazio: o
+      // formulário sempre envia o select, e quem digita um texto numa página sem
+      // texto precisa receber a relevância, não "recentes".
+      sorts: sorts.map((sort, index) =>
+        option(index === 0 ? "" : sortSlug(sort), SORT_LABELS[sort], input.sort === sort),
+      ),
     },
     heading: input.heading,
     results,
