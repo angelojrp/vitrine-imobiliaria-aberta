@@ -10,29 +10,48 @@
 </head>
 <body>
   <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
-  <header class="panel-header">
-    <div class="panel-bar">
+  {%- if shell.account %}
+  <div class="panel-shell">
+    <aside class="panel-side">
       <p class="panel-brand">{{ shell.siteName }} <span>Painel</span></p>
-      {%- if shell.account %}
-      <nav aria-label="Painel">
-        <ul class="panel-nav">
-          {%- for item in shell.nav %}
-          <li><a href="{{ item.url }}"{% if item.current %} aria-current="page"{% endif %}>{{ item.label }}</a></li>
-          {%- endfor %}
-        </ul>
+      <nav class="panel-menu" aria-label="Painel">
+        {%- for group in shell.nav %}
+        <div class="panel-menu-group">
+          {%- if group.label %}
+          <p class="panel-menu-label" id="menu-grupo-{{ forloop.index }}">{{ group.label }}</p>
+          {%- endif %}
+          <ul{% if group.label %} aria-labelledby="menu-grupo-{{ forloop.index }}"{% endif %}>
+            {%- for item in group.items %}
+            <li><a href="{{ item.url }}"{% if item.current %} aria-current="page"{% endif %}>{{ item.label }}</a></li>
+            {%- endfor %}
+          </ul>
+        </div>
+        {%- endfor %}
       </nav>
-      <div class="panel-account">
-        <span>{{ shell.account.displayName }} ({{ shell.account.roleLabel }})</span>
-        <form action="/painel/sair" method="post">
-          <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
-          <button type="submit" class="link-button">Sair</button>
-        </form>
+      <div class="panel-side-foot">
+        <p class="panel-account"><strong>{{ shell.account.displayName }}</strong><span>{{ shell.account.roleLabel }}</span></p>
+        <ul>
+          <li><a href="{{ shell.storefrontUrl }}">Ver a vitrine</a></li>
+          <li>
+            <form action="/painel/sair" method="post">
+              <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+              <button type="submit" class="menu-button">Sair</button>
+            </form>
+          </li>
+        </ul>
       </div>
-      {%- endif %}
-    </div>
+    </aside>
+    <main id="conteudo" class="panel-main" tabindex="-1">
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+  {%- else %}
+  <header class="panel-top">
+    <p class="panel-brand">{{ shell.siteName }} <span>Painel</span></p>
   </header>
-  <main id="conteudo" class="panel-main" tabindex="-1">
+  <main id="conteudo" class="panel-main panel-main-plain" tabindex="-1">
     {% block content %}{% endblock %}
   </main>
+  {%- endif %}
 </body>
 </html>

@@ -10,7 +10,9 @@ import {
   offersVisible,
   STATUS_LABELS,
 } from "../sites/states.js";
-import { formatDate } from "./panel.js";
+import { formatAge, formatDate, type TimeView, timeView } from "./panel.js";
+
+export { formatAge };
 
 /**
  * Modelos de visão das telas de sites do painel (ADR-008). Nunca levam a chave
@@ -42,17 +44,6 @@ export function statusFromSlug(slug: unknown): ConnectionStatus | null {
   return STATUS_ORDER.find((status) => STATUS_SLUGS[status] === slug) ?? null;
 }
 
-/** Há quanto tempo (ex.: "há 3 dias"), para a idade do estado. */
-export function formatAge(from: Date, now: Date): string {
-  const minutes = Math.max(0, Math.floor((now.getTime() - from.getTime()) / 60_000));
-  if (minutes < 1) return "agora";
-  if (minutes < 60) return `há ${minutes} min`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `há ${hours} h`;
-  const days = Math.floor(hours / 24);
-  return days === 1 ? "há 1 dia" : `há ${days} dias`;
-}
-
 /** Nome do anunciante, se o feed já o trouxe (o advertiser é validado pelo contrato v1 na leitura, #44). */
 function advertiserName(advertiser: unknown): string | null {
   if (!advertiser || typeof advertiser !== "object") return null;
@@ -74,6 +65,8 @@ export interface SiteRowView {
   revocationPending: boolean;
   advertiserName: string | null;
   offerCount: number;
+  /** Última leitura com sucesso: relativa na tela, data de Brasília em `title`. */
+  lastSuccess: TimeView | null;
   lastSuccessAt: string | null;
   lastError: string | null;
   failing: boolean;
@@ -91,6 +84,7 @@ export function siteRow(site: SiteSummary, now: Date): SiteRowView {
     revocationPending: site.revocationPending,
     advertiserName: advertiserName(site.advertiser),
     offerCount: site.offerCount,
+    lastSuccess: timeView(site.lastSuccessAt, now),
     lastSuccessAt: formatDate(site.lastSuccessAt),
     lastError: site.lastError,
     failing: site.consecutiveFailures >= FAILING_AFTER,

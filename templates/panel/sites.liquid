@@ -13,7 +13,7 @@
 <nav aria-label="Estado da conexão">
   <ul class="status-tabs">
     {%- for tab in tabs %}
-    <li><a href="{{ tab.url }}"{% if tab.current %} aria-current="page"{% endif %}>{{ tab.label }} ({{ tab.count }})</a></li>
+    <li><a href="{{ tab.url }}"{% if tab.current %} aria-current="page"{% endif %}>{{ tab.label }} <span class="tab-count">({{ tab.count }})</span></a></li>
     {%- endfor %}
   </ul>
 </nav>
@@ -23,17 +23,21 @@
 <div class="table-wrap">
 <table>
   <thead>
-    <tr><th scope="col">Site</th><th scope="col">Anunciante</th><th scope="col">Estado</th><th scope="col">Ofertas</th><th scope="col">Última leitura com sucesso</th><th scope="col">Último erro</th></tr>
+    <tr><th scope="col">Site</th><th scope="col">Anunciante</th><th scope="col">Estado</th><th scope="col">Ofertas</th><th scope="col">Última leitura</th></tr>
   </thead>
   <tbody>
     {%- for site in sites %}
     <tr>
       <td><a href="{{ site.url }}">{{ site.host }}</a></td>
       <td>{% if site.advertiserName %}{{ site.advertiserName }}{% else %}—{% endif %}</td>
-      <td>{{ site.statusLabel }} <span class="hint">{{ site.statusAge }}</span>{% if site.revocationPending %}<br><strong>Revogação pendente</strong>{% endif %}</td>
+      <td><span class="badge badge-{{ site.status }}">{{ site.statusLabel }}</span> <span class="hint">{{ site.statusAge }}</span>{% if site.revocationPending %}<br><strong>Revogação pendente</strong>{% endif %}</td>
       <td>{{ site.offerCount }}</td>
-      <td>{% if site.lastSuccessAt %}{{ site.lastSuccessAt }}{% else %}—{% endif %}</td>
-      <td>{% if site.lastError %}{% if site.failing %}<strong>{{ site.lastError }}</strong>{% else %}{{ site.lastError }}{% endif %}{% else %}—{% endif %}</td>
+      <td>
+        {%- if site.lastSuccess %}{% render "partials/time", value: site.lastSuccess %}{% else %}<span class="hint">Nunca lida com sucesso</span>{% endif %}
+        {%- if site.lastError %}
+        <p class="cell-error{% if site.failing %} cell-error-strong{% endif %}"><span class="visually-hidden">Último erro: </span>{{ site.lastError }}</p>
+        {%- endif %}
+      </td>
     </tr>
     {%- endfor %}
   </tbody>

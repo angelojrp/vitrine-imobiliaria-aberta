@@ -14,7 +14,7 @@
 <section>
   <h2>Conexão</h2>
   <dl class="details">
-    <dt>Estado</dt><dd>{{ site.statusLabel }} desde {{ site.statusSince }} ({{ site.statusAge }})</dd>
+    <dt>Estado</dt><dd><span class="badge badge-{{ site.status }}">{{ site.statusLabel }}</span> desde {{ site.statusSince }} ({{ site.statusAge }})</dd>
     <dt>Ofertas na vitrine</dt><dd>{% if site.offersShown %}Exibidas{% elsif site.stale %}Escondidas: o site está sem leitura com sucesso há muito tempo (voltam na próxima leitura com sucesso){% elsif site.status == "pending" or site.status == "suspended" %}Guardadas, sem aparecer na vitrine{% else %}Retiradas{% endif %}</dd>
     <dt>Mensagem para o corretor</dt><dd>{% if site.statusMessage %}<span class="pre-line">{{ site.statusMessage }}</span>{% else %}Texto padrão do estado{% endif %}</dd>
     <dt>Origem</dt><dd><code>{{ site.origin }}</code></dd>
