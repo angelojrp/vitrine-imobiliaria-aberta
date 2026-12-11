@@ -231,6 +231,81 @@ button,
   align-items: center;
 }
 
+.button-secondary {
+  color: var(--color-primary);
+  background: var(--color-background);
+}
+
+.offer-kind {
+  margin: 0;
+  font-weight: 600;
+}
+
+.offer-price {
+  font-size: 1.5rem;
+  font-weight: 700;
+  margin: 0 0 0.25rem;
+}
+
+.offer-costs,
+.offer-updated,
+.contact-note {
+  font-size: 0.9375rem;
+}
+
+.gallery-list {
+  list-style: none;
+  padding: 0;
+  margin: var(--space) 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: 0.5rem;
+}
+
+.gallery-list img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--radius);
+}
+
+.offer-layout {
+  display: grid;
+  gap: calc(var(--space) * 2);
+}
+
+@media (min-width: 52rem) {
+  .offer-layout {
+    grid-template-columns: minmax(0, 2fr) minmax(16rem, 1fr);
+    align-items: start;
+  }
+}
+
+.offer-description {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.offer-features {
+  padding-left: 1.25rem;
+}
+
+.offer-contact {
+  padding: var(--space);
+  border: 2px solid currentColor;
+  border-radius: var(--radius);
+}
+
+.offer-contact h2 {
+  margin-top: 0;
+}
+
+.contact-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
 .site-footer {
   border-top: 1px solid currentColor;
   font-size: 0.9375rem;

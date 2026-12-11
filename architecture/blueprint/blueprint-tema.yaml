@@ -24,9 +24,9 @@ description: >
 # ─────────────────────────────────────────────────────────────────────────────
 
 theme_api:
-  status: implemented # #9; 1.1 na #33
+  status: implemented # #9; 1.1 na #33; 1.2 na #7
   module: src/theme/api.ts
-  version: "1.1"
+  version: "1.2"
   rules:
     - "Acrescentar template, campo ou filtro: sobe o MINOR."
     - "Remover, renomear, mudar tipo ou sentido de campo, template ou filtro: sobe o MAJOR e exige versão maior da vitrine."
@@ -36,6 +36,7 @@ theme_api:
     - "As notas de cada versão listam os templates embutidos que mudaram."
     - "Campo de modelo de visão fora deste catálogo reprova os testes de renderização."
   changelog:
+    "1.2": "#7: templates offer e gone com os modelos de visão offer e gone (já previstos no catálogo); partials gallery e contact; buildPageView aceita HTML extra no head (a canônica da oferta em seo.headHtml). Embutidos que mudaram: assets/base.css (galeria, página da oferta, botão secundário)."
     "1.1": "#33 (ADR-008): templates connect, connect-redirect e connect-result; templates só do tema legal/privacy e legal/adhesion-terms; page.site.legal.adhesionTermsUrl; page.nav.connectUrl; theme.json legal.adhesionTermsUrl e legal.adhesionTermsVersion. Embutidos que mudaram: partials/footer.liquid (links de /conectar e do termo de adesão) e assets/base.css (avisos e formulário de conexão)."
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -84,13 +85,13 @@ theme_json:
 # ─────────────────────────────────────────────────────────────────────────────
 
 templates:
-  status: planned # #9 implementou layout, home, not-found, error e os partials header, footer e search-form; a #33, connect, connect-redirect, connect-result e as páginas legais; os demais entram com a #6
+  status: planned # #9 implementou layout, home, not-found, error e os partials header, footer e search-form; a #33, connect, connect-redirect, connect-result e as páginas legais; a #7, offer, gone e os partials gallery e contact; os demais entram com a #6
   pages:
     layout.liquid: "estrutura comum (head, header, main, footer); recebe page"
     home.liquid: "início; recebe page e home"
     search.liquid: "(planned: #6) busca e páginas de município e município + tipo; recebe page e search"
-    offer.liquid: "(planned: #6) página da oferta; recebe page e offer"
-    gone.liquid: "(planned: #6) oferta retirada (410); recebe page e gone"
+    offer.liquid: "(1.2, #7) página da oferta em /imovel/<slug>; recebe page e offer"
+    gone.liquid: "(1.2, #7) oferta retirada (410); recebe page e gone"
     not-found.liquid: "404; recebe page"
     error.liquid: "erro inesperado (500); recebe page, sem detalhes internos; se o template falhar, a vitrine responde texto puro"
     connect.liquid: "(1.1) /conectar: formulário com o endereço do site e o aceite do termo, confirmação quando o endereço vem da instalação (?site=) e as recusas; recebe page e connect"
@@ -105,8 +106,8 @@ templates:
     partials/search-form.liquid: "formulário de busca; respeita page.search.textEnabled; recebe page (os filtros entram com a #6)"
     partials/offer-card.liquid: "(planned: #6) cartão de oferta na lista"
     partials/pagination.liquid: "(planned: #6) anterior e próxima (keyset)"
-    partials/gallery.liquid: "(planned: #6) galeria de fotos da oferta"
-    partials/contact.liquid: "(planned: #6) botões de contato da oferta"
+    partials/gallery.liquid: "(1.2, #7) galeria de fotos da oferta; recebe photos e title (via render)"
+    partials/contact.liquid: "(1.2, #7) contato direto: responsável, anunciante, WhatsApp e link do site do corretor; recebe offer (via render)"
   not_overridable:
     - "templates/panel/** (painel do operador)"
     - "sitemap.xml e robots.txt (gerados pela vitrine)"
@@ -116,7 +117,7 @@ templates:
 # ─────────────────────────────────────────────────────────────────────────────
 
 view_models:
-  status: planned # #9 implementou page e home (src/views/) e o teste que os compara com este catálogo; search, OfferCard, offer e gone entram com a #6
+  status: planned # #9 implementou page e home (src/views/) e o teste que os compara com este catálogo; a #7, offer e gone (src/views/offer.ts, test/offer-page.test.ts); search e OfferCard entram com a #6
   conventions:
     - "Nomes em inglês, camelCase; datas como string ISO e também formatadas (field e fieldLabel)."
     - "Dinheiro já formatado em pt-BR (priceLabel) e também em centavos (priceCents)."
@@ -149,8 +150,12 @@ view_models:
     rules:
       - "location nunca traz precisão maior que a informada; latitude e longitude só com precision point."
       - "contact.listingUrl é sempre a url da oferta no site do corretor; whatsappUrl é do responsável ou do anunciante; nunca da vitrine."
+      - "Sem responsible, o template mostra advertiser (nome e CRECI). description e conditions desconhecidas não aparecem; photos só com https; os modelos nunca trazem o payload cru."
+      - "page.seo.headHtml da oferta traz a canônica na url da oferta no site do corretor (ADR-004); o JSON-LD e o Open Graph entram com a #8."
   gone:
     fields: "searchUrl, cityUrl | null, typeUrl | null"
+    rules:
+      - "cityUrl e typeUrl ficam null até as páginas de município e tipo existirem (#6)."
   connect: # 1.1 (#33)
     fields: "available, marketplaceName, formAction, site | null, confirmHost | null, terms{url, version} | null, error{title, message, hint} | null"
     rules:

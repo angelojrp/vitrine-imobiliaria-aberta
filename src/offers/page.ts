@@ -1,0 +1,64 @@
+import { and, eq, gte, lte, sql } from "drizzle-orm";
+import type { Db } from "../db/client.js";
+import { type ConnectionStatus, type OfferStatus, offers, siteConnections } from "../db/schema.js";
+import { offersVisible } from "../sites/states.js";
+import { shortIdFromSlug } from "./slug.js";
+
+/** Oferta encontrada pelo id curto do slug, com o que a página precisa da conexão. */
+export interface OfferPageRow {
+  slug: string;
+  status: OfferStatus;
+  payload: Record<string, unknown> | null;
+  sourceUpdatedAt: Date | null;
+  siteBaseUrl: string;
+  advertiser: unknown;
+  connectionStatus: ConnectionStatus;
+}
+
+/**
+ * Resultado da busca pela página da oferta (ADR-003, ADR-004):
+ * - `found`: ativa e de uma conexão que exibe ofertas (200, ou 301 se o slug mudou);
+ * - `gone`: marcador, a oferta saiu do feed (410);
+ * - `hidden`: ativa, mas a conexão não exibe (pending ou suspended): 404, sem revelar;
+ * - `missing`: id curto desconhecido (404).
+ */
+export type OfferLookup =
+  | { kind: "found"; row: OfferPageRow & { payload: Record<string, unknown> } }
+  | { kind: "gone" }
+  | { kind: "hidden" }
+  | { kind: "missing" };
+
+/**
+ * Faixa do uuid que começa pelo id curto (12 dígitos hexadecimais = 48 bits). A
+ * comparação de uuid é por bytes, então a faixa usa o índice da chave primária.
+ */
+function idRange(short: string): [string, string] {
+  const head = `${short.slice(0, 8)}-${short.slice(8, 12)}`;
+  return [`${head}-0000-0000-000000000000`, `${head}-ffff-ffff-ffffffffffff`];
+}
+
+export async function findOfferBySlug(db: Db, slug: string): Promise<OfferLookup> {
+  const short = shortIdFromSlug(slug);
+  if (!short) return { kind: "missing" };
+  const [low, high] = idRange(short);
+  const [row] = await db
+    .select({
+      slug: offers.slug,
+      status: offers.status,
+      payload: offers.payload,
+      sourceUpdatedAt: offers.sourceUpdatedAt,
+      siteBaseUrl: siteConnections.baseUrl,
+      advertiser: siteConnections.advertiser,
+      connectionStatus: siteConnections.status,
+    })
+    .from(offers)
+    .innerJoin(siteConnections, eq(siteConnections.id, offers.siteId))
+    .where(
+      and(gte(sql`${offers.id}`, sql`${low}::uuid`), lte(sql`${offers.id}`, sql`${high}::uuid`)),
+    )
+    .limit(1);
+  if (!row) return { kind: "missing" };
+  if (row.status === "removed" || row.payload === null) return { kind: "gone" };
+  if (!offersVisible(row.connectionStatus)) return { kind: "hidden" };
+  return { kind: "found", row: { ...row, payload: row.payload } };
+}

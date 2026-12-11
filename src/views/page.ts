@@ -70,19 +70,22 @@ export function escapeHtml(value: string): string {
 }
 
 /** Metadados do <head>. A canônica, o Open Graph e o JSON-LD chegam com as ofertas. */
-function buildHeadHtml(site: SiteView, description: string | null): string {
+function buildHeadHtml(site: SiteView, description: string | null, extra: string): string {
   const text = description ?? site.tagline;
-  return text ? `<meta name="description" content="${escapeHtml(text)}">` : "";
+  const meta = text ? `<meta name="description" content="${escapeHtml(text)}">` : "";
+  return [meta, extra].filter(Boolean).join("\n  ");
 }
 
 export function buildPageView(
   context: PageContext,
   title: string,
   description: string | null = null,
+  /** HTML de <head> já escapado pela vitrine (a canônica da oferta, por exemplo). */
+  extraHeadHtml = "",
 ): PageView {
   return {
     site: context.site,
-    seo: { title, headHtml: buildHeadHtml(context.site, description) },
+    seo: { title, headHtml: buildHeadHtml(context.site, description, extraHeadHtml) },
     nav: {
       homeUrl: "/",
       searchUrl: "/busca",
