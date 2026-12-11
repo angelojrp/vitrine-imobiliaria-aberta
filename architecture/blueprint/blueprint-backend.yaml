@@ -34,7 +34,7 @@ project_structure:
   status: implemented # #3; itens (planned) entram nas issues indicadas
   layout:
     - "src/web.ts — entrada do serviço web: carrega a config, monta a aplicação e escuta a porta"
-    - "src/worker.ts — entrada do worker: laço do worker com o batimento, a limpeza dos pedidos de conexão e a limpeza de hora em hora (a fila entra na #5)"
+    - "src/worker.ts — entrada do worker: laço do worker com o batimento, a limpeza dos pedidos de conexão, a limpeza de hora em hora e as retentativas de revogação das chaves (#34); a fila entra na #5"
     - "src/cli.ts — comandos de execução única: migrate, healthcheck web|worker, generate-key (#33), create-admin e reset-access (#4); reencrypt-keys e read-site entram na #5"
     - "src/app.ts — buildApp(): monta a aplicação Fastify sem abrir porta (usada pelos testes)"
     - "src/config.ts — schema TypeBox das variáveis de ambiente"
@@ -42,15 +42,15 @@ project_structure:
     - "src/db/ — client.ts (postgres.js e Drizzle), schema.ts, migrate.ts (runMigrations, usado só pelo cli migrate)"
     - "src/queue/ — heartbeat.ts (batimento e saúde do worker) e worker-loop.ts (laço a cada 15 s, com tarefas por ciclo: hoje a limpeza dos pedidos de conexão vencidos); reivindicação dos sites, concessão e espera crescente na #5"
     - "src/places/ — normalize.ts (name_key e slug do município) e region.ts (MARKETPLACE_REGION_* conferidas contra a tabela do IBGE na inicialização do web); resolução do município na #5"
-    - "src/views/ — page.ts, home.ts e connect.ts (connect, redirect e result, #33): tipos e montadores dos modelos de visão (API do tema); panel.ts e panel-engine.ts (#4): modelos de visão e motor Liquid do painel, fora da API do tema; search, offer e gone entram na #6"
+    - "src/views/ — page.ts, home.ts e connect.ts (connect, redirect e result, #33): tipos e montadores dos modelos de visão (API do tema); panel.ts e panel-engine.ts (#4) e panel-sites.ts (#34): modelos de visão e motor Liquid do painel, fora da API do tema; search, offer e gone entram na #6"
     - "src/theme/ — engine.ts (motor Liquid público), identity.ts (theme.json), api.ts (versão da API do tema), filters.ts, static-files.ts, presentation.ts (/tema.css e SiteView) e contrast.ts (WCAG)"
     - "src/security/ — headers.ts (cabeçalhos e CSP por hook, PANEL_CSP) e csrf.ts (token HMAC do formulário, HKDF vitrine/csrf/v1) (#4)"
-    - "src/routes/ — public/home.ts (GET /), public/health.ts (GET /healthz), public/theme.ts (GET /tema.css, /tema/* e /assets/*), public/connections.ts (documentos do protocolo, /conectar e /conectar/retorno, #33) e public/legal.ts (/privacidade e /termo-de-adesao, #33); panel/ (#4): index.ts (formbody e limite por IP), context.ts, auth.ts (entrar, código, sair e ativar), home.ts, accounts.ts e audit.ts; demais rotas públicas nas issues seguintes"
+    - "src/routes/ — public/home.ts (GET /), public/health.ts (GET /healthz), public/theme.ts (GET /tema.css, /tema/* e /assets/*), public/connections.ts (documentos do protocolo, /conectar e /conectar/retorno, #33) e public/legal.ts (/privacidade e /termo-de-adesao, #33), public/connection-status.ts (GET /api/conexoes/status, #34); panel/ (#4): index.ts (formbody e limite por IP), context.ts, auth.ts (entrar, código, sair e ativar), home.ts, accounts.ts, audit.ts e sites.ts (moderação, #34); demais rotas públicas nas issues seguintes"
     - "src/crypto/ — keyring.ts (#33): cifragem v1 com as chaves mestras, subchave HKDF por finalidade, SHA-256, token aleatório e comparação em tempo constante; a rotação (reencrypt-keys) entra na #4 ou na #5"
     - "src/net/ — addresses.ts (endereços bloqueados, net.BlockList por família) e safe-fetch.ts (undici Agent com lookup conferido, sem redirecionamento, prazo e limite de bytes; adaptador customFetch do openid-client) (#33)"
     - "src/feed/ — (planned: #5) contrato v1 em TypeBox, leitura de um site e gravação das ofertas"
-    - "src/connections/ — conexão pelo protocolo de marketplace v1 (ADR-008, #33): documents.ts (documento do cliente, descoberta e disponibilidade), site-origin.ts, installation.ts (metadados da instalação e recusas), oauth.ts (openid-client: autorização, troca do código e revogação), requests.ts (pedidos de conexão), store.ts (gravação e reconexão), flow.ts (início e retorno) e messages.ts; o endpoint de status entra na #34"
-    - "src/sites/ — (planned: #5, #34) estado da conexão, moderação, aprovação e histórico de leituras dos sites"
+    - "src/connections/ — conexão pelo protocolo de marketplace v1 (ADR-008, #33): documents.ts (documento do cliente, descoberta e disponibilidade), site-origin.ts, installation.ts (metadados da instalação e recusas), oauth.ts (openid-client: autorização, troca do código e revogação), requests.ts (pedidos de conexão), store.ts (gravação e reconexão), flow.ts (início e retorno), messages.ts e status.ts (status informado à instalação e limite por token, #34)"
+    - "src/sites/ — states.ts (estados lidos, fechados e que exibem ofertas; rótulos e textos padrão do status), moderation.ts (aprovar, recusar, suspender, reativar, encerrar, ler agora, remover e as consultas do painel) e revocation.ts (revogação na instalação e retentativas do worker) (#34); o histórico de leituras entra na #5"
     - "src/auth/ — (#4) password.ts (scrypt), totp.ts (RFC 6238 e base32), qr.ts (QR em SVG), sessions.ts, throttle.ts (espera por conta), login.ts (entrada em duas etapas) e accounts.ts (contas, ativação, bloqueio, papel e redefinição)"
     - "src/authz/ — (#4) permissions.ts (mapa de papéis e permissões) e guard.ts (hook da raiz que nega por padrão, Origin e CSRF, e a lista de rotas do painel para o teste)"
     - "src/audit/ — (#4) log.ts: gravação na transação da ação, consulta paginada e limpeza"
@@ -140,7 +140,7 @@ database:
         - "status (CHECK pending | approved | suspended | rejected | ended), status_message (texto do operador, até 500 caracteres), status_changed_at"
         - "key_ciphertext (formato v1, AAD site:<id>; null depois da revogação), key_last4 (vazio para chave com menos de 16 caracteres, que ficaria quase inteira à mostra), key_version (sobe a cada reconexão; a leitura confere antes de gravar)"
         - "connection_token_hash (SHA-256 em hexadecimal, único; CHECK de 64 dígitos)"
-        - "feed_endpoint, revocation_endpoint (lidos dos metadados da instalação, na origem do issuer), revocation_pending, revocation_attempts"
+        - "feed_endpoint, revocation_endpoint (lidos dos metadados da instalação, na origem do issuer), revocation_pending, revocation_attempts, revocation_failed_at (a revogação desistiu; o painel mostra o aviso sem depender da auditoria, que é podada)"
         - "advertiser jsonb (validado pelo contrato v1)"
         - "terms_version, terms_accepted_at (gravados quando a troca do código dá certo)"
         - "CHECK: status no enumerado, status_message de 1 a 500 caracteres, key_ciphertext e key_last4 nulos juntos"
@@ -320,7 +320,7 @@ retention:
 # ─────────────────────────────────────────────────────────────────────────────
 
 connections:
-  status: planned # ADR-008; a #33 implementou documentos, /conectar, retorno, troca, gravação e revogação; a #4, a auditoria system da conexão e da reconexão; o endpoint de status e a moderação entram na #34
+  status: implemented # ADR-008; a #33 implementou documentos, /conectar, retorno, troca, gravação e revogação; a #4, a auditoria system da conexão e da reconexão; a #34, o endpoint de status. O 401 do feed encerrando a conexão entra com a leitura (#5)
   module: src/connections/
   routes: "GET /oauth/client.json, GET /.well-known/imobiliaria-aberta, GET e POST /conectar, GET /conectar/retorno e GET /api/conexoes/status; todas públicas e anônimas (config.public: true), sem sessão do painel"
   rules:
@@ -338,21 +338,27 @@ connections:
     - "Gravação numa transação: cria ou atualiza o site_connection da origem (chave cifrada, hash do connection_token, endpoints, aceite do termo, estado inicial e next_read_at = agora para a primeira leitura) e a auditoria system (site.connected ou site.reconnected, sem IP; #4). Reconectar troca chave e connection_token na mesma transação, sobe key_version e mantém as ofertas. Falha depois da emissão (resposta 200 fora do contrato, inclusive a que a biblioteca recusa, ou erro ao gravar): revoga a chave emitida. A reconexão não revoga a chave anterior: a instalação a invalida ao emitir a nova para a mesma origem."
     - "Estado inicial: CONNECTION_APPROVAL=manual (padrão) grava pending; auto grava approved. Reconexão: pending, approved e suspended mantêm o estado; ended volta para pending (ou approved no modo auto); rejected volta sempre para pending."
     - "Estados e efeitos (ADR-008, item 6): pending e suspended são lidos e não exibem; approved exibe; rejected e ended revogam a chave (RFC 7009, pelo safe_fetch, no revocation_endpoint dos metadados do momento), apagam a chave cifrada e retiram as ofertas. Se a revogação falhar, o estado muda e revocation_pending fica ligado até o worker concluir."
-    - "GET /api/conexoes/status: Bearer connection_token; SHA-256 do token, busca pelo hash e timingSafeEqual; 200 com {status, updated_at, message?} no esquema connection-status-v1 e Cache-Control: no-store; token ausente, mal formado ou desconhecido responde 401. Só leitura, com limite por IP e por token. Sem action_url."
+    - "GET /api/conexoes/status (src/connections/status.ts e src/routes/public/connection-status.ts): Bearer connection_token (esquema sem diferença de maiúsculas, token de 43 caracteres base64url; outro formato nem chega ao banco); SHA-256 do token, busca pelo hash e timingSafeEqual; 200 com {status, updated_at, message} no esquema connection-status-v1 e Cache-Control: no-store. updated_at é status_changed_at; message é a do operador ou o texto padrão do estado (src/sites/states.ts). Token ausente, mal formado ou desconhecido responde 401 com WWW-Authenticate: Bearer e {error: invalid_token}, sem distinguir. Só leitura, sem auditoria. Limite: 120 pedidos por IP por minuto (@fastify/rate-limit) e 20 por token por minuto (em memória, pelo hash do token, com teto de entradas; cheio, descarta as janelas vencidas e depois a usada há mais tempo), 429 com Retry-After. Registrada sempre que há conexões, mesmo com /conectar indisponível. Sem action_url."
     - "Nenhum log, URL, tela ou resposta contém a chave do feed, o connection_token, o code, o code_verifier ou o state; a rota /conectar/retorno é redigida no log."
     - "As páginas de /conectar são templates públicos novos: a #33 os acrescenta ao catálogo do blueprint de tema e sobe o MINOR da API do tema (ADR-006)."
 
 sites:
-  status: planned
+  status: implemented # #34; a retirada das ofertas e a leitura em si entram com a #5
   module: src/sites/
-  panel_routes: "GET /painel/sites, GET /painel/sites/:id e ações em POST /painel/sites/:id/{aprovar,recusar,suspender,reativar,ler-agora,encerrar,remover}; cada uma com a permissão do ADR-002 revista pelo ADR-008"
+  panel_routes: "GET /painel/sites (?estado=pendentes|aprovadas|suspensas|recusadas|encerradas), GET /painel/sites/:id, GET /painel/sites/:id/remover (confirmação) e ações em POST /painel/sites/:id/{aprovar,recusar,suspender,reativar,ler-agora,encerrar,remover}; cada uma com a permissão do ADR-002 revista pelo ADR-008 (src/routes/panel/sites.ts)"
   rules:
     - "Não há cadastro de site, de chave, termo nem teste de conexão pelo operador: o site nasce da conexão feita pelo corretor (connections)."
     - "aprovar e recusar exigem sites:approve e só valem para pending; suspender e reativar exigem sites:suspend; encerrar exige sites:end; ler-agora exige sites:read_now e respeita a concessão; remover exige sites:delete e só vale para rejected ou ended, com página de confirmação."
-    - "Recusar e encerrar revogam a chave na instalação, apagam a chave cifrada, retiram as ofertas e informam o novo estado no endpoint de status; reativar agenda leitura imediata."
-    - "O operador pode escrever uma mensagem (texto simples, até 500 caracteres) ao recusar, suspender ou encerrar; sem ela, o status usa um texto padrão por estado."
-    - "O painel mostra o estado, a idade dele, a revocation_pending e o último erro de leitura."
-    - "Toda ação grava a auditoria na mesma transação, sem segredo."
+    - "Cada ação trava a linha (SELECT ... FOR UPDATE), confere o estado e grava a auditoria na mesma transação; estado que não permite a ação responde 409, site inexistente 404. Transições: aprovar e recusar só de pending; suspender de approved; reativar de suspended; encerrar de pending, approved ou suspended."
+    - "Recusar e encerrar gravam o estado, next_read_at e lease_until nulos, revocation_pending (se há chave) e revocation_attempts 0 numa transação; depois, fora dela, tentam revogar a chave na instalação (revocation.ts: metadados do momento e RFC 7009 pelo safe_fetch). Sucesso apaga key_ciphertext e key_last4 e audita site.key_revoked. Falha mantém a chave cifrada, necessária para tentar de novo, e o estado já mudou: a leitura parou e o status informa o novo estado. A retirada das ofertas entra na mesma transação da mudança de estado quando a tabela offers existir (#5)."
+    - "Retentativas pelo worker a cada ciclo, contadas de status_changed_at: 1 min, 5 min, 30 min, 2 h e 12 h (6 tentativas com a do painel). Cada ciclo começa tentativas por até 30 s (REVOCATION_CYCLE_BUDGET_MS), as mais antigas primeiro, para não segurar o batimento do worker; as restantes ficam para o ciclo seguinte. A tentativa é reivindicada por UPDATE condicional em revocation_attempts (painel e worker não revogam duas vezes) e só conclui se key_version não mudou (uma reconexão no meio troca a chave e cancela a pendência). Na última falha, ou se a chave não decifra, a vitrine apaga a chave, desliga a pendência, grava revocation_failed_at e audita site.revocation_failed (ator system); o painel avisa, pela coluna (a auditoria é podada), que o dono precisa desligar a conexão na instalação."
+    - "Reativar agenda leitura imediata (next_read_at = agora). Ler agora agenda next_read_at = agora em pending, approved ou suspended e recusa (409) o site com concessão em vigor (lease_until no futuro); a leitura em si é da #5."
+    - "Remover só vale para rejected ou ended sem revogação pendente (a chave ainda é necessária) e passa por página de confirmação; a auditoria site.deleted guarda só o id e o domínio."
+    - "O operador pode escrever uma mensagem (texto simples, até 500 caracteres, sem caracteres de controle além de quebra de linha e tabulação) ao recusar, suspender ou encerrar; sem ela, o status usa um texto padrão por estado. Toda mudança de estado troca a mensagem (sem mensagem, null)."
+    - "states.ts concentra READABLE_STATUSES (pending, approved, suspended), CLOSED_STATUSES (rejected, ended) e offersVisible (só approved): a fila e a regra de visibilidade da #5 usam essas funções."
+    - "A lista mostra abas por estado com a contagem, a idade do estado, a revogação pendente, o anunciante, as ofertas, a última leitura com sucesso e o último erro (em destaque a partir de 3 falhas). O detalhe mostra origem, anunciante, ofertas, leituras, último erro, aceite do termo, final da chave e se as ofertas aparecem; as ações aparecem só para o papel e o estado que as permitem. O início do painel mostra quantas conexões aguardam aprovação."
+    - "Com CONNECTION_APPROVAL=auto, a lista avisa que a conexão nasce aprovada; o operador suspende, encerra ou recusa a reconexão de um site recusado."
+    - "Nenhuma tela traz a chave, a chave cifrada nem o hash do connection_token."
 
 auth:
   status: implemented # #4, modo local; o modo oidc (abaixo) entra na #32
@@ -404,10 +410,10 @@ authorization:
     - "A tela esconde as ações sem permissão, mas o servidor sempre confere."
 
 audit:
-  status: implemented # #4; as ações de moderação de sites entram com a #34 e as da leitura com a #5
+  status: implemented # #4; as ações de moderação de sites com a #34; as da leitura (401 do feed) com a #5
   module: src/audit/
   rules:
-    - "Ações auditadas: entrada, falha de entrada, entrada recusada pela espera, saída, criação, ativação, bloqueio, desbloqueio, mudança de papel e redefinição de contas; conexão e reconexão (#4); aprovação, recusa, suspensão, reativação, encerramento, revogação, leitura imediata e remoção de sites (#34, #5). Os identificadores ficam em AUDIT_ACTIONS (auth.*, account.*, site.*), com o rótulo em português."
+    - "Ações auditadas: entrada, falha de entrada, entrada recusada pela espera, saída, criação, ativação, bloqueio, desbloqueio, mudança de papel e redefinição de contas; conexão e reconexão (#4); aprovação, recusa, suspensão, reativação, encerramento, revogação, revogação sem sucesso, leitura imediata e remoção de sites (#34); encerramento pelo 401 do feed (#5). Os identificadores ficam em AUDIT_ACTIONS (auth.*, account.*, site.*), com o rótulo em português."
     - "Eventos sem conta (a conexão feita pelo corretor, o 401 do feed, as retentativas de revogação) entram com actor_kind system e sem IP."
     - "Falha de entrada entra com actor_kind anonymous, o IP e, quando a conta existe, o alvo account; details traz só a etapa (password | totp) e o motivo. O usuário digitado não é gravado (pode ser uma senha colada no campo errado)."
     - "A gravação acontece na mesma transação da ação, quando houver."
@@ -485,10 +491,11 @@ http_security:
     - "Respostas de erro nunca ecoam stack, SQL, caminho do servidor ou resposta crua do feed."
 
 logging:
-  status: planned # #3 implementou o log por requisição sem IP e sem query string e a redação de authorization, cookie e set-cookie
+  status: planned # #3 implementou o log por requisição sem IP e sem query string e a redação de authorization, cookie e set-cookie; o épico #27, o serializador de erro sem os parâmetros das consultas
   rules:
     - "pino em JSON no stdout; redige authorization, cookie, set-cookie, chaves do feed, connection_token, senha, código, token e as rotas /painel/ativar/:token e /conectar/retorno."
     - "Rotas públicas: método, padrão da rota, status e duração; sem IP do visitante e sem query string (ADR-003)."
+    - "O serializador de err (src/logger.ts, no web, no worker e no cli) tira os parâmetros da consulta que falhou: o DrizzleQueryError os leva na mensagem, no stack e em params (hash de senha, segredo cifrado, hash de token). Ficam a consulta com os marcadores e a causa, com o SQLSTATE."
     - "Testes conferem que a chave do feed e o connection_token não aparecem em logs nem em respostas HTTP."
 
 # ─────────────────────────────────────────────────────────────────────────────

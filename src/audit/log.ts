@@ -21,6 +21,15 @@ export const AUDIT_ACTIONS = {
   "account.access_reset": "Acesso redefinido",
   "site.connected": "Site conectado",
   "site.reconnected": "Site reconectado",
+  "site.approved": "Conexão aprovada",
+  "site.rejected": "Conexão recusada",
+  "site.suspended": "Conexão suspensa",
+  "site.reactivated": "Conexão reativada",
+  "site.ended": "Conexão encerrada",
+  "site.key_revoked": "Chave revogada na instalação",
+  "site.revocation_failed": "Revogação da chave sem sucesso",
+  "site.read_requested": "Leitura imediata pedida",
+  "site.deleted": "Registro do site removido",
 } as const;
 export type AuditAction = keyof typeof AUDIT_ACTIONS;
 

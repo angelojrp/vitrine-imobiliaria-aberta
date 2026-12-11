@@ -82,6 +82,8 @@ export const siteConnections = pgTable(
     revocationEndpoint: text("revocation_endpoint").notNull(),
     revocationPending: boolean("revocation_pending").notNull().default(false),
     revocationAttempts: integer("revocation_attempts").notNull().default(0),
+    // A revogação desistiu: o painel avisa que o dono precisa desligar na instalação.
+    revocationFailedAt: timestamp("revocation_failed_at", { withTimezone: true }),
     advertiser: jsonb("advertiser"),
     termsVersion: text("terms_version").notNull(),
     termsAcceptedAt: timestamp("terms_accepted_at", { withTimezone: true }).notNull(),

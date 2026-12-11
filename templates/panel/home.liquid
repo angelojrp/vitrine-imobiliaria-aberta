@@ -12,6 +12,17 @@
   </ul>
 </div>
 {%- endif %}
+{%- if sites %}
+<section>
+  <h2>Sites</h2>
+  {%- if sites.pending > 0 %}
+  <p><strong><a href="{{ links.pendingSites }}">{% if sites.pending == 1 %}1 conexão aguarda{% else %}{{ sites.pending }} conexões aguardam{% endif %} aprovação</a>.</strong></p>
+  {%- else %}
+  <p>Nenhuma conexão aguardando aprovação.</p>
+  {%- endif %}
+  <p><a href="{{ links.sites }}">Ver todos os sites</a> ({{ sites.total }}).</p>
+</section>
+{%- endif %}
 <section>
   <h2>Worker</h2>
   {%- if worker.heartbeatAt %}

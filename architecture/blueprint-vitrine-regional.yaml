@@ -98,7 +98,7 @@ handbooks:
 components:
   skeleton:          { issue: 3,  scopes: [infra, backend] }
   sites_and_auth:    { issue: 4,  scopes: [backend], sections: [feed_keys, safe_fetch, auth, authorization, audit] }
-  connections:       { issue: 33, scopes: [backend, tema], sections: [connections, sites], note: "ADR-008; moderação e status na #34" }
+  connections:       { issue: 33, scopes: [backend, tema], sections: [connections, sites], note: "ADR-008; o status e a moderação vieram com a #34" }
   feed_reading:      { issue: 5,  scopes: [backend], sections: [feed_contract, worker_queue, offers_model, places, retention] }
   search:            { issue: 6,  scopes: [backend, tema], sections: [visibility, search] }
   offer_page:        { issue: 7,  scopes: [backend, tema], sections: [offer_page, visibility] }

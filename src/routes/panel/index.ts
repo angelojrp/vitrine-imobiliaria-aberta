@@ -6,6 +6,7 @@ import { auditRoutes } from "./audit.js";
 import { authRoutes } from "./auth.js";
 import type { PanelContext } from "./context.js";
 import { homeRoutes } from "./home.js";
+import { siteRoutes } from "./sites.js";
 
 /**
  * Painel do operador (ADR-002). A autorização de cada rota é do hook da raiz
@@ -16,6 +17,7 @@ export async function panelRoutes(app: FastifyInstance, ctx: PanelContext) {
   await app.register(rateLimit, { global: false });
   await app.register(authRoutes, ctx);
   await app.register(homeRoutes, ctx);
+  await app.register(siteRoutes, ctx);
   await app.register(accountRoutes, ctx);
   await app.register(auditRoutes, ctx);
 }
