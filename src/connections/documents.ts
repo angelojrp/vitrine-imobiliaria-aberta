@@ -16,6 +16,11 @@ export const CALLBACK_PATH = "/conectar/retorno";
 export const STATUS_PATH = "/api/conexoes/status";
 
 /** Capacidades que a vitrine implementa: só a leitura do feed. */
+/** client_id da vitrine: o endereço do documento de metadados do cliente (ADR-008, item 1). */
+export function clientIdFor(publicUrl: string): string {
+  return `${publicUrl}${CLIENT_METADATA_PATH}`;
+}
+
 export const CAPABILITIES = ["feed.read"];
 
 export interface Marketplace {
@@ -67,7 +72,7 @@ export function resolveMarketplace(sources: MarketplaceSources): MarketplaceAvai
     available: true,
     marketplace: {
       publicUrl,
-      clientId: `${publicUrl}${CLIENT_METADATA_PATH}`,
+      clientId: clientIdFor(publicUrl),
       redirectUri: `${publicUrl}${CALLBACK_PATH}`,
       name: sources.marketplace.name ?? sources.siteName,
       policyUri: absolute(publicUrl, legal.privacyUrl),

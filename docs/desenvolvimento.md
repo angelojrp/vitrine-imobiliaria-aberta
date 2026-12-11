@@ -108,6 +108,8 @@ Uma instalação real da Imobiliária Aberta (v0.8.0 ou superior) só conversa c
    ```
 
 8. Autorize de novo para testar a reconexão: a linha continua a mesma, com `key_version` maior.
+9. No painel da vitrine, em `/painel/sites`, abra o site e aprove. No painel da instalação, peça "Verificar agora": o status passa a "Aprovado". Suspenda com uma mensagem e confira que a instalação mostra o texto.
+10. Recuse ou encerre (de preferência numa segunda conexão): a vitrine revoga a chave na instalação, a página do site diz "A chave foi revogada" e a instalação mostra "Encerrado" (ou "Recusado") na verificação seguinte. Com a instalação fora do ar, a página avisa que a revogação ficou pendente, e o `worker` tenta de novo.
 
 Ao terminar, tire `DEV_PUBLIC_URL` do `.env` e feche o túnel.
 

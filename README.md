@@ -4,7 +4,7 @@ Vitrine regional de imóveis para **desenvolvedores** que instalam, personalizam
 
 Com ela, você monta o portal imobiliário da sua cidade ou região, reunindo as ofertas dos corretores e imobiliárias que já usam o Imobiliária Aberta. Cada site continua sendo do corretor. A vitrine lê as ofertas que ele autorizou divulgar e leva o visitante de volta ao site ou ao WhatsApp dele.
 
-> **Status:** em desenvolvimento. O esqueleto da aplicação existe (página inicial, worker, migrações e CI), e o painel já tem contas, papéis e auditoria, mas a vitrine ainda não lê feeds nem modera os sites: não há versão para instalar. A hospedagem e a stack estão definidas no [ADR-001](docs/adr/adr-001-hospedagem-e-stack.md): VPS com Docker Compose, Node.js com TypeScript, Fastify, PostgreSQL (também na busca) e um worker para a leitura dos feeds. Acompanhe as [issues](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues) e veja abaixo como contribuir.
+> **Status:** em desenvolvimento. O esqueleto da aplicação existe (página inicial, worker, migrações e CI), o painel já tem contas, papéis e auditoria, e os corretores conectam os sites pelo protocolo de marketplace com a moderação do operador, mas a vitrine ainda não lê os feeds: não há versão para instalar. A hospedagem e a stack estão definidas no [ADR-001](docs/adr/adr-001-hospedagem-e-stack.md): VPS com Docker Compose, Node.js com TypeScript, Fastify, PostgreSQL (também na busca) e um worker para a leitura dos feeds. Acompanhe as [issues](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues) e veja abaixo como contribuir.
 
 ## Para quem é
 

@@ -1,0 +1,43 @@
+{% layout "layout" %}
+{% block content %}
+<h1>Sites</h1>
+{%- if notice %}
+<div class="notice notice-success" role="status"><p>{{ notice }}</p></div>
+{%- endif %}
+{% render "partials/error", message: error %}
+{%- if autoApproval %}
+<p class="hint">Aprovação automática (<code>CONNECTION_APPROVAL=auto</code>): a conexão nasce aprovada. Você pode suspender, recusar uma reconexão ou encerrar. Uma conexão recusada que volta fica <a href="{{ pendingUrl }}">aguardando aprovação</a>.</p>
+{%- else %}
+<p class="hint">Os corretores conectam os sites em /conectar. Uma conexão nova aguarda a sua aprovação: as ofertas são lidas, mas só aparecem na vitrine depois de aprovadas.</p>
+{%- endif %}
+<nav aria-label="Estado da conexão">
+  <ul class="status-tabs">
+    {%- for tab in tabs %}
+    <li><a href="{{ tab.url }}"{% if tab.current %} aria-current="page"{% endif %}>{{ tab.label }} ({{ tab.count }})</a></li>
+    {%- endfor %}
+  </ul>
+</nav>
+{%- if sites.size == 0 %}
+<p>Nenhum site neste estado.</p>
+{%- else %}
+<div class="table-wrap">
+<table>
+  <thead>
+    <tr><th scope="col">Site</th><th scope="col">Anunciante</th><th scope="col">Estado</th><th scope="col">Ofertas</th><th scope="col">Última leitura com sucesso</th><th scope="col">Último erro</th></tr>
+  </thead>
+  <tbody>
+    {%- for site in sites %}
+    <tr>
+      <td><a href="{{ site.url }}">{{ site.host }}</a></td>
+      <td>{% if site.advertiserName %}{{ site.advertiserName }}{% else %}—{% endif %}</td>
+      <td>{{ site.statusLabel }} <span class="hint">{{ site.statusAge }}</span>{% if site.revocationPending %}<br><strong>Revogação pendente</strong>{% endif %}</td>
+      <td>{{ site.offerCount }}</td>
+      <td>{% if site.lastSuccessAt %}{{ site.lastSuccessAt }}{% else %}—{% endif %}</td>
+      <td>{% if site.lastError %}{% if site.failing %}<strong>{{ site.lastError }}</strong>{% else %}{{ site.lastError }}{% endif %}{% else %}—{% endif %}</td>
+    </tr>
+    {%- endfor %}
+  </tbody>
+</table>
+</div>
+{%- endif %}
+{% endblock %}

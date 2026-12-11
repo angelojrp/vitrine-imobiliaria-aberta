@@ -1,9 +1,11 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type { Liquid } from "liquidjs";
 import type { LoadedSession } from "../../auth/sessions.js";
+import type { ConnectionApproval } from "../../config.js";
 import type { Keyring } from "../../crypto/keyring.js";
 import type { Db } from "../../db/client.js";
 import type { Csrf } from "../../security/csrf.js";
+import type { RevocationDependencies } from "../../sites/revocation.js";
 import { buildLayout, type PanelChrome } from "../../views/panel.js";
 
 /** Dependências compartilhadas pelas rotas do painel. */
@@ -18,6 +20,10 @@ export interface PanelContext {
   /** Avisos do tema mostrados no início do painel (ADR-006). */
   themeWarnings: string[];
   now: () => Date;
+  /** CONNECTION_APPROVAL (aviso na lista de sites). */
+  approval: ConnectionApproval;
+  /** Revogação na instalação ao recusar ou encerrar; null deixa para o worker. */
+  revocation: RevocationDependencies | null;
 }
 
 export interface PanelCookies {
