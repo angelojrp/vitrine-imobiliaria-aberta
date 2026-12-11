@@ -2,9 +2,9 @@
 {% block content %}
 {%- assign heroImage = "inicio.webp" | asset_url -%}
 {%- if heroImage == "" %}{% assign heroImage = "inicio.jpg" | asset_url %}{% endif -%}
-<section class="home-hero{% if heroImage != "" %} home-hero-with-image{% endif %}" aria-labelledby="inicio-titulo">
+<section class="home-hero{% if heroImage != "" %} home-hero-with-image{% endif %}">
   <div class="home-hero-text">
-    <h1 id="inicio-titulo">{{ home.title }}</h1>
+    <h1>{{ home.title }}</h1>
     {%- if home.intro %}
     <p class="intro">{{ home.intro }}</p>
     {%- endif %}
