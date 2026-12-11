@@ -38,6 +38,15 @@ export const REVOCATION_RETRY_DELAYS_MS = [
 /** Tentativas no total: a da ação mais as retentativas. */
 export const MAX_REVOCATION_ATTEMPTS = 1 + REVOCATION_RETRY_DELAYS_MS.length;
 
+/**
+ * Tempo de revogação por ciclo do worker. Cada tentativa faz até duas chamadas à
+ * instalação, de até 10 s cada (PROTOCOL_LIMITS); sem teto, muitas instalações fora do
+ * ar seguram o ciclo além da idade máxima do batimento (HEARTBEAT_MAX_AGE_MS, 2 min) e
+ * o healthcheck dá o worker como parado. Uma tentativa começa só dentro do orçamento,
+ * então o ciclo leva no máximo o orçamento mais uma tentativa (cerca de 50 s).
+ */
+export const REVOCATION_CYCLE_BUDGET_MS = 30_000;
+
 export type RevocationOutcome =
   /** Revogada na instalação; a chave cifrada foi apagada. */
   | { result: "revoked" }
@@ -167,19 +176,29 @@ export interface RevocationTaskLog {
 }
 
 /**
- * Tarefa do worker: tenta de novo as revogações pendentes cuja espera venceu. As
- * pendências são poucas (só conexões recusadas ou encerradas com falha na instalação).
+ * Tarefa do worker: tenta de novo as revogações pendentes cuja espera venceu, as mais
+ * antigas primeiro, até REVOCATION_CYCLE_BUDGET_MS; as que sobram ficam para o próximo
+ * ciclo. `now` também mede o tempo gasto no ciclo.
  */
 export function revocationTask(
   deps: RevocationDependencies,
   log: RevocationTaskLog,
   now: () => Date = () => new Date(),
+  budgetMs = REVOCATION_CYCLE_BUDGET_MS,
 ): () => Promise<void> {
   return async () => {
     const current = now();
-    for (const pending of await pendingRevocations(deps.db)) {
+    const pendings = await pendingRevocations(deps.db);
+    for (const [index, pending] of pendings.entries()) {
       const due = nextRevocationAt(pending.statusChangedAt, pending.revocationAttempts);
       if (due.getTime() > current.getTime()) continue;
+      if (now().getTime() - current.getTime() >= budgetMs) {
+        log.info(
+          { left: pendings.length - index },
+          "revogações restantes ficam para o próximo ciclo",
+        );
+        return;
+      }
       const outcome = await revokeSiteKey(
         deps,
         pending.id,

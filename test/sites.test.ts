@@ -450,6 +450,30 @@ describe("moderação no painel", () => {
     expect(pruned.body).toContain("Revogação sem sucesso");
   });
 
+  it("o ciclo para de começar revogações quando o orçamento acaba; o resto fica para o próximo", async () => {
+    const operator = await activeAccount(ctx, "oper1", "operator");
+    const sites: Awaited<ReturnType<typeof connectSite>>[] = [];
+    for (let i = 0; i < 3; i++) {
+      const site = await connectSite(ctx);
+      site.installation.metadataReply = () => ({ statusCode: 503, data: "fora" });
+      expect((await act(operator, site.id, "encerrar")).statusCode).toBe(303);
+      sites.push(site);
+    }
+    ctx.clock.advance(REVOCATION_RETRY_DELAYS_MS[0]);
+
+    // Cada leitura do relógio avança 20 s, como se cada tentativa esperasse o prazo.
+    let elapsed = 0;
+    const slowClock = () => new Date(ctx.clock.now().getTime() + elapsed++ * 20_000);
+    await revocationTask(ctx.revocation, silentLog, slowClock, 30_000)();
+    const attempts = async () =>
+      Promise.all(sites.map(async (site) => (await siteRow(site.id))?.revocationAttempts));
+    // A primeira começa com 20 s gastos; antes da segunda, 40 s: passou dos 30 s.
+    expect((await attempts()).filter((n) => n === 2)).toHaveLength(1);
+
+    await revocationTask(ctx.revocation, silentLog, ctx.clock.now)();
+    expect(await attempts()).toEqual([2, 2, 2]);
+  });
+
   it("chave que não decifra (chave mestra perdida): desiste na hora e audita", async () => {
     const site = await connectSite(ctx);
     const other = new Keyring([{ id: "k1", key: randomBytes(32) }], "k1");

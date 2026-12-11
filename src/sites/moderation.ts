@@ -330,5 +330,6 @@ export async function pendingRevocations(db: Db) {
     .from(siteConnections)
     .where(
       sql`${siteConnections.revocationPending} and ${inArray(siteConnections.status, [...CLOSED_STATUSES])}`,
-    );
+    )
+    .orderBy(asc(siteConnections.statusChangedAt), asc(siteConnections.id));
 }
