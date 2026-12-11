@@ -4,6 +4,7 @@ import {
   boolean,
   char,
   check,
+  customType,
   index,
   integer,
   jsonb,
@@ -156,6 +157,92 @@ export const connectionRequests = pgTable(
   (t) => [
     uniqueIndex("connection_requests_session_hash_key").on(t.sessionHash),
     index("connection_requests_expires_at_idx").on(t.expiresAt),
+  ],
+);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Ofertas (ADR-001, item 3; ADR-003; ADR-005; #44)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** tsvector da busca textual (configuração vitrine_pt), calculado na gravação. */
+const tsvector = customType<{ data: string }>({
+  dataType: () => "tsvector",
+});
+
+/** active: no feed; removed: marcador da oferta retirada, sem payload (ADR-003). */
+export const OFFER_STATUSES = ["active", "removed"] as const;
+export type OfferStatus = (typeof OFFER_STATUSES)[number];
+
+/** Tipos de imóvel do feed v1 (ADR-004: casas, apartamentos, terrenos, comerciais, rurais). */
+export const PROPERTY_TYPES = ["house", "apartment", "land", "commercial", "rural"] as const;
+export type PropertyType = (typeof PROPERTY_TYPES)[number];
+
+/** Finalidade da oferta no feed v1. */
+export const PURPOSES = ["sale", "rent"] as const;
+export type Purpose = (typeof PURPOSES)[number];
+
+/**
+ * Ofertas lidas dos feeds: colunas de consulta mais o payload validado (ADR-001, item
+ * 3). `id` é interno e estável; o `slug` termina no id curto (12 dígitos hexadecimais
+ * do id, ADR-004). A oferta retirada vira marcador (ADR-003, item 1): `status`
+ * removed, com payload, busca, preço e hash nulos; a que volta reaproveita a linha.
+ * As ofertas somem com o site (remoção pelo admin).
+ */
+export const offers = pgTable(
+  "offers",
+  {
+    id: uuid("id").primaryKey(),
+    siteId: uuid("site_id")
+      .notNull()
+      .references(() => siteConnections.id, { onDelete: "cascade" }),
+    offerId: text("offer_id").notNull(),
+    propertyId: text("property_id").notNull(),
+    slug: text("slug").notNull(),
+    status: text("status").$type<OfferStatus>().notNull(),
+    removedAt: timestamp("removed_at", { withTimezone: true }),
+    firstSeenAt: timestamp("first_seen_at", { withTimezone: true }).notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),
+    // null quando o município não foi resolvido (ADR-005): a página usa o city do payload.
+    cityCode: integer("city_code").references(() => municipalities.code),
+    state: char("state", { length: 2 }),
+    type: text("type").$type<PropertyType>().notNull(),
+    purpose: text("purpose").$type<Purpose>().notNull(),
+    priceCents: bigint("price_cents", { mode: "number" }),
+    publishedAt: timestamp("published_at", { withTimezone: true }),
+    availabilityCheckedAt: timestamp("availability_checked_at", { withTimezone: true }),
+    sourceUpdatedAt: timestamp("source_updated_at", { withTimezone: true }),
+    payloadHash: text("payload_hash"),
+    feedVersion: text("feed_version"),
+    payload: jsonb("payload").$type<Record<string, unknown>>(),
+    searchVector: tsvector("search_vector"),
+    searchTerms: text("search_terms"),
+  },
+  (t) => [
+    uniqueIndex("offers_site_offer_key").on(t.siteId, t.offerId),
+    uniqueIndex("offers_slug_key").on(t.slug),
+    index("offers_filter_idx").on(t.status, t.cityCode, t.type, t.purpose, t.priceCents),
+    index("offers_updated_idx").on(t.status, t.sourceUpdatedAt, t.id),
+    index("offers_site_status_idx").on(t.siteId, t.status),
+    index("offers_removed_at_idx").on(t.removedAt),
+    index("offers_search_vector_idx").using("gin", t.searchVector),
+    index("offers_search_terms_idx").using("gin", t.searchTerms.op("gin_trgm_ops")),
+    check("offers_status_check", sql`${t.status} in ('active', 'removed')`),
+    check(
+      "offers_type_check",
+      sql`${t.type} in ('house', 'apartment', 'land', 'commercial', 'rural')`,
+    ),
+    check("offers_purpose_check", sql`${t.purpose} in ('sale', 'rent')`),
+    check("offers_price_check", sql`${t.priceCents} is null or ${t.priceCents} >= 0`),
+    check(
+      "offers_payload_hash_check",
+      sql`${t.payloadHash} is null or ${t.payloadHash} ~ '^[0-9a-f]{64}$'`,
+    ),
+    check(
+      "offers_marker_check",
+      // Ativa tem payload, preço e hash; o marcador não tem dado além do mínimo (ADR-003).
+      sql`(${t.status} = 'active' and ${t.removedAt} is null and ${t.payload} is not null and ${t.priceCents} is not null and ${t.payloadHash} is not null and ${t.searchVector} is not null and ${t.searchTerms} is not null)
+        or (${t.status} = 'removed' and ${t.removedAt} is not null and ${t.payload} is null and ${t.priceCents} is null and ${t.payloadHash} is null and ${t.searchVector} is null and ${t.searchTerms} is null)`,
+    ),
   ],
 );
 

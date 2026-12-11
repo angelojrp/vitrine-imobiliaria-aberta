@@ -1,8 +1,9 @@
 import type { ConnectionStatus } from "../db/schema.js";
 
 /**
- * Estados da conexão e o que cada um permite (ADR-008, item 6). A fila de leitura e a
- * regra de visibilidade das ofertas (#5) usam estas listas, não comparações soltas.
+ * Estados da conexão e o que cada um permite (ADR-008, item 6). A fila de leitura, o
+ * read-site e a regra de visibilidade das ofertas (src/offers/visibility.ts) usam estas
+ * listas, não comparações soltas.
  */
 
 /** A chave vale e o feed é lido: o operador modera pelo que foi lido. */
@@ -16,8 +17,10 @@ export function isReadable(status: ConnectionStatus): boolean {
 }
 
 /** Só uma conexão aprovada exibe ofertas (pending e suspended guardam sem exibir). */
+export const VISIBLE_STATUSES: readonly ConnectionStatus[] = ["approved"];
+
 export function offersVisible(status: ConnectionStatus): boolean {
-  return status === "approved";
+  return VISIBLE_STATUSES.includes(status);
 }
 
 /** Rótulo do estado no painel. */

@@ -52,7 +52,7 @@ export function formatAge(from: Date, now: Date): string {
   return days === 1 ? "há 1 dia" : `há ${days} dias`;
 }
 
-/** Nome do anunciante, se o feed já o trouxe (o advertiser é validado na #5). */
+/** Nome do anunciante, se o feed já o trouxe (o advertiser é validado pelo contrato v1 na leitura, #44). */
 function advertiserName(advertiser: unknown): string | null {
   if (!advertiser || typeof advertiser !== "object") return null;
   const name = (advertiser as { name?: unknown }).name;
