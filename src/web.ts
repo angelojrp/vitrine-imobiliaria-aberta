@@ -28,6 +28,7 @@ async function main() {
       publicUrl: config.publicUrl,
       approval: config.connectionApproval,
       marketplace: config.marketplace,
+      siteStaleAfterMs: config.retention.siteStaleAfterMs,
     },
     panel: {
       db: database.db,

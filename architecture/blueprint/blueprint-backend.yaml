@@ -452,11 +452,11 @@ search:
     - "Testes rodam com a busca textual ligada e desligada."
 
 offer_page:
-  status: implemented # #7: src/routes/public/offer.ts, src/offers/page.ts e src/views/offer.ts; a regra de visibilidade completa (site parado, disponibilidade) entra com a #5 e a #6
+  status: implemented # #7: src/routes/public/offer.ts, src/offers/page.ts e src/views/offer.ts; a #5 ligou a página à regra de visibilidade (site parado); a disponibilidade entra com a #6
   routes: "GET /imovel/:slug (ADR-004)"
   rules:
     - "Busca pelo id curto do slug; slug diferente do atual responde 301."
-    - "Visível: 200 com modelo de visão tipado; ativa não visível: 404; marcador: 410 com link para a busca (os links do mesmo município e tipo chegam com a #6); inexistente: 404."
+    - "Visível (visibleOfferCondition, calculada na própria consulta de findOfferBySlug com SITE_STALE_AFTER da configuração): 200 com modelo de visão tipado; ativa não visível (conexão pending ou suspended, site parado): 404; marcador: 410 com link para a busca (os links do mesmo município e tipo chegam com a #6); inexistente: 404."
     - "Localização nunca mais precisa que location.precision; coordenadas só com precision point."
     - "Contato: whatsappUrl do responsible, ou do advertiser na falta dele, e listingUrl (url da oferta); sem formulário e sem número da vitrine. Nome e CRECI do responsável visíveis."
     - "Fotos direto da url do feed (https), com loading=lazy, width e height do feed; sem cache nem proxy (ADR-001, item 8)."

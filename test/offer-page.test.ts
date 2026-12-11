@@ -59,6 +59,7 @@ async function readFeed(site: TestSite, body: unknown) {
       keyring: ctx.keyring,
       safeFetch: ctx.safeFetch,
       limits: LIMITS,
+      readIntervalMs: 30 * 60_000,
       log: { info: () => {}, warn: () => {} } as never,
       now: ctx.clock.now,
     },
@@ -191,6 +192,16 @@ describe("GET /imovel/:slug", () => {
     expect((await ctx.app.inject({ method: "GET", url: `/imovel/${hidden}` })).statusCode).toBe(
       404,
     );
+  });
+
+  it("oferta de site parado há mais que SITE_STALE_AFTER responde 404 e volta na leitura seguinte", async () => {
+    const site = await approvedSite();
+    await readFeed(site, feedFixture(site.origin));
+    const slug = await slugOf(SALE);
+    ctx.clock.advance(72 * 60 * 60_000 + 60_000);
+    expect((await ctx.app.inject({ method: "GET", url: `/imovel/${slug}` })).statusCode).toBe(404);
+    await readFeed(site, feedFixture(site.origin));
+    expect((await ctx.app.inject({ method: "GET", url: `/imovel/${slug}` })).statusCode).toBe(200);
   });
 
   it("escapa o texto do anunciante e não aceita link que não seja https", async () => {
