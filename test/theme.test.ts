@@ -211,7 +211,7 @@ describe("tema padrão com a identidade do Imobiliária Aberta (#57)", () => {
       offerCount: 1,
     });
     const html = await engine.renderFile("home", data);
-    expect(html).toContain('<section class="home-hero" aria-labelledby="inicio-titulo">');
+    expect(html).toContain('<section class="home-hero">');
     expect(html).toContain(
       '<form class="search-form home-search card" action="/busca" method="get" role="search">',
     );

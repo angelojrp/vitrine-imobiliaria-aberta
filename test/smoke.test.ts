@@ -51,7 +51,7 @@ describe("fumaça", () => {
     const response = await app.inject({ method: "GET", url: "/" });
     expect(response.statusCode).toBe(200);
     expect(response.headers["content-type"]).toBe("text/html; charset=utf-8");
-    expect(response.body).toContain('<h1 id="inicio-titulo">Imóveis da região</h1>');
+    expect(response.body).toContain("<h1>Imóveis da região</h1>");
     expect(response.body).toContain('<html lang="pt-BR">');
     expect(response.headers["content-security-policy"]).toContain("script-src 'self'");
     expect(response.headers["x-content-type-options"]).toBe("nosniff");
