@@ -2,7 +2,26 @@
 {% block content %}
 {% render "partials/breadcrumbs", breadcrumbs: search.breadcrumbs %}
 <h1>{{ search.heading }}</h1>
-{% render "partials/search-form", page: page, search: search %}
+
+{%- comment %}Celular: botão "Filtros (N)" abre o formulário num <details> (sem script); a ordenação fica ao lado. No computador o CSS mostra o formulário direto.{% endcomment %}
+<div class="search-controls">
+  <details class="filters-panel">
+    <summary class="filters-toggle button button-secondary">Filtros{% if search.activeFilters.size > 0 %} ({{ search.activeFilters.size }}){% endif %}</summary>
+    {% render "partials/search-form", page: page, search: search %}
+  </details>
+  {%- unless search.isEmpty %}
+  <p class="search-total">{{ search.total | pluralize: "imóvel encontrado", "imóveis encontrados" }}</p>
+  <div class="search-toolbar">
+    <label for="filtro-ordem">Ordenar por</label>
+    <select id="filtro-ordem" name="ordem" form="filtros-busca">
+      {%- for sort in search.options.sorts %}
+      <option value="{{ sort.value }}"{% if sort.selected %} selected{% endif %}>{{ sort.label }}</option>
+      {%- endfor %}
+    </select>
+    <button class="button-secondary" type="submit" form="filtros-busca">Ordenar</button>
+  </div>
+  {%- endunless %}
+</div>
 
 {%- if search.activeFilters.size > 0 %}
 <section class="active-filters" aria-labelledby="filtros-ativos">
@@ -33,16 +52,6 @@
 </section>
 {%- endif %}
 {%- else %}
-<div class="search-toolbar">
-  <p class="search-total">{{ search.total | pluralize: "imóvel encontrado", "imóveis encontrados" }}</p>
-  <label for="filtro-ordem">Ordenar por</label>
-  <select id="filtro-ordem" name="ordem" form="filtros-busca">
-    {%- for sort in search.options.sorts %}
-    <option value="{{ sort.value }}"{% if sort.selected %} selected{% endif %}>{{ sort.label }}</option>
-    {%- endfor %}
-  </select>
-  <button class="button-secondary" type="submit" form="filtros-busca">Ordenar</button>
-</div>
 <ul class="offer-list">
   {%- for offer in search.results %}
   <li>{% render "partials/offer-card", offer: offer %}</li>

@@ -14,6 +14,9 @@
         {%- endif -%}
       </a>
       <nav class="site-nav" aria-label="Principal">
+        {%- comment %}No celular o menu abre e fecha pelo <details>, sem script; no computador o CSS mostra a lista direto.{% endcomment %}
+        <details class="nav-menu">
+        <summary class="nav-toggle button button-secondary">Menu</summary>
         <ul>
           <li><a href="{{ page.nav.homeUrl }}"{% if page.nav.currentPath == page.nav.homeUrl %} aria-current="page"{% endif %}>Início</a></li>
           <li><a href="{{ page.nav.searchUrl }}"{% if page.nav.currentPath == page.nav.searchUrl %} aria-current="page"{% endif %}>Buscar imóveis</a></li>
@@ -21,6 +24,7 @@
           <li><a class="button" href="{{ page.nav.connectUrl }}"{% if page.nav.currentPath == page.nav.connectUrl %} aria-current="page"{% endif %}>Anuncie seu imóvel</a></li>
           {%- endif %}
         </ul>
+        </details>
       </nav>
     </div>
   </div>

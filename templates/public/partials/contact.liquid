@@ -27,3 +27,16 @@
   </p>
   <p class="contact-note">O contato é direto com o anunciante. A vitrine não intermedeia a negociação.</p>
 </aside>
+
+{%- comment %}Barra fixa no rodapé do celular (CSS a esconde no computador): preço, responsável e o botão do WhatsApp. O contato continua só em offer.contact.{% endcomment %}
+<div class="contact-bar" role="region" aria-label="Contato rápido">
+  <p class="contact-bar-info">
+    <strong class="contact-bar-price">{{ offer.priceLabel }}{% if offer.purpose == "rent" %}<span class="contact-period">/mês</span>{% endif %}</strong>
+    <span class="contact-bar-person">{% if offer.responsible %}{{ offer.responsible.name }}{% else %}{{ offer.advertiser.name }}{% endif %}</span>
+  </p>
+  {%- if offer.contact.whatsappUrl %}
+  <a class="button contact-bar-action" href="{{ offer.contact.whatsappUrl }}" rel="noopener">WhatsApp</a>
+  {%- else %}
+  <a class="button contact-bar-action" href="{{ offer.contact.listingUrl }}" rel="noopener">Ver anúncio</a>
+  {%- endif %}
+</div>

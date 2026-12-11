@@ -470,6 +470,10 @@ describe("template de busca", () => {
     // A ordenação fica acima da grade e usa o formulário dos filtros (GET, sem JavaScript).
     expect(html).toContain('<select id="filtro-ordem" name="ordem" form="filtros-busca">');
     expect(html).toContain('id="filtros-busca"');
+    // Celular (#60): filtros num <details> com o botão "Filtros (N)"; o menu também é <details>.
+    expect(html).toContain('<details class="filters-panel">');
+    expect(html).toMatch(/<summary class="filters-toggle[^"]*">Filtros( \(\d+\))?<\/summary>/);
+    expect(html).toContain('<details class="nav-menu">');
   });
 
   it("o cartão mostra a foto, o selo, o preço e o /mês só no aluguel", async () => {
