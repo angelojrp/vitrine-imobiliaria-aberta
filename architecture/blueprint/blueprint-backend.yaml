@@ -57,7 +57,7 @@ project_structure:
     - "src/offers/ — page.ts (#7): busca da oferta pelo id curto do slug (faixa do uuid) e o veredito found, gone, hidden ou missing; store.ts (#44): gravação por site numa transação, marcadores e retirada de todas as ofertas; slug.ts (#44): slug e id curto; visibility.ts (#44, #5, #6): regra de visibilidade (oferta ativa, conexão approved, site não parado e disponibilidade confirmada há pouco)"
     - "src/search/ — params.ts (#6): parâmetros da URL validados por TypeBox, cursor opaco e montagem da query string; query.ts (#6): consulta (filtros, texto, ordenação e keyset nos dois sentidos), sugestões por trigramas, lista de municípios e existência por município e tipo"
     - "src/routes/public/search.ts — GET /busca e GET /<uf>/<municipio>[/<tipo>] (#6)"
-    - "src/seo/ — (planned: #8) metadados, canônica, JSON-LD, sitemap e robots"
+    - "src/seo/ — head.ts (#8): bloco de metadados do <head> (description, canônica, robots, Open Graph e JSON-LD escapado); sitemap.ts: consulta das páginas por município e tipo, cache em memória e índice acima de 50 mil URLs; robots.ts. As rotas /robots.txt, /sitemap.xml e /sitemap-N.xml ficam em src/routes/public/seo.ts"
     - "src/housekeeping/ — index.ts (#4, #5): limpeza de hora em hora sob advisory lock (sessões, links, auditoria, retirada por site parado, marcadores e histórico de leituras)"
     - "templates/public/ — templates Liquid embutidos, sobrescrevíveis pelo tema (layout, home, not-found, error e partials/)"
     - "templates/panel/ — templates Liquid do painel (#4), nunca sobrescritos pelo tema"
@@ -467,14 +467,16 @@ offer_page:
     - "Campos adicionais (attributes) exibidos com rótulo, valor e unidade, sempre escapados."
 
 seo:
-  status: planned
+  status: implemented # #8
   module: src/seo/
   rules:
     - "Toda página pública tem title, meta description, canônica e Open Graph únicos, montados pela vitrine (ADR-004)."
     - "Oferta: canônica na url do feed; JSON-LD schema.org com o url original."
     - "Município e município + tipo: canônica própria; com outros parâmetros ou a partir da 2ª página, noindex, follow e canônica na 1ª página."
     - "/busca: noindex, follow; não é bloqueada no robots.txt."
-    - "sitemap.xml: início e páginas de município e município + tipo com oferta visível; lastmod da oferta mais recente; índice acima de 50 mil URLs; cache invalidado ao fim de cada ciclo de leitura."
+    - "sitemap.xml: início e páginas de município e município + tipo com oferta visível (a regra única de visibilidade); lastmod da oferta mais recente; índice acima de 50 mil URLs (/sitemap-N.xml). O web e o worker são processos separados: o cache em memória expira sozinho (CITY_LIST_CACHE_MS, 60 s no web), então o sitemap reflete cada leitura em até um minuto."
+    - "404, 410, páginas de retorno do fluxo de conexão e a oferta retirada: noindex, follow e sem canônica."
+    - "buildPageView recebe um PageSeo (canonicalUrl, noindex, imageUrl, ogType, jsonLd); sem ele, a canônica é PUBLIC_URL + o caminho da página. Texto de qualquer origem passa por escapeHtml; o JSON-LD escapa <, > e & em unicode."
     - "robots.txt: Sitemap e Disallow: /painel; ROBOTS_DISALLOW_ALL=true bloqueia tudo."
     - "O bloco de metadados e o JSON-LD chegam ao template como HTML pronto (campo html do modelo de visão, ADR-006)."
 

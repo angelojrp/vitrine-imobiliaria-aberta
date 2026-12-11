@@ -45,6 +45,7 @@ const EnvSchema = Type.Object({
   MARKETPLACE_NAME: Type.Optional(Type.String({ maxLength: 100, pattern: "^[^\\x00-\\x1f]+$" })),
   MARKETPLACE_REGION_STATES: Type.Optional(Type.String()),
   MARKETPLACE_REGION_CITIES: Type.Optional(Type.String()),
+  ROBOTS_DISALLOW_ALL: Type.Optional(Type.Union([Type.Literal("true"), Type.Literal("false")])),
   TRUST_PROXY: Type.Optional(Type.String()),
   AUTH_MODE: Type.Optional(Type.String()),
   AUDIT_RETENTION_DAYS: Type.Optional(Type.Integer({ minimum: 1, maximum: 3650 })),
@@ -65,6 +66,8 @@ export interface Config {
   /** Diretório do tema do operador, ou null para usar só o tema embutido. */
   themeDir: string | null;
   searchTextEnabled: boolean;
+  /** ROBOTS_DISALLOW_ALL: o robots.txt bloqueia tudo (homologação, ADR-004). */
+  robotsDisallowAll: boolean;
   /** Chaves mestras de FEED_KEYS (ou FEED_KEYS_FILE) e a ativa (ADR-001, item 5). */
   masterKeys: MasterKey[];
   masterKeyActive: string;
@@ -452,6 +455,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     logLevel: parsed.LOG_LEVEL ?? "info",
     themeDir: parsed.THEME_DIR ?? null,
     searchTextEnabled: (parsed.SEARCH_TEXT_ENABLED ?? "true") === "true",
+    robotsDisallowAll: parsed.ROBOTS_DISALLOW_ALL === "true",
     masterKeys: masterKeys.keys,
     masterKeyActive: masterKeys.active,
     feedAllowPrivate,

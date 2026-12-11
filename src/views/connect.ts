@@ -59,19 +59,38 @@ export function buildConnectView(
   context: PageContext,
   connect: ConnectView,
 ): { page: PageView; connect: ConnectView } {
-  return { page: buildPageView(context, "Conectar seu site"), connect };
+  return {
+    page: buildPageView(
+      context,
+      "Conectar seu site",
+      "Conecte o seu site Imobiliária Aberta para publicar as suas ofertas nesta vitrine regional.",
+    ),
+    connect,
+  };
 }
 
 export function buildRedirectView(
   context: PageContext,
   redirect: RedirectView,
 ): { page: PageView; redirect: RedirectView } {
-  return { page: buildPageView(context, "Indo para o seu site"), redirect };
+  return {
+    page: buildPageView(context, "Indo para o seu site", "Redirecionando para o seu site.", {
+      noindex: true,
+      noCanonical: true,
+    }),
+    redirect,
+  };
 }
 
 export function buildResultView(
   context: PageContext,
   result: ResultView,
 ): { page: PageView; result: ResultView } {
-  return { page: buildPageView(context, result.title), result };
+  return {
+    page: buildPageView(context, result.title, result.message, {
+      noindex: true,
+      noCanonical: true,
+    }),
+    result,
+  };
 }

@@ -1,5 +1,6 @@
+import { shortText } from "../seo/head.js";
 import { money } from "../theme/filters.js";
-import { buildPageView, escapeHtml, type PageContext, type PageView } from "./page.js";
+import { buildPageView, type PageContext, type PageView } from "./page.js";
 
 /**
  * Modelos de visão da oferta (offer.liquid) e da oferta retirada (gone.liquid), API do
@@ -302,17 +303,93 @@ function describe(offer: OfferView): string {
   const base =
     offer.description ??
     `${offer.typeLabel} para ${offer.purposeLabel.toLowerCase()} em ${offer.location.cityName}`;
-  const flat = base.replace(/\s+/g, " ");
-  return flat.length > 160 ? `${flat.slice(0, 157)}...` : flat;
+  return shortText(base);
 }
 
-export function buildOfferPage(context: PageContext, offer: OfferView): OfferTemplateData {
-  // A canônica fica no site do corretor (ADR-004, item 1); o resto do SEO vem na #8.
-  const canonical = `<link rel="canonical" href="${escapeHtml(offer.contact.listingUrl)}">`;
-  const page = buildPageView(context, offer.title, describe(offer), canonical);
+const SCHEMA_TYPES: Readonly<Record<string, string>> = {
+  Casa: "House",
+  Apartamento: "Apartment",
+};
+
+/**
+ * JSON-LD schema.org da oferta (ADR-004, item 1): RealEstateListing com o `url` do anúncio
+ * original, o preço e o imóvel. Só entra o que o feed trouxe; localização na precisão
+ * informada (o OfferView já a recorta).
+ */
+export function buildOfferJsonLd(
+  offer: OfferView,
+  isoDate: string | null,
+): Record<string, unknown> {
+  const { location, features } = offer;
+  const address: Record<string, unknown> = { "@type": "PostalAddress", addressCountry: "BR" };
+  if (location.cityName) address.addressLocality = location.cityName;
+  if (location.state) address.addressRegion = location.state;
+  const about: Record<string, unknown> = {
+    "@type": SCHEMA_TYPES[offer.typeLabel] ?? "Accommodation",
+    address,
+  };
+  if (features.bedrooms !== null) about.numberOfBedrooms = features.bedrooms;
+  if (features.bathrooms !== null) about.numberOfBathroomsTotal = features.bathrooms;
+  const area = features.builtArea ?? features.landArea;
+  if (area !== null) {
+    about.floorSize = { "@type": "QuantitativeValue", value: area, unitCode: "MTK" };
+  }
+  if (location.latitude !== null && location.longitude !== null) {
+    about.geo = {
+      "@type": "GeoCoordinates",
+      latitude: location.latitude,
+      longitude: location.longitude,
+    };
+  }
+  const data: Record<string, unknown> = {
+    "@context": "https://schema.org",
+    "@type": "RealEstateListing",
+    name: offer.title,
+    url: offer.contact.listingUrl,
+    about,
+    offers: {
+      "@type": "Offer",
+      url: offer.contact.listingUrl,
+      price: (offer.priceCents / 100).toFixed(2),
+      priceCurrency: "BRL",
+      availability: "https://schema.org/InStock",
+      businessFunction:
+        offer.purposeLabel === "Aluguel"
+          ? "http://purl.org/goodrelations/v1#LeaseOut"
+          : "http://purl.org/goodrelations/v1#Sell",
+    },
+  };
+  if (offer.description) data.description = offer.description;
+  if (offer.photos.length > 0) data.image = offer.photos.map((p) => p.url);
+  if (isoDate) data.datePosted = isoDate;
+  return data;
+}
+
+export function buildOfferPage(
+  context: PageContext,
+  offer: OfferView,
+  updatedAt: Date | null = null,
+): OfferTemplateData {
+  // A canônica fica no site do corretor (ADR-004, item 1); a página da vitrine segue
+  // indexável por esse sinal, com Open Graph e JSON-LD próprios.
+  const iso = updatedAt && !Number.isNaN(updatedAt.getTime()) ? updatedAt.toISOString() : null;
+  const page = buildPageView(context, offer.title, describe(offer), {
+    canonicalUrl: offer.contact.listingUrl,
+    imageUrl: offer.photos[0]?.url ?? null,
+    ogType: "article",
+    jsonLd: buildOfferJsonLd(offer, iso),
+  });
   return { page, offer };
 }
 
 export function buildGonePage(context: PageContext, gone: GoneView): GoneTemplateData {
-  return { page: buildPageView(context, "Oferta indisponível"), gone };
+  return {
+    page: buildPageView(
+      context,
+      "Oferta indisponível",
+      "Esta oferta saiu do ar. Veja outras ofertas de imóveis na região.",
+      { noindex: true, noCanonical: true },
+    ),
+    gone,
+  };
 }

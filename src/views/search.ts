@@ -20,7 +20,7 @@ import {
   TYPE_LABELS,
   text,
 } from "./offer.js";
-import { buildPageView, type PageContext, type PageView } from "./page.js";
+import { buildPageView, type PageContext, type PageSeo, type PageView } from "./page.js";
 
 /**
  * Modelos de visão da busca (search.liquid) e do cartão de oferta (OfferCard), API do
@@ -161,8 +161,8 @@ export interface SearchInput {
   nextUrl: string | null;
   /** Descrição da meta description e título da página. */
   heading: string;
-  /** HTML do <head> já escapado (o robots, hoje). */
-  headHtml?: string;
+  /** Metadados da página: canônica na página sem parâmetros e `noindex` (ADR-004, item 2). */
+  seo?: PageSeo;
 }
 
 export function buildSearchView(input: SearchInput): SearchView {
@@ -212,5 +212,5 @@ export function buildSearchView(input: SearchInput): SearchView {
 export function buildSearchPage(context: PageContext, input: SearchInput): SearchTemplateData {
   const search = buildSearchView(input);
   const description = `${input.heading}. Ofertas de imóveis direto dos sites dos corretores.`;
-  return { page: buildPageView(context, input.heading, description, input.headHtml ?? ""), search };
+  return { page: buildPageView(context, input.heading, description, input.seo ?? {}), search };
 }

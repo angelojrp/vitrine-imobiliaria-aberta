@@ -33,6 +33,7 @@ describe("loadConfig", () => {
       logLevel: "info",
       themeDir: null,
       searchTextEnabled: true,
+      robotsDisallowAll: false,
       masterKeys: [{ id: "k1", key: masterKey }],
       masterKeyActive: "k1",
       feedAllowPrivate: false,

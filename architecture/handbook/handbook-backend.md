@@ -194,7 +194,7 @@ Resolva `city_code` pela tabela do IBGE ([ADR-005](../../docs/adr/adr-005-munici
 
 ---
 
-## 6. Páginas públicas *(oferta #7, busca #6; SEO na #8)*
+## 6. Páginas públicas *(oferta #7, busca #6, SEO #8)*
 
 ### Regra de visibilidade
 
@@ -218,6 +218,8 @@ AND coalesce(availability_checked_at, published_at) > agora - AVAILABILITY_MAX_A
 | `/imovel/<slug>` | `200` se visível, `301` se o slug mudou, `404` se ativa mas oculta ou inexistente, `410` se for marcador |
 
 - **Canônica da oferta** = `url` da oferta no site do corretor. O sitemap **não lista ofertas**.
+- **SEO** (`src/seo/`): toda página monta o `<head>` por `buildPageView(context, título, descrição, seo)`, com description, canônica, Open Graph e (na oferta) JSON-LD `RealEstateListing`. Página nova precisa de descrição própria; sem `seo`, a canônica é `PUBLIC_URL` + o caminho. Busca, filtros, `q` e páginas depois da primeira levam `noindex, follow` e canônica na página limpa; 404, 410 e retornos de fluxo, `noindex` sem canônica.
+- **`/sitemap.xml`** lista início, municípios e município + tipo com oferta visível (cache de 60 s; vira índice com `/sitemap-N.xml` acima de 50 mil URLs). **`/robots.txt`** bloqueia `/painel` e aponta o sitemap; `ROBOTS_DISALLOW_ALL=true` bloqueia tudo.
 - **Contato** = `whatsappUrl` do responsável (ou do anunciante) e `listingUrl`. Nunca um número, formulário ou página da vitrine.
 - **Localização** nunca mais precisa que `location.precision`.
 
