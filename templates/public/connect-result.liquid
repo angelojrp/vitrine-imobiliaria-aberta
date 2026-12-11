@@ -1,0 +1,23 @@
+{% layout "layout" %}
+{% block content %}
+<h1>{{ result.title }}</h1>
+{%- if result.success %}
+<div class="notice notice-success" role="status">
+  <p>{{ result.message }}</p>
+</div>
+<h2>Próximo passo</h2>
+<p>{{ result.nextStep }}</p>
+<p><a href="{{ page.nav.homeUrl }}">Voltar ao início</a></p>
+{%- else %}
+<div class="notice notice-error" role="alert">
+  <p>{{ result.message }}</p>
+  {%- if result.nextStep %}
+  <p>{{ result.nextStep }}</p>
+  {%- endif %}
+  {%- if result.errorCode %}
+  <p>Código informado pelo site: <code>{{ result.errorCode }}</code></p>
+  {%- endif %}
+</div>
+<p><a class="button" href="{{ result.retryUrl }}">Tentar de novo</a></p>
+{%- endif %}
+{% endblock %}

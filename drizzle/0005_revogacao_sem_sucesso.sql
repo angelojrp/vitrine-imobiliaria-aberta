@@ -1,0 +1,1 @@
+ALTER TABLE "site_connections" ADD COLUMN "revocation_failed_at" timestamp with time zone;

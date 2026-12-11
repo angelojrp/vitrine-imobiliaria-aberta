@@ -1,0 +1,14 @@
+{% layout "layout" %}
+{% block content %}
+<section class="panel-card">
+  <h1>Código de verificação</h1>
+  {% render "partials/error", message: form.error %}
+  <form action="{{ form.action }}" method="post" class="panel-form">
+    <input type="hidden" name="_csrf" value="{{ form.csrf }}">
+    <label for="entrar-codigo">Código de 6 dígitos do aplicativo autenticador</label>
+    <input id="entrar-codigo" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" required maxlength="7" autofocus>
+    <button type="submit">Entrar</button>
+  </form>
+  <p class="hint"><a href="/painel/entrar">Voltar</a></p>
+</section>
+{% endblock %}

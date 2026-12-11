@@ -31,6 +31,16 @@ A página inicial abre em <http://localhost:3000> e a saúde em <http://localhos
 
 Depois de mudar o código, rode `make up` de novo: ele reconstrói a imagem e recria os serviços alterados.
 
+### Entrar no painel
+
+O painel fica em <http://localhost:3000/painel>. Crie o primeiro admin pelo CLI, dentro do serviço `web` (que já usa `PUBLIC_URL=http://localhost:3000`):
+
+```sh
+docker compose -f compose.yaml -f compose.dev.yaml exec web node dist/cli.js create-admin admin
+```
+
+O comando imprime um link de ativação de uso único, válido por 24 horas. Abra o link, defina a senha (de 12 a 128 caracteres) e leia o QR code com um aplicativo autenticador (TOTP). Depois entre em `/painel/entrar` com o usuário, a senha e o código. Se perder o acesso, `reset-access admin` gera um link novo. A [ADR-002](adr/adr-002-autenticacao-e-papeis-do-painel.md) explica os papéis e as regras.
+
 ## Comandos
 
 | Comando | O que faz |
@@ -67,30 +77,59 @@ Depois de mudar o código, rode `make up` de novo: ele reconstrói a imagem e re
 
 Só o serviço `migrate` aplica migrações (`node dist/cli.js migrate`). O `web` e o `worker` nunca migram.
 
+## Conexão dos sites
+
+A vitrine conecta os sites pelo [protocolo de marketplace v1](https://github.com/angelojrp/imobiliaria-aberta/blob/v0.8.0/docs/api/marketplace/README.md) ([ADR-008](adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md)). Os testes automáticos usam uma instalação simulada (`test/helpers/mock-installation.ts`) e não precisam de rede.
+
+Para abrir `/conectar` no ambiente local, o tema precisa da política de privacidade, do termo de adesão e da versão do termo. O tema de exemplo traz os três:
+
+```sh
+cp -r docs/exemplos/tema/. theme/
+make up
+```
+
+Sem eles, `/conectar` diz que a conexão está indisponível e o log do `web` lista o que falta.
+
+### Teste manual com uma instalação real
+
+Uma instalação real da Imobiliária Aberta (v0.8.0 ou superior) só conversa com a vitrine por `https` público, nos dois sentidos: ela busca o documento do cliente da vitrine (`/oauth/client.json`) pela internet e recusa endereços privados fora dos dublês de teste dela. Por isso o teste de ponta a ponta usa um **túnel `https`**, qualquer serviço que publique um endereço `https` público para uma porta local.
+
+1. Abra um túnel `https` para a porta do `web` (`WEB_PORT`, padrão 3000) e anote o endereço, por exemplo `https://vitrine-teste.example.net`.
+2. No `.env`, ponha `DEV_PUBLIC_URL=https://vitrine-teste.example.net`. O `compose.dev.yaml` usa esse valor como `PUBLIC_URL` do `web` e do `worker`.
+3. Copie o tema de exemplo para `theme/` (acima) e rode `make up`. Confira o documento do cliente em `https://vitrine-teste.example.net/oauth/client.json`.
+4. A instalação também precisa de um endereço `https` público: um servidor de testes ou outro túnel. Não use `FEED_ALLOW_PRIVATE`: com os dois lados públicos, ele não é necessário, e a vitrine só o aceita com `PUBLIC_URL` local.
+5. Comece pela vitrine, em `https://vitrine-teste.example.net/conectar`, informando o endereço da instalação, ou pelo painel da instalação, informando o endereço da vitrine (a instalação lê `/.well-known/imobiliaria-aberta` e volta para `/conectar?site=...`).
+6. Entre como dono na instalação, autorize e confira a página de retorno ("Site conectado").
+7. Confira no banco que a chave está cifrada e o `connection_token` só como hash:
+
+   ```sh
+   docker compose -f compose.yaml -f compose.dev.yaml exec db \
+     psql -U vitrine -d vitrine -c "select base_url, status, key_last4, left(key_ciphertext, 8) from site_connections"
+   ```
+
+8. Autorize de novo para testar a reconexão: a linha continua a mesma, com `key_version` maior.
+9. No painel da vitrine, em `/painel/sites`, abra o site e aprove. No painel da instalação, peça "Verificar agora": o status passa a "Aprovado". Suspenda com uma mensagem e confira que a instalação mostra o texto.
+10. Leia o feed uma vez e grave as ofertas (#44). O comando aceita o id do site ou a origem dele, respeita a leitura em andamento e imprime só o resumo:
+
+    ```sh
+    docker compose -f compose.yaml -f compose.dev.yaml exec web node dist/cli.js read-site https://instalacao-teste.example.net
+    docker compose -f compose.yaml -f compose.dev.yaml exec db \
+      psql -U vitrine -d vitrine -c "select slug, status, city_code, price_cents from offers"
+    ```
+
+    Rode de novo sem mudar nada no site: o resumo diz "sem mudança". Tire uma oferta da divulgação na instalação e leia outra vez: ela vira marcador (`status = removed`, sem payload).
+11. Leitura periódica (#5): o `worker` lê o site logo depois da conexão e depois a cada `FEED_READ_INTERVAL`. Para ver sem esperar, ponha `FEED_READ_INTERVAL=1m` no `.env` e reinicie o `worker`, ou use "Ler agora" no painel. Mude uma oferta na instalação: ela muda na leitura seguinte, sem comando. O detalhe do site no painel mostra o histórico das leituras, e `make logs` mostra `feed gravado` ou `leitura do feed sem sucesso`. Com a instalação fora do ar, as ofertas ficam e a próxima leitura vem com espera crescente (1, 2, 4... minutos).
+12. Desligue a conexão no painel da instalação: na leitura seguinte, o feed responde `401`, a vitrine encerra a conexão, retira as ofertas e a instalação mostra "Encerrado".
+13. Recuse ou encerre (de preferência numa segunda conexão): a vitrine retira as ofertas do site (viram marcadores), revoga a chave na instalação, a página do site diz "A chave foi revogada" e a instalação mostra "Encerrado" (ou "Recusado") na verificação seguinte. Com a instalação fora do ar, a página avisa que a revogação ficou pendente, e o `worker` tenta de novo.
+
+Ao terminar, tire `DEV_PUBLIC_URL` do `.env` e feche o túnel.
+
 ## Armadilhas conhecidas
 
 - **`POSTGRES_PASSWORD` obrigatória.** O Compose recusa subir sem ela. O `make` cria o `.env` com um valor fictício; em produção, troque por uma senha forte.
 - **Senha trocada depois do primeiro `make up`.** O PostgreSQL só lê `POSTGRES_PASSWORD` ao criar o volume. Para trocar a senha local, rode `make clean` e suba de novo.
-- **`PUBLIC_URL` com `http://`.** A aplicação só aceita `http://` para `localhost`, `127.0.0.1` e domínios `.test`. O `compose.dev.yaml` já usa `http://localhost:3000`.
+- **`PUBLIC_URL` com `http://`.** A aplicação só aceita `http://` para `localhost`, `127.0.0.1` e domínios `.test`. O `compose.dev.yaml` já usa `http://localhost:3000` (ou `DEV_PUBLIC_URL`, se definida).
+- **Chave mestra.** `web`, `worker` e `migrate` não iniciam sem `FEED_KEYS` e `FEED_KEY_ACTIVE`. O `make` gera a chave ao criar o `.env`. Num `.env` criado antes da #33, gere uma com `docker compose -f compose.yaml -f compose.dev.yaml run --rm --no-deps web node dist/cli.js generate-key` e ponha `FEED_KEYS=k1:…` e `FEED_KEY_ACTIVE=k1` no `.env`. Trocar a chave torna ilegíveis as chaves do feed já gravadas: os sites precisam conectar de novo.
 - **Pasta `theme/`.** O `web` monta `./theme` em `/theme`, somente leitura. O `make up` cria a pasta vazia, que fica fora do Git; sem `theme/theme.json`, vale só o tema embutido. Para testar um tema, copie o [exemplo](exemplos/tema/theme.json) para `theme/` (veja [como criar um tema](tema.md)).
 - **`node_modules` do host.** O contêiner `tools` grava `node_modules/` e `dist/` na pasta do projeto com o seu usuário. Se você alternar entre o Node.js do host e o contêiner, rode `make install` de novo.
 - **Prettier ou outro formatador.** O projeto usa só o Biome, e só para TypeScript e JSON. Markdown e YAML não são reformatados.
-
-## Exemplo de feed v1
-
-O [exemplo de resposta do feed v1](exemplos/feed-v1.json) representa um `200 OK` de `GET /api/marketplace/v1/offers`. As três ofertas, os contatos e as URLs são fictícios; os telefones têm DDD inválido de propósito e os endereços em `example.com` não precisam funcionar. Use o arquivo como amostra local, sem consultar um site real. O [OpenAPI do produtor](https://github.com/angelojrp/imobiliaria-aberta/blob/develop/docs/api/marketplace-feed-v1.openapi.json) é a referência do contrato.
-
-Na resposta, `version` é a versão do feed, `generatedAt` é o instante de geração e `installationVersion` é a versão instalada do site (aqui, desconhecida). `advertiser` reúne o nome público (`name`), o site (`url`), o registro (`creci`) e os contatos (`whatsapp` e `email`). `offers` é a lista completa de ofertas divulgadas pelo site.
-
-| Campo da oferta | Significado |
-| --- | --- |
-| `id`, `propertyId`, `url` | Identificam a oferta, o imóvel e a página do anúncio. No exemplo, a venda e o aluguel do apartamento têm IDs diferentes e o mesmo `propertyId`. |
-| `purpose`, `priceCents`, `currency` | Finalidade (`sale` ou `rent`), preço em centavos (mensal no aluguel) e moeda, sempre `BRL`. |
-| `condoFeeCents`, `iptu` | Condomínio mensal em centavos e IPTU com valor em centavos (`amountCents`) e período (`period`: `month` ou `year`); `null` quando não informado. |
-| `conditions` | Condições marcadas para a finalidade. A ausência de uma condição não significa que ela foi negada. |
-| `property` | Tipo, título e descrição (`type`, `title`, `description`); quartos, banheiros e vagas (`bedrooms`, `bathrooms`, `parkingSpaces`); áreas construída e do terreno em m² (`builtArea`, `landArea`). |
-| `location` | Precisão autorizada (`precision`), código IBGE (`cityCode`), município e UF (`city`, `state`). Bairro, referência e coordenadas (`neighborhood`, `reference`, `latitude`, `longitude`) ficam `null` quando não divulgados. |
-| `photos` | Galeria em ordem, com endereço público (`url`), posição (`position`, começando em 1) e dimensões em pixels (`width`, `height`). |
-| `attributes` | Campos extras públicos: rótulo (`label`), valor (`value`) e unidade (`unit`), quando houver. |
-| `responsible` | Corretor responsável visível no site: nome (`name`), CRECI (`creci`) e WhatsApp (`whatsapp`); `null` quando não divulgado. |
-| `publishedAt`, `availabilityCheckedAt`, `updatedAt` | Última publicação, última confirmação de disponibilidade (ou `null`) e última atualização da oferta. |

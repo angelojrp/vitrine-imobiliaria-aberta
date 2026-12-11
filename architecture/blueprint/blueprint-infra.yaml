@@ -9,6 +9,7 @@ decisions:
   - ../../docs/adr/adr-003-retencao-dos-dados-das-ofertas-e-dos-sites.md
   - ../../docs/adr/adr-006-contrato-do-tema.md
   - ../../docs/adr/adr-007-autenticacao-local-ou-oidc.md
+  - ../../docs/adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md
 
 description: >
   Escopo infra: requisitos de hospedagem, imagem OCI, Docker Compose de
@@ -104,7 +105,7 @@ compose:
   hardening:
     - "web, worker e migrate: read_only: true, tmpfs em /tmp, cap_drop: [ALL], security_opt: [no-new-privileges:true]."
     - "Logs do Docker com rotação: driver local, max-size 10m, max-file 5 (ADR-003)."
-    - "Segredos por arquivo (a partir da #4): FEED_KEYS_FILE e OIDC_CLIENT_SECRET_FILE com secrets do Docker são a forma recomendada; as variáveis diretas continuam aceitas."
+    - "Segredos por arquivo: FEED_KEYS_FILE (lido desde a #33) e OIDC_CLIENT_SECRET_FILE com secrets do Docker são a forma recomendada; as variáveis diretas continuam aceitas."
     - "Restringir /painel por IP é opcional e fica no proxy; o guia mostra como (ADR-002)."
 
 environment:
@@ -127,7 +128,7 @@ operations:
     - "Criar o primeiro admin com create-admin e ativar pelo link (ADR-002)."
   backup:
     - "Banco: pg_dump em formato custom, diário, copiado para fora do servidor; restauração com pg_restore testada."
-    - "Chave mestra: backup separado do banco; sem ela, as chaves do feed e os segredos TOTP ficam ilegíveis (ADR-001, ADR-002)."
+    - "Chave mestra: backup separado do banco; sem ela, as chaves do feed e os segredos TOTP ficam ilegíveis e os corretores precisam autorizar a conexão de novo (ADR-001, ADR-002, ADR-008)."
     - "Prazo dos dumps recomendado: no máximo 30 dias (ADR-003)."
     - "Tema: o diretório ./theme entra no backup do operador."
   update:
@@ -141,6 +142,10 @@ operations:
   account_recovery:
     - "reset-access <usuario> pelo CLI quando nenhum admin consegue entrar (ADR-002)."
     - "Modo oidc: se o IdP estiver fora do ar, AUTH_MODE=local, reiniciar o web, reset-access <usuario> e voltar para oidc depois do incidente (ADR-007)."
+  connections:
+    - "A vitrine precisa de PUBLIC_URL em https público: a instalação do corretor busca o documento do cliente em PUBLIC_URL/oauth/client.json, e o corretor chega por PUBLIC_URL/conectar (ADR-008)."
+    - "CONNECTION_APPROVAL=manual (padrão): o operador aprova cada site no painel; auto só para quem aceita publicar sem moderação. Atrás de um proxy, TRUST_PROXY precisa estar certo, senão o limite por IP de /conectar atinge todos os visitantes."
+    - "Só instalações da Imobiliária Aberta v0.8.0 ou superior se conectam."
   auth_mode:
     - "AUTH_MODE=local (padrão) ou oidc, escolhido na instalação; roteiros para Keycloak e Google e para a troca de modo numa vitrine em uso no guia (#11)."
 
@@ -157,7 +162,8 @@ local_environment:
     - "Um único comando documentado sobe o ambiente e a página inicial responde."
     - "Portas publicadas só em 127.0.0.1."
     - "Nada roda no host além de docker, make e git."
-    - "FEED_ALLOW_PRIVATE=true só no ambiente local e nos testes, para ler um Imobiliária Aberta local."
+    - "FEED_ALLOW_PRIVATE=true só no ambiente local e nos testes, para ler um Imobiliária Aberta local e conectar a uma instalação simulada."
+    - "Teste de ponta a ponta com uma instalação real: os dois lados precisam de https público (túnel), porque a instalação só aceita endereço privado nos dublês de teste dela e busca o client.json da vitrine pela internet (ADR-008, item 9); o roteiro vai para o guia de desenvolvimento (#33)."
     - "Banco de testes separado do banco de desenvolvimento."
 
 # ─────────────────────────────────────────────────────────────────────────────

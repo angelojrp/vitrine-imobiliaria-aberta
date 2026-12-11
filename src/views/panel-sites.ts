@@ -1,0 +1,263 @@
+import { hasPermission } from "../authz/permissions.js";
+import type { ConnectionStatus, Role } from "../db/schema.js";
+import type { SiteDetail, SiteSummary } from "../sites/moderation.js";
+import type { ReadEntry } from "../sites/reads.js";
+import { MAX_REVOCATION_ATTEMPTS } from "../sites/revocation.js";
+import {
+  CLOSED_STATUSES,
+  isReadable,
+  MAX_STATUS_MESSAGE,
+  offersVisible,
+  STATUS_LABELS,
+} from "../sites/states.js";
+import { formatDate } from "./panel.js";
+
+/**
+ * Modelos de visão das telas de sites do painel (ADR-008). Nunca levam a chave
+ * cifrada nem o hash do connection_token; da chave, só o final guardado para exibição.
+ */
+
+export const SITES_PATH = "/painel/sites";
+
+/** Ordem das abas da lista: primeiro o que pede decisão. */
+export const STATUS_ORDER: readonly ConnectionStatus[] = [
+  "pending",
+  "approved",
+  "suspended",
+  "rejected",
+  "ended",
+];
+
+/** Valor do filtro na URL (português) para o estado. */
+export const STATUS_SLUGS: Readonly<Record<ConnectionStatus, string>> = {
+  pending: "pendentes",
+  approved: "aprovadas",
+  suspended: "suspensas",
+  rejected: "recusadas",
+  ended: "encerradas",
+};
+
+export function statusFromSlug(slug: unknown): ConnectionStatus | null {
+  if (typeof slug !== "string") return null;
+  return STATUS_ORDER.find((status) => STATUS_SLUGS[status] === slug) ?? null;
+}
+
+/** Há quanto tempo (ex.: "há 3 dias"), para a idade do estado. */
+export function formatAge(from: Date, now: Date): string {
+  const minutes = Math.max(0, Math.floor((now.getTime() - from.getTime()) / 60_000));
+  if (minutes < 1) return "agora";
+  if (minutes < 60) return `há ${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `há ${hours} h`;
+  const days = Math.floor(hours / 24);
+  return days === 1 ? "há 1 dia" : `há ${days} dias`;
+}
+
+/** Nome do anunciante, se o feed já o trouxe (o advertiser é validado pelo contrato v1 na leitura, #44). */
+function advertiserName(advertiser: unknown): string | null {
+  if (!advertiser || typeof advertiser !== "object") return null;
+  const name = (advertiser as { name?: unknown }).name;
+  return typeof name === "string" && name.trim() !== "" ? name.trim().slice(0, 200) : null;
+}
+
+/** A partir de 3 falhas seguidas, o site aparece com problema (ADR-001, item 4). */
+const FAILING_AFTER = 3;
+
+export interface SiteRowView {
+  id: string;
+  url: string;
+  host: string;
+  status: ConnectionStatus;
+  statusLabel: string;
+  statusSince: string | null;
+  statusAge: string;
+  revocationPending: boolean;
+  advertiserName: string | null;
+  offerCount: number;
+  lastSuccessAt: string | null;
+  lastError: string | null;
+  failing: boolean;
+}
+
+export function siteRow(site: SiteSummary, now: Date): SiteRowView {
+  return {
+    id: site.id,
+    url: `${SITES_PATH}/${site.id}`,
+    host: new URL(site.baseUrl).host,
+    status: site.status,
+    statusLabel: STATUS_LABELS[site.status],
+    statusSince: formatDate(site.statusChangedAt),
+    statusAge: formatAge(site.statusChangedAt, now),
+    revocationPending: site.revocationPending,
+    advertiserName: advertiserName(site.advertiser),
+    offerCount: site.offerCount,
+    lastSuccessAt: formatDate(site.lastSuccessAt),
+    lastError: site.lastError,
+    failing: site.consecutiveFailures >= FAILING_AFTER,
+  };
+}
+
+export interface StatusTabView {
+  label: string;
+  url: string;
+  count: number;
+  current: boolean;
+}
+
+export function statusTabs(
+  counts: Record<ConnectionStatus, number>,
+  current: ConnectionStatus | null,
+): StatusTabView[] {
+  const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
+  return [
+    { label: "Todas", url: SITES_PATH, count: total, current: current === null },
+    ...STATUS_ORDER.map((status) => ({
+      label: STATUS_LABELS[status],
+      url: `${SITES_PATH}?estado=${STATUS_SLUGS[status]}`,
+      count: counts[status],
+      current: current === status,
+    })),
+  ];
+}
+
+export interface SiteActionsView {
+  approveUrl: string | null;
+  rejectUrl: string | null;
+  suspendUrl: string | null;
+  reactivateUrl: string | null;
+  endUrl: string | null;
+  readNowUrl: string | null;
+  removeUrl: string | null;
+  any: boolean;
+}
+
+/** Ações que o papel pode fazer no estado atual. O servidor confere de novo. */
+export function siteActions(site: SiteDetail, role: Role): SiteActionsView {
+  const base = `${SITES_PATH}/${site.id}`;
+  const can = (permission: Parameters<typeof hasPermission>[1], when: boolean, path: string) =>
+    when && hasPermission(role, permission) ? `${base}/${path}` : null;
+  const actions = {
+    approveUrl: can("sites:approve", site.status === "pending", "aprovar"),
+    rejectUrl: can("sites:approve", site.status === "pending", "recusar"),
+    suspendUrl: can("sites:suspend", site.status === "approved", "suspender"),
+    reactivateUrl: can("sites:suspend", site.status === "suspended", "reativar"),
+    endUrl: can("sites:end", isReadable(site.status), "encerrar"),
+    readNowUrl: can("sites:read_now", isReadable(site.status), "ler-agora"),
+    removeUrl: can(
+      "sites:delete",
+      CLOSED_STATUSES.includes(site.status) && !site.revocationPending,
+      "remover",
+    ),
+  };
+  return { ...actions, any: Object.values(actions).some((url) => url !== null) };
+}
+
+export interface SiteDetailView extends SiteRowView {
+  origin: string;
+  statusMessage: string | null;
+  offersShown: boolean;
+  /** Aprovada, mas sem leitura bem-sucedida há mais que SITE_STALE_AFTER: ofertas escondidas. */
+  stale: boolean;
+  keyHint: string | null;
+  keyState: "active" | "revocation_pending" | "revoked" | "revocation_failed";
+  revocationAttempts: number;
+  maxRevocationAttempts: number;
+  termsVersion: string;
+  termsAcceptedAt: string | null;
+  connectedAt: string | null;
+  reconnectedAt: string | null;
+  nextReadAt: string | null;
+  readingUntil: string | null;
+  lastReadAt: string | null;
+  lastResult: string | null;
+  maxMessageLength: number;
+}
+
+export function siteDetail(site: SiteDetail, now: Date, staleAfterMs: number): SiteDetailView {
+  const closed = CLOSED_STATUSES.includes(site.status);
+  const keyState: SiteDetailView["keyState"] = !closed
+    ? "active"
+    : site.revocationPending
+      ? "revocation_pending"
+      : site.revocationFailedAt !== null
+        ? "revocation_failed"
+        : "revoked";
+  const leased = site.leaseUntil !== null && site.leaseUntil.getTime() > now.getTime();
+  const fresh =
+    site.lastSuccessAt !== null && site.lastSuccessAt.getTime() > now.getTime() - staleAfterMs;
+  const stale = offersVisible(site.status) && site.offerCount > 0 && !fresh;
+  return {
+    ...siteRow(site, now),
+    origin: site.baseUrl,
+    statusMessage: site.statusMessage,
+    offersShown: offersVisible(site.status) && !stale,
+    stale,
+    keyHint: site.hasKey && site.keyLast4 ? `…${site.keyLast4}` : null,
+    keyState,
+    revocationAttempts: site.revocationAttempts,
+    maxRevocationAttempts: MAX_REVOCATION_ATTEMPTS,
+    termsVersion: site.termsVersion,
+    termsAcceptedAt: formatDate(site.termsAcceptedAt),
+    connectedAt: formatDate(site.connectedAt),
+    reconnectedAt: formatDate(site.reconnectedAt),
+    nextReadAt: isReadable(site.status) ? formatDate(site.nextReadAt) : null,
+    readingUntil: leased ? formatDate(site.leaseUntil) : null,
+    lastReadAt: formatDate(site.lastReadAt),
+    lastResult: site.lastResult,
+    maxMessageLength: MAX_STATUS_MESSAGE,
+  };
+}
+
+/** Leituras mostradas no detalhe do site. */
+export const RECENT_READS = 20;
+
+/** Rótulo do resultado da leitura no histórico. */
+const READ_RESULT_LABELS: Readonly<Record<string, string>> = {
+  ok: "Sucesso",
+  partial: "Sucesso com ofertas recusadas",
+  unauthorized: "Chave recusada (conexão encerrada)",
+  discarded: "Descartada",
+};
+
+export interface ReadEntryView {
+  startedAt: string | null;
+  durationSeconds: string;
+  result: string;
+  resultLabel: string;
+  success: boolean;
+  httpStatus: number | null;
+  offersSeen: number | null;
+  offersUpserted: number | null;
+  offersRemoved: number | null;
+  offersRejected: number | null;
+  /** Avisos (id da oferta e motivo), até 5 por leitura. */
+  warnings: string[];
+  moreWarnings: number;
+  error: string | null;
+}
+
+const WARNINGS_SHOWN = 5;
+
+export function readEntryView(entry: ReadEntry): ReadEntryView {
+  const duration = Math.max(0, entry.finishedAt.getTime() - entry.startedAt.getTime()) / 1000;
+  const warnings = entry.warnings.map((warning) =>
+    warning.kind === "rejected"
+      ? `${warning.offerId ?? "sem id"}: recusada (${warning.reason ?? "motivo não informado"})`
+      : `${warning.offerId ?? "sem id"}: município não encontrado`,
+  );
+  return {
+    startedAt: formatDate(entry.startedAt),
+    durationSeconds: duration.toFixed(1),
+    result: entry.result,
+    resultLabel: READ_RESULT_LABELS[entry.result] ?? "Falha",
+    success: entry.result === "ok" || entry.result === "partial",
+    httpStatus: entry.httpStatus,
+    offersSeen: entry.offersSeen,
+    offersUpserted: entry.offersUpserted,
+    offersRemoved: entry.offersRemoved,
+    offersRejected: entry.offersRejected,
+    warnings: warnings.slice(0, WARNINGS_SHOWN),
+    moreWarnings: Math.max(0, warnings.length - WARNINGS_SHOWN),
+    error: entry.error,
+  };
+}

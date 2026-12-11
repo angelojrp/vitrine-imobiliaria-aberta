@@ -5,9 +5,12 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { parse as parseYaml } from "yaml";
 import { buildApp } from "../src/app.js";
 import { PUBLIC_CSP, STATIC_CSP } from "../src/security/headers.js";
+import { createPublicEngine } from "../src/theme/engine.js";
 import { loadTheme } from "../src/theme/identity.js";
 import { buildPresentation } from "../src/theme/presentation.js";
+import { buildConnectView, buildRedirectView, buildResultView } from "../src/views/connect.js";
 import { buildHomeView } from "../src/views/home.js";
+import { buildSearchPage, type SearchInput } from "../src/views/search.js";
 
 const config = {
   logLevel: "silent" as const,
@@ -223,5 +226,226 @@ describe("catálogo de modelos de visão (blueprint de tema)", () => {
     expectMatches(shapeOf(data.page), pageCatalog, "page");
     const homeCatalog: Fields = new Map(Object.keys(catalog.home ?? {}).map((k) => [k, null]));
     expectMatches(shapeOf(data.home), homeCatalog, "home");
+  });
+
+  it("search e OfferCard trazem só os campos do catálogo", () => {
+    const presentation = buildPresentation(loadTheme(null));
+    const context = { currentPath: "/busca", searchTextEnabled: true, site: presentation.site };
+    const data = buildSearchPage(context, searchInput());
+    // `rules` são as regras do catálogo, não um campo do modelo.
+    const searchCatalog: Fields = new Map(
+      Object.entries(catalog.search ?? {})
+        .filter(([key]) => key !== "rules")
+        .map(([key, spec]) => [
+          key,
+          typeof spec === "string" && !spec.startsWith("[") && /[{,|]/.test(spec)
+            ? parseFields(spec)
+            : null,
+        ]),
+    );
+    expect(data.search.results).toHaveLength(1);
+    expectMatches(shapeOf(data.search), searchCatalog, "search");
+    // O cartão: o catálogo de OfferCard e as chaves de cada filho de results.
+    const cardCatalog = parseFields(catalog.OfferCard?.fields ?? "");
+    expectMatches(shapeOf(data.search.results[0]), cardCatalog, "OfferCard");
+    expect(Object.keys(data.search.results[0] ?? {}).sort()).toEqual(
+      [...cardCatalog.keys()].sort(),
+    );
+    expect([...searchCatalog.keys()].sort()).toEqual(Object.keys(data.search).sort());
+  });
+
+  it("connect, redirect e result trazem só os campos do catálogo", () => {
+    const presentation = buildPresentation(loadTheme(null));
+    const context = { currentPath: "/conectar", searchTextEnabled: true, site: presentation.site };
+    const connect = buildConnectView(context, {
+      available: true,
+      marketplaceName: "Vitrine",
+      formAction: "/conectar",
+      site: "https://imobiliaria.test",
+      confirmHost: "imobiliaria.test",
+      terms: { url: "/termo-de-adesao", version: "1" },
+      error: { title: "t", message: "m", hint: null },
+    });
+    const redirect = buildRedirectView(context, { url: "https://imobiliaria.test/a", host: "h" });
+    const result = buildResultView(context, {
+      success: true,
+      title: "t",
+      message: "m",
+      nextStep: null,
+      host: null,
+      status: "pending",
+      errorCode: null,
+      retryUrl: "/conectar",
+    });
+    const fieldsOf = (name: string) => parseFields(catalog[name]?.fields ?? "");
+    expectMatches(shapeOf(connect.connect), fieldsOf("connect"), "connect");
+    expectMatches(shapeOf(redirect.redirect), fieldsOf("redirect"), "redirect");
+    expectMatches(shapeOf(result.result), fieldsOf("result"), "result");
+    expect([...fieldsOf("connect").keys()]).toContain("confirmHost");
+  });
+});
+
+/** Entrada mínima do modelo de visão da busca, com um cartão e um município. */
+function searchInput(overrides: Partial<SearchInput> = {}): SearchInput {
+  const row = {
+    id: "6f1c2a7e-0000-4000-8000-000000000001",
+    slug: "casa-com-piscina-6f1c2a7e0000",
+    type: "house" as const,
+    purpose: "sale" as const,
+    priceCents: 25_000_000,
+    sourceUpdatedAt: new Date("2026-12-01T12:00:00Z"),
+    cityName: "Porto Seguro",
+    cityState: "BA",
+    offerState: "BA",
+    property: { title: "Casa com piscina", bedrooms: 3, builtArea: 120 },
+    location: { precision: "neighborhood", neighborhood: "Centro", city: "Porto Seguro" },
+    photos: [
+      { url: "https://imobiliaria.example.com/f.jpg", position: 1, width: 800, height: 600 },
+    ],
+    advertiser: { name: "Imobiliária Exemplo" },
+    rank: null,
+  };
+  return {
+    criteria: {
+      cityCode: 2925303,
+      type: "house",
+      purpose: null,
+      priceMinCents: null,
+      priceMaxCents: null,
+      q: "casa",
+    },
+    sort: "relevance",
+    city: { code: 2925303, name: "Porto Seguro", state: "BA" },
+    cities: [
+      { code: 2925303, name: "Porto Seguro", state: "BA", slug: "porto-seguro", offerCount: 1 },
+    ],
+    results: [row],
+    suggestions: [],
+    prevUrl: null,
+    nextUrl: "/busca?apos=x",
+    heading: "Casas em Porto Seguro - BA",
+    ...overrides,
+  };
+}
+
+describe("template de busca", () => {
+  const presentation = buildPresentation(loadTheme(null));
+  const context = (textEnabled: boolean) => ({
+    currentPath: "/busca",
+    searchTextEnabled: textEnabled,
+    site: presentation.site,
+  });
+
+  it("renderiza a lista, os filtros e a paginação", async () => {
+    const engine = createPublicEngine({ themeDir: null });
+    const html = (
+      await engine.renderFile("search", buildSearchPage(context(true), searchInput()))
+    ).replaceAll("\u00a0", " ");
+    expect(html).toContain("<h1>Casas em Porto Seguro - BA</h1>");
+    expect(html).toContain('<option value="2925303" selected>Porto Seguro - BA</option>');
+    expect(html).toContain('<option value="casas" selected>Casas</option>');
+    expect(html).toContain('name="q"');
+    expect(html).toContain('href="/imovel/casa-com-piscina-6f1c2a7e0000"');
+    expect(html).toContain("R$ 250.000,00");
+    expect(html).toContain("3 quartos · 120,0 m²");
+    expect(html).toContain('rel="next" href="/busca?apos=x"');
+    expect(html).not.toContain('rel="prev"');
+  });
+
+  it("renderiza vazio, sem texto e com campos null", async () => {
+    const engine = createPublicEngine({ themeDir: null });
+    const html = await engine.renderFile(
+      "search",
+      buildSearchPage(
+        context(false),
+        searchInput({
+          criteria: {
+            cityCode: null,
+            type: null,
+            purpose: null,
+            priceMinCents: null,
+            priceMaxCents: null,
+            q: null,
+          },
+          sort: "recent",
+          city: null,
+          results: [],
+          nextUrl: null,
+          heading: "Imóveis",
+        }),
+      ),
+    );
+    expect(html).toContain("Nenhum imóvel encontrado");
+    expect(html).not.toContain('name="q"');
+    expect(html).not.toContain('class="pagination"');
+  });
+});
+
+describe("páginas de conexão e páginas legais", () => {
+  let themeDir: string;
+
+  beforeEach(() => {
+    themeDir = mkdtempSync(path.join(tmpdir(), "vitrine-tema-legal-"));
+    mkdirSync(path.join(themeDir, "templates", "legal"), { recursive: true });
+    writeFileSync(
+      path.join(themeDir, "theme.json"),
+      JSON.stringify({ themeApi: "1.1", legal: { adhesionTermsVersion: "2026-12-10" } }),
+    );
+  });
+
+  afterEach(() => rmSync(themeDir, { recursive: true, force: true }));
+
+  it("serve as páginas legais do tema e responde 404 sem o template", async () => {
+    writeFileSync(
+      path.join(themeDir, "templates", "legal", "privacy.liquid"),
+      "{% layout 'layout' %}{% block content %}<h1>Política fictícia</h1>{% endblock %}",
+    );
+    const app = await buildApp({
+      config: { ...config, themeDir },
+      checkDatabase: async () => true,
+    });
+    const privacy = await app.inject({ method: "GET", url: "/privacidade" });
+    expect(privacy.statusCode).toBe(200);
+    expect(privacy.body).toContain("<h1>Política fictícia</h1>");
+    expect(privacy.body).toContain("<title>Política de privacidade |");
+    expect(privacy.body).toContain('<a href="/privacidade">Política de privacidade</a>');
+    const terms = await app.inject({ method: "GET", url: "/termo-de-adesao" });
+    expect(terms.statusCode).toBe(404);
+    await app.close();
+  });
+
+  it("os templates de conexão renderizam com campos null", async () => {
+    const engine = createPublicEngine({ themeDir: null });
+    const presentation = buildPresentation(loadTheme(null));
+    const context = { currentPath: "/conectar", searchTextEnabled: true, site: presentation.site };
+    const unavailable = await engine.renderFile(
+      "connect",
+      buildConnectView(context, {
+        available: false,
+        marketplaceName: "",
+        formAction: "/conectar",
+        site: null,
+        confirmHost: null,
+        terms: null,
+        error: { title: "Conexão indisponível", message: "<b>indisponível</b>", hint: null },
+      }),
+    );
+    expect(unavailable).toContain("&lt;b&gt;indisponível&lt;/b&gt;");
+    expect(unavailable).not.toContain("<form");
+    const failure = await engine.renderFile(
+      "connect-result",
+      buildResultView(context, {
+        success: false,
+        title: "Falhou",
+        message: "m",
+        nextStep: null,
+        host: null,
+        status: null,
+        errorCode: null,
+        retryUrl: "/conectar",
+      }),
+    );
+    expect(failure).toContain('href="/conectar"');
+    expect(failure).not.toMatch(/<script|style="|\son\w+="/);
   });
 });

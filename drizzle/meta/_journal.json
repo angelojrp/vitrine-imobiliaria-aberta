@@ -22,6 +22,48 @@
       "when": 1796845949611,
       "tag": "0002_ibge_localidades",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796935135879,
+      "tag": "0003_conexoes_dos_sites",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796939460526,
+      "tag": "0004_painel_contas_e_auditoria",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796944154261,
+      "tag": "0005_revogacao_sem_sucesso",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796950546917,
+      "tag": "0006_ofertas",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796950551483,
+      "tag": "0007_busca_vitrine_pt",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796955943220,
+      "tag": "0008_leituras",
+      "breakpoints": true
     }
   ]
 }

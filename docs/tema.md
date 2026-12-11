@@ -11,6 +11,7 @@ theme/
 ├── theme.json          # identidade e versão da API do tema (obrigatório)
 ├── static/             # logo, favicon, CSS, imagens e fontes, servidos em /tema/
 └── templates/          # opcional: só os .liquid que você quer sobrescrever
+    └── legal/          # opcional: política de privacidade e termo de adesão (seção 5)
 ```
 
 Sem `theme.json`, a vitrine usa o tema padrão e ignora `templates/`.
@@ -26,7 +27,7 @@ docker compose restart web
 
 ```json
 {
-  "themeApi": "1.0",
+  "themeApi": "1.3",
   "name": "Imóveis do Vale Fictício",
   "tagline": "Ofertas das imobiliárias do Vale Fictício num só lugar",
   "colors": {
@@ -52,7 +53,8 @@ docker compose restart web
   },
   "legal": {
     "privacyUrl": "https://associacao.example.com/privacidade",
-    "termsUrl": "https://associacao.example.com/termos"
+    "termsUrl": "https://associacao.example.com/termos",
+    "adhesionTermsVersion": "2026-12-10"
   },
   "madeWithBadge": true
 }
@@ -60,7 +62,7 @@ docker compose restart web
 
 | Campo | O que é | Regras |
 | --- | --- | --- |
-| `themeApi` | Versão da API do tema para a qual o tema foi feito | Obrigatório. Hoje, `"1.0"` |
+| `themeApi` | Versão da API do tema para a qual o tema foi feito | Obrigatório. Hoje, `"1.3"` (um tema `"1.0"`, `"1.1"` ou `"1.2"` continua valendo) |
 | `name` | Nome da vitrine, no cabeçalho, no título das páginas e no `alt` do logo | Até 60 caracteres |
 | `tagline` | Chamada da vitrine, usada na descrição das páginas | Até 160 |
 | `colors` | `primary` (links e botões), `primaryContrast` (texto dos botões), `accent` (indicador de foco), `background` e `text` | `#rrggbb`. Pode informar só algumas |
@@ -70,7 +72,7 @@ docker compose restart web
 | `home` | `title` (até 120) e `intro` (até 600) da página inicial | |
 | `footer` | `text` (até 300) e até 10 `links` com `label` e `url` | |
 | `operator` | Contatos de quem opera a vitrine: `name`, `email`, `whatsapp` (telefone com DDI) e `url` | Aparecem no rodapé |
-| `legal` | `privacyUrl` e `termsUrl`: política de privacidade e termos de uso | Sem eles, os links não aparecem. Veja os [modelos](modelos/README.md) |
+| `legal` | `privacyUrl` e `termsUrl`: política de privacidade e termos de uso. `adhesionTermsUrl` e `adhesionTermsVersion`: termo de adesão que o corretor aceita em `/conectar` e a versão dele | Sem eles, os links não aparecem, e sem política, termo e versão a conexão de sites fica indisponível ([seção 5](#5-política-de-privacidade-termo-de-adesão-e-conexão-dos-sites)). Veja os [modelos](modelos/README.md) |
 | `madeWithBadge` | Mostra "Feita com Imobiliária Aberta" no rodapé | Padrão `true` |
 
 Regras gerais:
@@ -102,9 +104,34 @@ O que cada template recebe e os filtros disponíveis (`asset_url`, `money`, `are
 
 O tema não pode ter JavaScript, estilo inline (`style="..."`) nem `raw` fora dos campos `*Html`. Os templates do painel do operador nunca são sobrescritos.
 
-## 5. Manter o tema ao atualizar a vitrine
+## 5. Política de privacidade, termo de adesão e conexão dos sites
+
+Os corretores conectam os sites à vitrine em `/conectar`, pelo protocolo de marketplace da Imobiliária Aberta ([ADR-008](adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md)). Para isso a vitrine precisa de três coisas do tema:
+
+| O quê | Onde | Para quê |
+| --- | --- | --- |
+| Política de privacidade | `legal.privacyUrl` ou `templates/legal/privacy.liquid` | Vai no documento que a instalação do corretor mostra na tela de consentimento (`policy_uri`) |
+| Termo de adesão | `legal.adhesionTermsUrl` ou `templates/legal/adhesion-terms.liquid` | O corretor o aceita em `/conectar` antes de autorizar |
+| Versão do termo | `legal.adhesionTermsVersion` (até 40 caracteres: letras, números, ponto, `_` e `-`, por exemplo `2026-12-10`) | Fica gravada com o aceite de cada site |
+
+Sem qualquer um dos três, `/conectar` diz que a conexão está indisponível e o log do `web` lista o que falta.
+
+**Publicar os textos na própria vitrine.** Crie o template com o texto, a partir dos [modelos](modelos/README.md), revisado por um profissional habilitado:
+
+- `templates/legal/privacy.liquid`, servido em `/privacidade`;
+- `templates/legal/adhesion-terms.liquid`, servido em `/termo-de-adesao`.
+
+Os dois recebem `page` e usam o layout, como as outras páginas (veja o [exemplo](exemplos/tema/templates/legal/adhesion-terms.liquid)). Sem URL no `theme.json`, a página do tema vale como a URL. A vitrine não tem texto legal embutido: sem o template, a rota responde 404.
+
+**Ou publicar num endereço próprio.** Informe `privacyUrl` e `adhesionTermsUrl` com o endereço `https`.
+
+**Mudou o termo?** Suba `adhesionTermsVersion`. O formulário de `/conectar` passa a pedir o aceite da versão nova, e cada conexão guarda a versão que o corretor aceitou.
+
+Os templates das páginas de conexão (`connect.liquid`, `connect-redirect.liquid` e `connect-result.liquid`) podem ser sobrescritos como os outros. O que eles recebem está no [handbook de tema](../architecture/handbook/handbook-tema.md#4-o-que-o-template-recebe).
+
+## 6. Manter o tema ao atualizar a vitrine
 
 - O tema fica em `./theme`, fora da imagem: trocar a versão da vitrine não apaga nem altera nada nele. Inclua a pasta no seu backup.
 - A cada atualização, leia nas notas da versão a lista de **templates embutidos que mudaram** e compare com os que você sobrescreveu.
 - Se a vitrine subir o MAJOR da API do tema (de `1.x` para `2.0`), seus templates passam a ser ignorados e os embutidos valem no lugar deles. A identidade (`theme.json`) e os estáticos continuam valendo. O log de inicialização mostra o aviso "tema incompatível". Atualize os templates sobrescritos e o `themeApi`.
-- Um MINOR novo (`1.0` → `1.1`) só acrescenta: o tema continua funcionando sem mudança.
+- Um MINOR novo (`1.0` → `1.1`) só acrescenta: o tema continua funcionando sem mudança. A 1.1 acrescentou as páginas de conexão e as páginas legais; o rodapé embutido (`partials/footer.liquid`) ganhou os links de `/conectar` e do termo de adesão. A 1.2 acrescentou a página da oferta (`offer.liquid`, `gone.liquid` e os partials `gallery` e `contact`) e mudou `assets/base.css` (galeria, página da oferta e botão secundário). A 1.3 acrescentou a busca (`search.liquid` e os partials `offer-card` e `pagination`); o `partials/search-form.liquid` embutido passou a mostrar os filtros na página de busca, a página inicial passou a listar os municípios com oferta e o `assets/base.css` ganhou os estilos de filtros, lista de ofertas e paginação.

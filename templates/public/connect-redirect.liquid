@@ -1,0 +1,6 @@
+{% layout "layout" %}
+{% block content %}
+<h1>Indo para o seu site</h1>
+<p>Você vai ao painel de <strong>{{ redirect.host }}</strong> para autorizar a conexão. Se a página não abrir sozinha, use o link abaixo.</p>
+<p><a class="button" href="{{ redirect.url }}">Ir para {{ redirect.host }}</a></p>
+{% endblock %}

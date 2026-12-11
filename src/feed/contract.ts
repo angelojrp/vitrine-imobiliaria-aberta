@@ -1,0 +1,442 @@
+import { createHash } from "node:crypto";
+import Type, { type TSchema } from "typebox";
+import { Compile } from "typebox/compile";
+import type { PropertyType, Purpose } from "../db/schema.js";
+
+/**
+ * Contrato do feed v1 da Imobiliária Aberta (OpenAPI em
+ * test/fixtures/marketplace-v1/marketplace-feed-v1.openapi.json; ADR-001, item 3).
+ *
+ * - Confere os campos do contrato e **mantém os desconhecidos**: nenhum objeto usa
+ *   `additionalProperties: false`, e o payload gravado é o que veio (só as fotos
+ *   inválidas saem).
+ * - `null` é ausência: campo que aceita null pode faltar, e lista null ou ausente é
+ *   lista vazia. Campo obrigatório com null é campo faltando.
+ * - Valores em centavos (inteiros) e datas ISO 8601 em UTC.
+ * - Uma oferta inválida é recusada sozinha; um envelope inválido é falha da leitura
+ *   inteira e não retira ofertas.
+ */
+
+/** Versão MAJOR.MINOR do envelope; o MAJOR precisa ser 1. */
+const VERSION = /^([0-9]{1,4})\.([0-9]{1,4})$/;
+
+/** Data ISO 8601 em UTC (Z ou +00:00), com fração opcional. */
+const UTC_DATE =
+  "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?(Z|\\+00:00)$";
+
+const UUID = "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$";
+
+/** Centavos: inteiro não negativo que cabe num bigint sem perder precisão. */
+const Cents = () => Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER });
+
+/** Campo que aceita null: pode faltar, vir null ou vir com o valor. */
+const Nullable = <T extends TSchema>(schema: T) => Type.Optional(Type.Union([schema, Type.Null()]));
+
+const UtcDate = () => Type.String({ pattern: UTC_DATE });
+
+/** Texto curto de identificação (nome, CRECI, telefone, e-mail). */
+const Short = (max = 200) => Type.String({ maxLength: max });
+
+const AdvertiserSchema = Type.Object({
+  name: Type.String({ minLength: 1, maxLength: 200 }),
+  url: Type.String({ maxLength: 2048 }),
+  creci: Nullable(Short()),
+  whatsapp: Nullable(Short()),
+  email: Nullable(Short(320)),
+});
+
+const EnvelopeSchema = Type.Object({
+  version: Type.String({ pattern: "^[0-9]{1,4}\\.[0-9]{1,4}$" }),
+  generatedAt: Nullable(UtcDate()),
+  installationVersion: Nullable(Short(64)),
+  advertiser: AdvertiserSchema,
+  offers: Type.Array(Type.Unknown()),
+});
+
+const PhotoSchema = Type.Object({
+  url: Type.String({ maxLength: 2048 }),
+  position: Type.Integer({ minimum: 1 }),
+  width: Type.Integer({ minimum: 1 }),
+  height: Type.Integer({ minimum: 1 }),
+});
+
+const AttributeSchema = Type.Object({
+  label: Type.String({ minLength: 1, maxLength: 200 }),
+  value: Type.Union([Type.String({ maxLength: 2000 }), Type.Integer()]),
+  unit: Nullable(Short(32)),
+});
+
+const OfferSchema = Type.Object({
+  id: Type.String({ pattern: UUID }),
+  propertyId: Type.String({ pattern: UUID }),
+  url: Type.String({ maxLength: 2048 }),
+  purpose: Type.Union([Type.Literal("sale"), Type.Literal("rent")]),
+  priceCents: Cents(),
+  currency: Type.Literal("BRL"),
+  condoFeeCents: Nullable(Cents()),
+  iptu: Nullable(
+    Type.Object({
+      amountCents: Cents(),
+      period: Type.Union([Type.Literal("month"), Type.Literal("year")]),
+    }),
+  ),
+  // Condição nova de um MINOR é guardada; a página mostra só as que conhece.
+  conditions: Nullable(Type.Array(Short(64))),
+  property: Type.Object({
+    type: Type.Union([
+      Type.Literal("house"),
+      Type.Literal("apartment"),
+      Type.Literal("land"),
+      Type.Literal("commercial"),
+      Type.Literal("rural"),
+    ]),
+    title: Type.String({ minLength: 1, maxLength: 120 }),
+    description: Nullable(Type.String()),
+    bedrooms: Nullable(Type.Integer({ minimum: 0 })),
+    bathrooms: Nullable(Type.Integer({ minimum: 0 })),
+    parkingSpaces: Nullable(Type.Integer({ minimum: 0 })),
+    builtArea: Nullable(Type.Number({ minimum: 0 })),
+    landArea: Nullable(Type.Number({ minimum: 0 })),
+  }),
+  location: Type.Object({
+    precision: Type.Union([
+      Type.Literal("city"),
+      Type.Literal("neighborhood"),
+      Type.Literal("reference"),
+      Type.Literal("point"),
+    ]),
+    cityCode: Nullable(Type.Integer()),
+    city: Type.String({ minLength: 1, maxLength: 200 }),
+    state: Nullable(Type.String({ pattern: "^[A-Z]{2}$" })),
+    neighborhood: Nullable(Short()),
+    reference: Nullable(Short(500)),
+    latitude: Nullable(Type.Number({ minimum: -90, maximum: 90 })),
+    longitude: Nullable(Type.Number({ minimum: -180, maximum: 180 })),
+  }),
+  // Cada foto é conferida à parte: a inválida é descartada, sem recusar a oferta.
+  photos: Nullable(Type.Array(Type.Unknown())),
+  attributes: Nullable(Type.Array(AttributeSchema)),
+  responsible: Nullable(
+    Type.Object({
+      name: Type.String({ minLength: 1, maxLength: 200 }),
+      creci: Nullable(Short()),
+      whatsapp: Short(),
+    }),
+  ),
+  publishedAt: UtcDate(),
+  availabilityCheckedAt: Nullable(UtcDate()),
+  updatedAt: UtcDate(),
+});
+
+const checkEnvelope = Compile(EnvelopeSchema);
+const checkOffer = Compile(OfferSchema);
+const checkPhoto = Compile(PhotoSchema);
+
+// ── Tipos de saída ───────────────────────────────────────────────────────────────
+
+export type FeedErrorCode = "invalid_json" | "invalid_envelope" | "unsupported_version";
+
+const FEED_ERROR_MESSAGES: Record<FeedErrorCode, string> = {
+  invalid_json: "a resposta do feed não é JSON",
+  invalid_envelope: "a resposta do feed está fora do contrato v1",
+  unsupported_version: "versão do feed não suportada (a vitrine lê a v1)",
+};
+
+/** Envelope fora do contrato: falha da leitura inteira, sem retirar ofertas. */
+export class FeedError extends Error {
+  constructor(readonly code: FeedErrorCode) {
+    super(FEED_ERROR_MESSAGES[code]);
+    this.name = "FeedError";
+  }
+}
+
+/** Anunciante do site, como veio do feed (campos desconhecidos mantidos). */
+export type Advertiser = Record<string, unknown> & { name: string; url: string };
+
+export interface FeedEnvelope {
+  /** MAJOR.MINOR, como veio (ex.: "1.1"). */
+  version: string;
+  advertiser: Advertiser;
+  offers: unknown[];
+}
+
+/** Motivos de recusa de uma oferta (registrados como erro do site). */
+export type OfferRejection =
+  | "too_large"
+  | "invalid"
+  | "invalid_text"
+  | "url_not_https"
+  | "url_other_domain"
+  | "duplicate_id";
+
+export const REJECTION_LABELS: Readonly<Record<OfferRejection, string>> = {
+  too_large: "acima do limite de tamanho",
+  invalid: "fora do contrato v1",
+  invalid_text: "com texto inválido (caractere nulo ou Unicode malformado)",
+  url_not_https: "com url que não é https",
+  url_other_domain: "com url fora do domínio do site",
+  duplicate_id: "com id repetido no feed",
+};
+
+/** Oferta validada: o payload a gravar e os valores das colunas de consulta. */
+export interface ValidOffer {
+  offerId: string;
+  propertyId: string;
+  purpose: Purpose;
+  type: PropertyType;
+  priceCents: number;
+  title: string;
+  description: string;
+  neighborhood: string | null;
+  cityCode: number | null;
+  city: string;
+  state: string | null;
+  /** Rótulos, valores e unidades dos campos adicionais, para a busca. */
+  attributesText: string;
+  publishedAt: Date;
+  availabilityCheckedAt: Date | null;
+  sourceUpdatedAt: Date;
+  /** Payload a gravar: o do feed, sem as fotos descartadas. */
+  payload: Record<string, unknown>;
+  /** SHA-256 da versão e do payload: igual ao gravado, a oferta não mudou. */
+  payloadHash: string;
+  /** Fotos descartadas (url que não é https ou foto fora do contrato). */
+  discardedPhotos: number;
+}
+
+export type OfferCheck =
+  | { ok: true; offer: ValidOffer }
+  | { ok: false; reason: OfferRejection; offerId: string | null };
+
+// ── Envelope ─────────────────────────────────────────────────────────────────────
+
+/** Texto que o PostgreSQL não guarda em jsonb nem em text: NUL ou Unicode malformado. */
+function hasInvalidText(value: unknown, depth = 0): boolean {
+  if (depth > 64) return true;
+  if (typeof value === "string") return value.includes("\u0000") || !value.isWellFormed();
+  if (Array.isArray(value)) return value.some((item) => hasInvalidText(item, depth + 1));
+  if (value !== null && typeof value === "object") {
+    for (const [key, item] of Object.entries(value)) {
+      if (hasInvalidText(key, depth + 1) || hasInvalidText(item, depth + 1)) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Lê o corpo de uma resposta 200 do feed. Recusa JSON inválido, envelope fora do
+ * contrato e MAJOR diferente de 1; as ofertas são conferidas depois, uma a uma.
+ */
+export function parseEnvelope(body: Buffer | string): FeedEnvelope {
+  let data: unknown;
+  try {
+    data = JSON.parse(typeof body === "string" ? body : body.toString("utf8"));
+  } catch {
+    throw new FeedError("invalid_json");
+  }
+  if (data === null || typeof data !== "object" || Array.isArray(data)) {
+    throw new FeedError("invalid_envelope");
+  }
+  const version = (data as { version?: unknown }).version;
+  const match = typeof version === "string" ? VERSION.exec(version) : null;
+  if (match && Number(match[1]) !== 1) throw new FeedError("unsupported_version");
+  if (!checkEnvelope.Check(data)) throw new FeedError("invalid_envelope");
+  const envelope = data as FeedEnvelope;
+  if (hasInvalidText(envelope.advertiser)) throw new FeedError("invalid_envelope");
+  return { version: envelope.version, advertiser: envelope.advertiser, offers: envelope.offers };
+}
+
+// ── Ofertas ──────────────────────────────────────────────────────────────────────
+
+/** Host sem o "www." inicial: www.site.example e site.example são o mesmo domínio. */
+function bareHost(hostname: string): string {
+  const host = hostname.toLowerCase().replace(/\.$/, "");
+  return host.startsWith("www.") ? host.slice(4) : host;
+}
+
+/** URL https, sem credenciais; null se não for. */
+function httpsUrl(raw: string): URL | null {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:" || url.username || url.password || !url.hostname) return null;
+  return url;
+}
+
+/**
+ * A `url` da oferta é a canônica da página na vitrine (ADR-004): precisa ser https e
+ * estar no domínio do site conectado (o mesmo host, com ou sem "www.").
+ */
+export function checkOfferUrl(
+  raw: string,
+  siteBaseUrl: string,
+): "ok" | "url_not_https" | "url_other_domain" {
+  const url = httpsUrl(raw);
+  if (!url) return "url_not_https";
+  const site = new URL(siteBaseUrl);
+  if (bareHost(url.hostname) !== bareHost(site.hostname) || url.port !== site.port) {
+    return "url_other_domain";
+  }
+  return "ok";
+}
+
+function offerIdOf(raw: unknown): string | null {
+  if (raw === null || typeof raw !== "object") return null;
+  const id = (raw as { id?: unknown }).id;
+  return typeof id === "string" && new RegExp(UUID).test(id) ? id.toLowerCase() : null;
+}
+
+function toDate(value: unknown): Date | null {
+  return typeof value === "string" ? new Date(value) : null;
+}
+
+/** Hash do payload gravado: muda quando a oferta ou a versão do contrato mudam. */
+export function payloadHash(version: string, payload: Record<string, unknown>): string {
+  return createHash("sha256")
+    .update(`${version}\n${JSON.stringify(payload)}`)
+    .digest("hex");
+}
+
+export interface OfferCheckOptions {
+  /** Origem do site conectado (base_url), para conferir o domínio da url. */
+  siteBaseUrl: string;
+  /** Limite de tamanho de uma oferta, em bytes (FEED_MAX_OFFER_BYTES). */
+  maxOfferBytes: number;
+  /** Versão do envelope (entra no hash). */
+  version: string;
+  /**
+   * Momento da leitura: datas posteriores são gravadas nas colunas como este momento,
+   * para um feed não ficar sempre no topo de "Mais recentes" nem escapar da regra de
+   * disponibilidade com datas no futuro. O payload fica como veio.
+   */
+  now?: Date;
+}
+
+/** Faixa dos códigos do IBGE de município (7 dígitos). Fora dela, o código é ignorado. */
+const IBGE_CODE_MIN = 1_000_000;
+const IBGE_CODE_MAX = 9_999_999;
+
+function ibgeCode(value: number | null | undefined): number | null {
+  return typeof value === "number" && value >= IBGE_CODE_MIN && value <= IBGE_CODE_MAX
+    ? value
+    : null;
+}
+
+/**
+ * Confere uma oferta do feed. A oferta acima do limite, fora do contrato ou com a url
+ * inválida é recusada sozinha; foto inválida é descartada do payload.
+ */
+export function checkFeedOffer(raw: unknown, options: OfferCheckOptions): OfferCheck {
+  const offerId = offerIdOf(raw);
+  const serialized = JSON.stringify(raw) ?? "";
+  if (Buffer.byteLength(serialized, "utf8") > options.maxOfferBytes) {
+    return { ok: false, reason: "too_large", offerId };
+  }
+  if (!checkOffer.Check(raw)) return { ok: false, reason: "invalid", offerId };
+  if (hasInvalidText(raw)) return { ok: false, reason: "invalid_text", offerId };
+  const source = raw as Record<string, unknown> & {
+    id: string;
+    propertyId: string;
+    url: string;
+    purpose: Purpose;
+    priceCents: number;
+    property: { type: PropertyType; title: string; description?: string | null };
+    location: {
+      cityCode?: number | null;
+      city: string;
+      state?: string | null;
+      neighborhood?: string | null;
+    };
+    photos?: unknown[] | null;
+    attributes?: { label: string; value: string | number; unit?: string | null }[] | null;
+    publishedAt: string;
+    availabilityCheckedAt?: string | null;
+    updatedAt: string;
+  };
+  const urlCheck = checkOfferUrl(source.url, options.siteBaseUrl);
+  if (urlCheck !== "ok") return { ok: false, reason: urlCheck, offerId };
+
+  const dates = [source.publishedAt, source.updatedAt, source.availabilityCheckedAt ?? null]
+    .filter((d): d is string => d !== null)
+    .map((d) => new Date(d));
+  // O ano 0000 é uma data válida no JavaScript, mas o PostgreSQL a recusa.
+  if (dates.some((d) => Number.isNaN(d.getTime()) || d.getUTCFullYear() < 1)) {
+    return { ok: false, reason: "invalid", offerId };
+  }
+  const now = options.now ?? new Date();
+  const notAfterNow = (date: Date): Date => (date.getTime() > now.getTime() ? now : date);
+  const availability = toDate(source.availabilityCheckedAt ?? null);
+
+  let payload: Record<string, unknown> = source;
+  let discardedPhotos = 0;
+  if (Array.isArray(source.photos)) {
+    const kept = source.photos.filter(
+      (photo) => checkPhoto.Check(photo) && httpsUrl((photo as { url: string }).url) !== null,
+    );
+    discardedPhotos = source.photos.length - kept.length;
+    if (discardedPhotos > 0) payload = { ...source, photos: kept };
+  }
+
+  const attributesText = (source.attributes ?? [])
+    .map((a) => [a.label, String(a.value), a.unit ?? ""].join(" ").trim())
+    .join(" ");
+
+  return {
+    ok: true,
+    offer: {
+      offerId: source.id.toLowerCase(),
+      propertyId: source.propertyId.toLowerCase(),
+      purpose: source.purpose,
+      type: source.property.type,
+      priceCents: source.priceCents,
+      title: source.property.title,
+      description: source.property.description ?? "",
+      neighborhood: source.location.neighborhood ?? null,
+      cityCode: ibgeCode(source.location.cityCode),
+      city: source.location.city,
+      state: source.location.state ?? null,
+      attributesText,
+      publishedAt: notAfterNow(toDate(source.publishedAt) as Date),
+      availabilityCheckedAt: availability && notAfterNow(availability),
+      sourceUpdatedAt: notAfterNow(toDate(source.updatedAt) as Date),
+      payload,
+      payloadHash: payloadHash(options.version, payload),
+      discardedPhotos,
+    },
+  };
+}
+
+export interface CheckedFeed {
+  valid: ValidOffer[];
+  rejected: { offerId: string | null; reason: OfferRejection }[];
+  discardedPhotos: number;
+}
+
+/** Confere todas as ofertas do envelope; ids repetidos ficam com a primeira. */
+export function checkFeedOffers(
+  envelope: FeedEnvelope,
+  options: Omit<OfferCheckOptions, "version">,
+): CheckedFeed {
+  const valid: ValidOffer[] = [];
+  const rejected: CheckedFeed["rejected"] = [];
+  const seen = new Set<string>();
+  let discardedPhotos = 0;
+  for (const raw of envelope.offers) {
+    const result = checkFeedOffer(raw, { ...options, version: envelope.version });
+    if (!result.ok) {
+      rejected.push({ offerId: result.offerId, reason: result.reason });
+      continue;
+    }
+    if (seen.has(result.offer.offerId)) {
+      rejected.push({ offerId: result.offer.offerId, reason: "duplicate_id" });
+      continue;
+    }
+    seen.add(result.offer.offerId);
+    discardedPhotos += result.offer.discardedPhotos;
+    valid.push(result.offer);
+  }
+  return { valid, rejected, discardedPhotos };
+}

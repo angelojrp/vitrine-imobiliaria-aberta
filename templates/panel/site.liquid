@@ -1,0 +1,123 @@
+{% layout "layout" %}
+{% block content %}
+<p><a href="/painel/sites">Sites</a></p>
+<h1>{{ site.host }}</h1>
+{%- if notice %}
+<div class="notice notice-success" role="status"><p>{{ notice }}</p></div>
+{%- endif %}
+{% render "partials/error", message: error %}
+{%- if site.keyState == "revocation_pending" %}
+<div class="notice notice-warning" role="status"><p>A revogação da chave na instalação está pendente ({{ site.revocationAttempts }} de {{ site.maxRevocationAttempts }} tentativas). A leitura já parou; o worker tenta de novo.</p></div>
+{%- elsif site.keyState == "revocation_failed" %}
+<div class="notice notice-warning" role="status"><p>A vitrine não conseguiu revogar a chave na instalação depois de {{ site.maxRevocationAttempts }} tentativas e apagou a cópia dela. A chave pode continuar valendo no site: peça ao corretor para desligar a conexão no painel do site.</p></div>
+{%- endif %}
+<section>
+  <h2>Conexão</h2>
+  <dl class="details">
+    <dt>Estado</dt><dd>{{ site.statusLabel }} desde {{ site.statusSince }} ({{ site.statusAge }})</dd>
+    <dt>Ofertas na vitrine</dt><dd>{% if site.offersShown %}Exibidas{% elsif site.stale %}Escondidas: o site está sem leitura com sucesso há muito tempo (voltam na próxima leitura com sucesso){% elsif site.status == "pending" or site.status == "suspended" %}Guardadas, sem aparecer na vitrine{% else %}Retiradas{% endif %}</dd>
+    <dt>Mensagem para o corretor</dt><dd>{% if site.statusMessage %}<span class="pre-line">{{ site.statusMessage }}</span>{% else %}Texto padrão do estado{% endif %}</dd>
+    <dt>Origem</dt><dd><code>{{ site.origin }}</code></dd>
+    <dt>Anunciante</dt><dd>{% if site.advertiserName %}{{ site.advertiserName }}{% else %}Ainda não lido{% endif %}</dd>
+    <dt>Chave do feed</dt><dd>{% if site.keyState == "active" %}Válida{% if site.keyHint %} (termina em <code>{{ site.keyHint }}</code>){% endif %}{% elsif site.keyState == "revocation_pending" %}Revogação pendente{% elsif site.keyState == "revocation_failed" %}Revogação sem sucesso{% else %}Revogada{% endif %}</dd>
+    <dt>Termo de adesão</dt><dd>Versão {{ site.termsVersion }}, aceita em {{ site.termsAcceptedAt }}</dd>
+    <dt>Conectado em</dt><dd>{{ site.connectedAt }}</dd>
+    <dt>Reconectado em</dt><dd>{% if site.reconnectedAt %}{{ site.reconnectedAt }}{% else %}—{% endif %}</dd>
+  </dl>
+</section>
+<section>
+  <h2>Leituras</h2>
+  <dl class="details">
+    <dt>Ofertas</dt><dd>{{ site.offerCount }}</dd>
+    <dt>Última leitura</dt><dd>{% if site.lastReadAt %}{{ site.lastReadAt }}{% if site.lastResult %} ({{ site.lastResult }}){% endif %}{% else %}—{% endif %}</dd>
+    <dt>Última leitura com sucesso</dt><dd>{% if site.lastSuccessAt %}{{ site.lastSuccessAt }}{% else %}—{% endif %}</dd>
+    <dt>Último erro</dt><dd>{% if site.lastError %}{% if site.failing %}<strong>{{ site.lastError }}</strong>{% else %}{{ site.lastError }}{% endif %}{% else %}—{% endif %}</dd>
+    {%- if site.readingUntil %}
+    <dt>Em leitura</dt><dd>até {{ site.readingUntil }}</dd>
+    {%- elsif site.nextReadAt %}
+    <dt>Próxima leitura</dt><dd>{{ site.nextReadAt }}</dd>
+    {%- endif %}
+  </dl>
+  {%- if reads.size > 0 %}
+  <h3>Histórico</h3>
+  <table>
+    <thead><tr><th scope="col">Início</th><th scope="col">Resultado</th><th scope="col">Ofertas</th><th scope="col">Detalhes</th></tr></thead>
+    <tbody>
+    {%- for read in reads %}
+      <tr>
+        <td>{{ read.startedAt }} ({{ read.durationSeconds }} s)</td>
+        <td>{% if read.success %}{{ read.resultLabel }}{% else %}<strong>{{ read.resultLabel }}</strong>{% endif %}{% if read.httpStatus %} · HTTP {{ read.httpStatus }}{% endif %}</td>
+        <td>{% if read.offersSeen != nil %}{{ read.offersSeen }} no feed, {{ read.offersUpserted }} gravadas, {{ read.offersRemoved }} retiradas, {{ read.offersRejected }} recusadas{% elsif read.offersRemoved != nil %}{{ read.offersRemoved }} retiradas{% else %}—{% endif %}</td>
+        <td>
+          {%- if read.error %}{{ read.error }}{% endif %}
+          {%- if read.warnings.size > 0 %}
+          <ul>{% for warning in read.warnings %}<li><code>{{ warning }}</code></li>{% endfor %}{% if read.moreWarnings > 0 %}<li>e mais {{ read.moreWarnings }}</li>{% endif %}</ul>
+          {%- endif %}
+        </td>
+      </tr>
+    {%- endfor %}
+    </tbody>
+  </table>
+  {%- else %}
+  <p class="hint">Nenhuma leitura nos últimos dias.</p>
+  {%- endif %}
+</section>
+{%- if actions.any %}
+<section>
+  <h2>Ações</h2>
+  {%- if actions.approveUrl %}
+  <form action="{{ actions.approveUrl }}" method="post" class="inline-form action-card">
+    <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+    <button type="submit">Aprovar</button>
+    <span class="hint">As ofertas passam a aparecer na vitrine.</span>
+  </form>
+  {%- endif %}
+  {%- if actions.reactivateUrl %}
+  <form action="{{ actions.reactivateUrl }}" method="post" class="inline-form action-card">
+    <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+    <button type="submit">Reativar</button>
+    <span class="hint">As ofertas voltam a aparecer, e a leitura é agendada para agora.</span>
+  </form>
+  {%- endif %}
+  {%- if actions.readNowUrl %}
+  <form action="{{ actions.readNowUrl }}" method="post" class="inline-form action-card">
+    <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+    <button type="submit">Ler agora</button>
+  </form>
+  {%- endif %}
+  {%- if actions.suspendUrl %}
+  <form action="{{ actions.suspendUrl }}" method="post" class="panel-form action-card">
+    <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+    <label for="site-suspender-mensagem">Mensagem para o corretor (opcional)</label>
+    <textarea id="site-suspender-mensagem" name="message" maxlength="{{ site.maxMessageLength }}">{{ message }}</textarea>
+    <p class="hint">Suspender esconde as ofertas sem apagá-las. A chave continua valendo e o site continua sendo lido.</p>
+    <p><button type="submit">Suspender</button></p>
+  </form>
+  {%- endif %}
+  {%- if actions.rejectUrl %}
+  <form action="{{ actions.rejectUrl }}" method="post" class="panel-form action-card">
+    <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+    <label for="site-recusar-mensagem">Mensagem para o corretor (opcional)</label>
+    <textarea id="site-recusar-mensagem" name="message" maxlength="{{ site.maxMessageLength }}">{{ message }}</textarea>
+    <p class="hint">Recusar revoga a chave na instalação, apaga a chave guardada e retira as ofertas. Uma reconexão do mesmo site volta a aguardar aprovação.</p>
+    <p><button type="submit" class="danger">Recusar</button></p>
+  </form>
+  {%- endif %}
+  {%- if actions.endUrl %}
+  <form action="{{ actions.endUrl }}" method="post" class="panel-form action-card">
+    <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+    <label for="site-encerrar-mensagem">Mensagem para o corretor (opcional)</label>
+    <textarea id="site-encerrar-mensagem" name="message" maxlength="{{ site.maxMessageLength }}">{{ message }}</textarea>
+    <p class="hint">Encerrar revoga a chave na instalação, apaga a chave guardada e retira as ofertas. Para voltar, o corretor conecta o site de novo.</p>
+    <p><button type="submit" class="danger">Encerrar a conexão</button></p>
+  </form>
+  {%- endif %}
+  {%- if actions.removeUrl %}
+  <p class="action-card"><a href="{{ actions.removeUrl }}">Remover o registro deste site</a></p>
+  {%- endif %}
+</section>
+{%- endif %}
+{%- if auditUrl %}
+<p><a href="{{ auditUrl }}">Ver a auditoria deste site</a></p>
+{%- endif %}
+{% endblock %}

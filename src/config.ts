@@ -1,5 +1,9 @@
+import { readFileSync } from "node:fs";
+import { isIP } from "node:net";
 import Type, { type Static } from "typebox";
 import Value from "typebox/value";
+import { CryptoError, type MasterKey, parseMasterKeys } from "./crypto/keyring.js";
+import { DEFAULT_AVAILABILITY_MAX_AGE_MS } from "./offers/visibility.js";
 
 /**
  * Variáveis de ambiente lidas pela vitrine. A lista completa e planejada fica em
@@ -23,6 +27,28 @@ const EnvSchema = Type.Object({
   ),
   THEME_DIR: Type.Optional(Type.String()),
   SEARCH_TEXT_ENABLED: Type.Optional(Type.Union([Type.Literal("true"), Type.Literal("false")])),
+  FEED_KEYS: Type.Optional(Type.String()),
+  FEED_KEYS_FILE: Type.Optional(Type.String()),
+  FEED_KEY_ACTIVE: Type.Optional(Type.String({ pattern: "^[A-Za-z0-9_-]{1,32}$" })),
+  FEED_ALLOW_PRIVATE: Type.Optional(Type.Union([Type.Literal("true"), Type.Literal("false")])),
+  FEED_TIMEOUT: Type.Optional(Type.String()),
+  FEED_MAX_RESPONSE_BYTES: Type.Optional(Type.String()),
+  FEED_MAX_OFFER_BYTES: Type.Optional(Type.String()),
+  FEED_READ_INTERVAL: Type.Optional(Type.String()),
+  FEED_CONCURRENCY: Type.Optional(Type.Integer({ minimum: 1, maximum: 32 })),
+  SITE_STALE_AFTER: Type.Optional(Type.String()),
+  SITE_STALE_RETIRE_AFTER: Type.Optional(Type.String()),
+  AVAILABILITY_MAX_AGE: Type.Optional(Type.String()),
+  TOMBSTONE_RETENTION_DAYS: Type.Optional(Type.Integer({ minimum: 1, maximum: 3650 })),
+  READ_LOG_RETENTION_DAYS: Type.Optional(Type.Integer({ minimum: 1, maximum: 3650 })),
+  CONNECTION_APPROVAL: Type.Optional(Type.Union([Type.Literal("manual"), Type.Literal("auto")])),
+  MARKETPLACE_NAME: Type.Optional(Type.String({ maxLength: 100, pattern: "^[^\\x00-\\x1f]+$" })),
+  MARKETPLACE_REGION_STATES: Type.Optional(Type.String()),
+  MARKETPLACE_REGION_CITIES: Type.Optional(Type.String()),
+  ROBOTS_DISALLOW_ALL: Type.Optional(Type.Union([Type.Literal("true"), Type.Literal("false")])),
+  TRUST_PROXY: Type.Optional(Type.String()),
+  AUTH_MODE: Type.Optional(Type.String()),
+  AUDIT_RETENTION_DAYS: Type.Optional(Type.Integer({ minimum: 1, maximum: 3650 })),
 });
 
 type Env = Static<typeof EnvSchema>;
@@ -40,6 +66,70 @@ export interface Config {
   /** Diretório do tema do operador, ou null para usar só o tema embutido. */
   themeDir: string | null;
   searchTextEnabled: boolean;
+  /** ROBOTS_DISALLOW_ALL: o robots.txt bloqueia tudo (homologação, ADR-004). */
+  robotsDisallowAll: boolean;
+  /** Chaves mestras de FEED_KEYS (ou FEED_KEYS_FILE) e a ativa (ADR-001, item 5). */
+  masterKeys: MasterKey[];
+  masterKeyActive: string;
+  /** Libera endereços privados no cliente seguro; só com PUBLIC_URL local ou .test. */
+  feedAllowPrivate: boolean;
+  /** Limites da leitura do feed (ADR-001, item 6; #44). */
+  feed: FeedLimits;
+  /** Fila de leitura dos feeds no worker (ADR-001, item 4; #5). */
+  queue: QueueConfig;
+  /** Site parado e prazos de retenção (ADR-003; #5). */
+  retention: RetentionConfig;
+  /** Idade máxima da confirmação de disponibilidade para a oferta aparecer (ADR-001, item 7; #6). */
+  availabilityMaxAgeMs: number;
+  /** Estado inicial da conexão: manual grava pending; auto grava approved (ADR-008). */
+  connectionApproval: ConnectionApproval;
+  marketplace: MarketplaceConfig;
+  /** Endereços ou faixas do proxy confiável; vazio desliga o X-Forwarded-For. */
+  trustProxy: string[];
+  /** Modo de entrada no painel (ADR-007). Só `local` por enquanto; `oidc` entra na #32. */
+  authMode: AuthMode;
+  /** Dias de guarda da auditoria do painel (ADR-003). */
+  auditRetentionDays: number;
+}
+
+export type AuthMode = "local";
+
+export interface FeedLimits {
+  /** Prazo da leitura (conexão e resposta), em milissegundos (FEED_TIMEOUT, padrão 30s). */
+  timeoutMs: number;
+  /** Tamanho máximo da resposta do feed, em bytes (FEED_MAX_RESPONSE_BYTES, padrão 20MB). */
+  maxResponseBytes: number;
+  /** Tamanho máximo de uma oferta, em bytes (FEED_MAX_OFFER_BYTES, padrão 256KB). */
+  maxOfferBytes: number;
+}
+
+export interface QueueConfig {
+  /** Intervalo entre leituras de cada site (FEED_READ_INTERVAL, padrão 30m). */
+  readIntervalMs: number;
+  /** Leituras simultâneas por worker (FEED_CONCURRENCY, padrão 4). */
+  concurrency: number;
+}
+
+export interface RetentionConfig {
+  /** Sem sucesso há mais que isto, as ofertas do site somem (SITE_STALE_AFTER, padrão 72h). */
+  siteStaleAfterMs: number;
+  /** Sem sucesso há mais que isto, as ofertas viram marcador (SITE_STALE_RETIRE_AFTER, padrão 30d). */
+  siteStaleRetireAfterMs: number;
+  /** Dias de guarda dos marcadores (TOMBSTONE_RETENTION_DAYS, padrão 180). */
+  tombstoneRetentionDays: number;
+  /** Dias de guarda do histórico de leituras (READ_LOG_RETENTION_DAYS, padrão 30). */
+  readLogRetentionDays: number;
+}
+
+export type ConnectionApproval = "manual" | "auto";
+
+export interface MarketplaceConfig {
+  /** client_name do documento do cliente; null usa o nome do tema. */
+  name: string | null;
+  /** Siglas das UFs (conferidas contra a tabela do IBGE na inicialização do web). */
+  regionStates: string[];
+  /** Códigos IBGE de 7 dígitos (conferidos contra a tabela na inicialização do web). */
+  regionCities: number[];
 }
 
 /** Erro de configuração: diz quais variáveis falharam, sem ecoar os valores. */
@@ -91,6 +181,209 @@ function checkDatabaseUrl(raw: string, problems: string[]): void {
   }
 }
 
+function readMasterKeys(
+  env: Pick<Env, "FEED_KEYS" | "FEED_KEYS_FILE" | "FEED_KEY_ACTIVE">,
+  problems: string[],
+): { keys: MasterKey[]; active: string } | null {
+  let raw: string | undefined = env.FEED_KEYS;
+  let source = "FEED_KEYS";
+  if (env.FEED_KEYS !== undefined && env.FEED_KEYS_FILE !== undefined) {
+    problems.push("FEED_KEYS: use FEED_KEYS ou FEED_KEYS_FILE, não as duas");
+    return null;
+  }
+  if (env.FEED_KEYS_FILE !== undefined) {
+    source = "FEED_KEYS_FILE";
+    try {
+      raw = readFileSync(env.FEED_KEYS_FILE, "utf8");
+    } catch {
+      problems.push("FEED_KEYS_FILE: não foi possível ler o arquivo");
+      return null;
+    }
+  }
+  if (raw === undefined) {
+    problems.push(
+      "FEED_KEYS: obrigatória (ou FEED_KEYS_FILE); gere com `node dist/cli.js generate-key`",
+    );
+  }
+  if (env.FEED_KEY_ACTIVE === undefined) problems.push("FEED_KEY_ACTIVE: obrigatória");
+  if (raw === undefined || env.FEED_KEY_ACTIVE === undefined) return null;
+  let keys: MasterKey[];
+  try {
+    keys = parseMasterKeys(raw);
+  } catch (err) {
+    problems.push(`${source}: ${err instanceof CryptoError ? err.message : "valor inválido"}`);
+    return null;
+  }
+  if (!keys.some((k) => k.id === env.FEED_KEY_ACTIVE)) {
+    problems.push(`FEED_KEY_ACTIVE: o id não está em ${source}`);
+    return null;
+  }
+  return { keys, active: env.FEED_KEY_ACTIVE };
+}
+
+function splitList(raw: string | undefined): string[] {
+  if (raw === undefined) return [];
+  return raw
+    .split(",")
+    .map((item) => item.trim())
+    .filter((item) => item !== "");
+}
+
+function readRegion(
+  env: Env,
+  problems: string[],
+): Pick<MarketplaceConfig, "regionStates" | "regionCities"> {
+  const regionStates = splitList(env.MARKETPLACE_REGION_STATES).map((s) => s.toUpperCase());
+  if (regionStates.some((s) => !/^[A-Z]{2}$/.test(s))) {
+    problems.push("MARKETPLACE_REGION_STATES: use siglas de UF separadas por vírgula (ex.: BA,SE)");
+  }
+  const cityTexts = splitList(env.MARKETPLACE_REGION_CITIES);
+  if (cityTexts.some((c) => !/^[1-9][0-9]{6}$/.test(c))) {
+    problems.push("MARKETPLACE_REGION_CITIES: use códigos IBGE de 7 dígitos separados por vírgula");
+  }
+  if (cityTexts.length > 1000) {
+    problems.push("MARKETPLACE_REGION_CITIES: no máximo 1000 municípios");
+  }
+  return {
+    regionStates: [...new Set(regionStates)],
+    regionCities: [...new Set(cityTexts.map(Number))],
+  };
+}
+
+const DURATION_UNITS: Record<string, number> = {
+  ms: 1,
+  s: 1000,
+  m: 60_000,
+  h: 3_600_000,
+  d: 86_400_000,
+};
+
+/** Duração como `30s`, `500ms`, `2m`, `1h` ou `30d`, em milissegundos; null se inválida. */
+export function parseDuration(raw: string): number | null {
+  const match = /^([0-9]{1,9})(ms|s|m|h|d)$/.exec(raw.trim());
+  if (!match) return null;
+  return Number(match[1]) * (DURATION_UNITS[match[2] as string] as number);
+}
+
+const SIZE_UNITS: Record<string, number> = { B: 1, KB: 1024, MB: 1024 * 1024 };
+
+/** Tamanho como `256KB`, `20MB` ou `1000B`, em bytes; null se inválido. */
+export function parseSize(raw: string): number | null {
+  const match = /^([0-9]{1,9})(B|KB|MB)$/i.exec(raw.trim());
+  if (!match) return null;
+  return Number(match[1]) * (SIZE_UNITS[(match[2] as string).toUpperCase()] as number);
+}
+
+/** Uma variável com unidade, dentro dos limites; o erro diz a faixa, sem o valor. */
+function readWithUnit(
+  name: string,
+  raw: string | undefined,
+  parse: (raw: string) => number | null,
+  limits: { fallback: number; min: number; max: number; hint: string },
+  problems: string[],
+): number {
+  if (raw === undefined) return limits.fallback;
+  const value = parse(raw);
+  if (value === null || value < limits.min || value > limits.max) {
+    problems.push(`${name}: ${limits.hint}`);
+    return limits.fallback;
+  }
+  return value;
+}
+
+function readFeedLimits(env: Env, problems: string[]): FeedLimits {
+  return {
+    timeoutMs: readWithUnit(
+      "FEED_TIMEOUT",
+      env.FEED_TIMEOUT,
+      parseDuration,
+      { fallback: 30_000, min: 1000, max: 600_000, hint: "use de 1s a 10m (ex.: 30s)" },
+      problems,
+    ),
+    maxResponseBytes: readWithUnit(
+      "FEED_MAX_RESPONSE_BYTES",
+      env.FEED_MAX_RESPONSE_BYTES,
+      parseSize,
+      {
+        fallback: 20 * 1024 * 1024,
+        min: 1024,
+        max: 512 * 1024 * 1024,
+        hint: "use de 1KB a 512MB (ex.: 20MB)",
+      },
+      problems,
+    ),
+    maxOfferBytes: readWithUnit(
+      "FEED_MAX_OFFER_BYTES",
+      env.FEED_MAX_OFFER_BYTES,
+      parseSize,
+      {
+        fallback: 256 * 1024,
+        min: 1024,
+        max: 16 * 1024 * 1024,
+        hint: "use de 1KB a 16MB (ex.: 256KB)",
+      },
+      problems,
+    ),
+  };
+}
+
+const HOUR_MS = 3_600_000;
+const DAY_MS = 24 * HOUR_MS;
+
+function readQueue(env: Env, problems: string[]): QueueConfig {
+  return {
+    readIntervalMs: readWithUnit(
+      "FEED_READ_INTERVAL",
+      env.FEED_READ_INTERVAL,
+      parseDuration,
+      { fallback: 30 * 60_000, min: 60_000, max: DAY_MS, hint: "use de 1m a 24h (ex.: 30m)" },
+      problems,
+    ),
+    concurrency: env.FEED_CONCURRENCY ?? 4,
+  };
+}
+
+function readRetention(env: Env, queue: QueueConfig, problems: string[]): RetentionConfig {
+  const siteStaleAfterMs = readWithUnit(
+    "SITE_STALE_AFTER",
+    env.SITE_STALE_AFTER,
+    parseDuration,
+    { fallback: 72 * HOUR_MS, min: HOUR_MS, max: 90 * DAY_MS, hint: "use de 1h a 90d (ex.: 72h)" },
+    problems,
+  );
+  const siteStaleRetireAfterMs = readWithUnit(
+    "SITE_STALE_RETIRE_AFTER",
+    env.SITE_STALE_RETIRE_AFTER,
+    parseDuration,
+    { fallback: 30 * DAY_MS, min: HOUR_MS, max: 365 * DAY_MS, hint: "use de 1h a 365d (ex.: 30d)" },
+    problems,
+  );
+  // Um site lido no prazo não pode sumir entre duas leituras.
+  if (siteStaleAfterMs < 2 * queue.readIntervalMs) {
+    problems.push("SITE_STALE_AFTER: use pelo menos o dobro de FEED_READ_INTERVAL");
+  }
+  if (siteStaleRetireAfterMs <= siteStaleAfterMs) {
+    problems.push("SITE_STALE_RETIRE_AFTER: use um prazo maior que SITE_STALE_AFTER");
+  }
+  return {
+    siteStaleAfterMs,
+    siteStaleRetireAfterMs,
+    tombstoneRetentionDays: env.TOMBSTONE_RETENTION_DAYS ?? 180,
+    readLogRetentionDays: env.READ_LOG_RETENTION_DAYS ?? 30,
+  };
+}
+
+/** Endereço IP ou faixa CIDR (IPv4 ou IPv6). */
+function isAddressOrRange(value: string): boolean {
+  const [address = "", prefix, extra] = value.split("/");
+  if (extra !== undefined) return false;
+  const family = isIP(address);
+  if (family === 0) return false;
+  if (prefix === undefined) return true;
+  if (!/^\d{1,3}$/.test(prefix)) return false;
+  return Number(prefix) <= (family === 4 ? 32 : 128);
+}
+
 /** Lê e valida a configuração a partir das variáveis de ambiente. */
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const picked: Record<string, unknown> = {};
@@ -117,7 +410,42 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const parsed = converted as Env;
   checkDatabaseUrl(parsed.DATABASE_URL, problems);
   const publicUrl = checkPublicUrl(parsed.PUBLIC_URL, problems);
-  if (problems.length > 0 || publicUrl === null) throw new ConfigError(problems);
+  const masterKeys = readMasterKeys(parsed, problems);
+  const region = readRegion(parsed, problems);
+  const feedAllowPrivate = parsed.FEED_ALLOW_PRIVATE === "true";
+  if (feedAllowPrivate && publicUrl !== null && !isLocalHost(publicUrl.hostname)) {
+    problems.push(
+      "FEED_ALLOW_PRIVATE: só em desenvolvimento e testes (PUBLIC_URL em localhost ou .test)",
+    );
+  }
+  const feed = readFeedLimits(parsed, problems);
+  const queue = readQueue(parsed, problems);
+  const retention = readRetention(parsed, queue, problems);
+  const availabilityMaxAgeMs = readWithUnit(
+    "AVAILABILITY_MAX_AGE",
+    parsed.AVAILABILITY_MAX_AGE,
+    parseDuration,
+    {
+      fallback: DEFAULT_AVAILABILITY_MAX_AGE_MS,
+      min: DAY_MS,
+      max: 365 * DAY_MS,
+      hint: "use de 1d a 365d (ex.: 30d)",
+    },
+    problems,
+  );
+  const trustProxy = splitList(parsed.TRUST_PROXY);
+  if (trustProxy.some((entry) => !isAddressOrRange(entry))) {
+    problems.push("TRUST_PROXY: use endereços IP ou faixas CIDR separados por vírgula");
+  }
+  const authMode = parsed.AUTH_MODE ?? "local";
+  if (authMode === "oidc") {
+    problems.push("AUTH_MODE: o modo oidc ainda não está disponível nesta versão; use local");
+  } else if (authMode !== "local") {
+    problems.push("AUTH_MODE: use local");
+  }
+  if (problems.length > 0 || publicUrl === null || masterKeys === null) {
+    throw new ConfigError(problems);
+  }
 
   return {
     databaseUrl: parsed.DATABASE_URL,
@@ -127,5 +455,18 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     logLevel: parsed.LOG_LEVEL ?? "info",
     themeDir: parsed.THEME_DIR ?? null,
     searchTextEnabled: (parsed.SEARCH_TEXT_ENABLED ?? "true") === "true",
+    robotsDisallowAll: parsed.ROBOTS_DISALLOW_ALL === "true",
+    masterKeys: masterKeys.keys,
+    masterKeyActive: masterKeys.active,
+    feedAllowPrivate,
+    feed,
+    queue,
+    retention,
+    availabilityMaxAgeMs,
+    connectionApproval: parsed.CONNECTION_APPROVAL ?? "manual",
+    marketplace: { name: parsed.MARKETPLACE_NAME?.trim() || null, ...region },
+    trustProxy,
+    authMode: "local",
+    auditRetentionDays: parsed.AUDIT_RETENTION_DAYS ?? 365,
   };
 }

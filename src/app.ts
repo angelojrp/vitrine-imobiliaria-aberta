@@ -1,20 +1,86 @@
+import cookie from "@fastify/cookie";
 import Fastify, { type FastifyInstance, LogController } from "fastify";
-import type { Config } from "./config.js";
+import type { DestinationStream } from "pino";
+import { loadSession } from "./auth/sessions.js";
+import { registerPanelGuard } from "./authz/guard.js";
+import type { Config, ConnectionApproval, MarketplaceConfig } from "./config.js";
+import { CONNECT_PATH, clientIdFor, resolveMarketplace } from "./connections/documents.js";
+import type { Keyring } from "./crypto/keyring.js";
+import type { Db } from "./db/client.js";
+import { LOG_SERIALIZERS } from "./logger.js";
+import type { SafeFetch } from "./net/safe-fetch.js";
+import { DEFAULT_SITE_STALE_AFTER_MS } from "./offers/visibility.js";
+import { panelCookieNames } from "./routes/panel/context.js";
+import { panelRoutes } from "./routes/panel/index.js";
+import { connectionStatusRoutes } from "./routes/public/connection-status.js";
+import { connectionRoutes } from "./routes/public/connections.js";
 import { healthRoutes } from "./routes/public/health.js";
 import { homeRoutes } from "./routes/public/home.js";
+import { legalRoutes } from "./routes/public/legal.js";
+import { offerRoutes } from "./routes/public/offer.js";
+import { searchRoutes } from "./routes/public/search.js";
+import { seoRoutes } from "./routes/public/seo.js";
 import { themeRoutes } from "./routes/public/theme.js";
+import { CityList } from "./search/query.js";
+import { Csrf } from "./security/csrf.js";
 import { registerSecurityHeaders } from "./security/headers.js";
+import { Sitemap } from "./seo/sitemap.js";
 import { createPublicEngine } from "./theme/engine.js";
 import { type LoadedTheme, loadTheme } from "./theme/identity.js";
-import { BUILTIN_ASSETS, buildPresentation } from "./theme/presentation.js";
-import { buildPageView } from "./views/page.js";
+import { BUILTIN_ASSETS, BUILTIN_ASSETS_PREFIX, buildPresentation } from "./theme/presentation.js";
+import { buildPageView, type PageContext } from "./views/page.js";
+import { buildLayout } from "./views/panel.js";
+import { createPanelEngine } from "./views/panel-engine.js";
+
+/** O que a conexão dos sites precisa (ADR-008): banco, cifragem e cliente seguro. */
+export interface ConnectionDependencies {
+  db: Db;
+  keyring: Keyring;
+  safeFetch: SafeFetch;
+  publicUrl: string;
+  approval: ConnectionApproval;
+  marketplace: MarketplaceConfig;
+  /** SITE_STALE_AFTER: as páginas públicas escondem as ofertas do site parado (ADR-003). */
+  siteStaleAfterMs?: number;
+  /** AVAILABILITY_MAX_AGE: a regra de visibilidade esconde a oferta com disponibilidade velha (#6). */
+  availabilityMaxAgeMs?: number;
+  /** Validade da lista de municípios em memória (ms); sem ela, a lista é lida a cada pedido. */
+  cityListCacheMs?: number;
+  /** Relógio (testes). */
+  now?: () => Date;
+}
+
+/** O que o painel precisa (ADR-002): banco, cifragem (TOTP e CSRF) e a origem pública. */
+export interface PanelDependencies {
+  db: Db;
+  keyring: Keyring;
+  publicUrl: string;
+  /**
+   * Cliente seguro para revogar a chave ao recusar ou encerrar (ADR-008); sem ele, a
+   * revogação fica pendente para o worker.
+   */
+  safeFetch?: SafeFetch;
+  /** CONNECTION_APPROVAL, mostrado na lista de sites (padrão manual). */
+  approval?: ConnectionApproval;
+  /** SITE_STALE_AFTER, para o painel dizer que as ofertas de um site parado sumiram. */
+  siteStaleAfterMs?: number;
+  /** Relógio (testes). */
+  now?: () => Date;
+}
 
 export interface AppDependencies {
-  config: Pick<Config, "logLevel" | "themeDir" | "searchTextEnabled" | "publicUrlIsHttps">;
+  config: Pick<Config, "logLevel" | "themeDir" | "searchTextEnabled" | "publicUrlIsHttps"> &
+    Partial<Pick<Config, "trustProxy" | "publicUrl" | "robotsDisallowAll">>;
   /** Confere se o banco responde (usado pelo /healthz). */
   checkDatabase: () => Promise<boolean>;
   /** Tema já carregado (testes); por padrão, lido de config.themeDir. */
   theme?: LoadedTheme;
+  /** Conexão dos sites; sem ela, /conectar e os documentos do protocolo não existem. */
+  connections?: ConnectionDependencies;
+  /** Painel do operador; sem ele, toda rota sob /painel é negada. */
+  panel?: PanelDependencies;
+  /** Destino do log (testes conferem que segredos não aparecem). */
+  logStream?: DestinationStream;
 }
 
 /** Caminhos redigidos no log (blueprint de backend, logging). */
@@ -29,15 +95,34 @@ export const LOG_REDACT_PATHS = [
  * inject().
  */
 export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> {
+  const trustProxy = deps.config.trustProxy ?? [];
   const app = Fastify({
     logger: {
       level: deps.config.logLevel,
       redact: { paths: LOG_REDACT_PATHS, censor: "[redigido]" },
+      // Sem os parâmetros das consultas que falharam (hash de senha, segredo cifrado).
+      serializers: LOG_SERIALIZERS,
+      ...(deps.logStream ? { stream: deps.logStream } : {}),
     },
     // O log por requisição é feito abaixo, sem IP e sem query string (ADR-003).
     logController: new LogController({ disableRequestLogging: true }),
-    trustProxy: false,
+    // Só o proxy confiável informa o IP do visitante (limite por IP de /conectar).
+    trustProxy: trustProxy.length > 0 ? trustProxy : false,
   });
+
+  // Sem TRUST_PROXY, um proxy na frente faz todos os visitantes terem o mesmo IP, e o
+  // limite por IP de /conectar vale para todos juntos. Avisa uma vez.
+  if (trustProxy.length === 0) {
+    let warned = false;
+    app.addHook("onRequest", async (request) => {
+      if (!warned && request.headers["x-forwarded-for"] !== undefined) {
+        warned = true;
+        app.log.warn(
+          "requisição com X-Forwarded-For e TRUST_PROXY vazia: configure TRUST_PROXY com o endereço do proxy",
+        );
+      }
+    });
+  }
 
   app.addHook("onResponse", async (request, reply) => {
     request.log.info(
@@ -60,6 +145,35 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     themeAssetUrl: presentation.themeAssetUrl,
   });
 
+  const connections = deps.connections;
+  let cities: CityList | null = null;
+  const availability = connections
+    ? resolveMarketplace({
+        publicUrl: connections.publicUrl,
+        marketplace: connections.marketplace,
+        siteName: theme.identity.name,
+        logoUrl: presentation.site.logoUrl,
+        legal: theme.identity.legal,
+      })
+    : null;
+  if (availability && !availability.available) {
+    app.log.warn(
+      { missing: availability.missing },
+      "conexão de sites indisponível: configure no theme.json o que falta",
+    );
+  }
+  const connectUrl = availability?.available ? CONNECT_PATH : null;
+  // Base das canônicas, do Open Graph e do sitemap (ADR-004).
+  const publicUrl =
+    deps.config.publicUrl ?? connections?.publicUrl ?? deps.panel?.publicUrl ?? null;
+  const pageContext = (currentPath: string): PageContext => ({
+    currentPath,
+    publicUrl,
+    searchTextEnabled: deps.config.searchTextEnabled,
+    site: presentation.site,
+    connectUrl,
+  });
+
   /** Página de status (404, 500) pelo tema; texto puro se o template falhar. */
   const renderStatusPage = async (
     template: "not-found" | "error",
@@ -68,8 +182,12 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
   ): Promise<string | null> => {
     try {
       const page = buildPageView(
-        { currentPath, searchTextEnabled: deps.config.searchTextEnabled, site: presentation.site },
+        pageContext(currentPath),
         title,
+        template === "error"
+          ? "Algo deu errado. Tente de novo em alguns instantes."
+          : "A página que você procurou não existe ou saiu do ar.",
+        { noindex: true, noCanonical: true },
       );
       return await engine.renderFile(template, { page });
     } catch (err) {
@@ -79,9 +197,17 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
   };
 
   app.setErrorHandler(async (error, request, reply) => {
-    request.log.error({ err: error }, "erro na requisição");
     const status = (error as { statusCode?: number }).statusCode;
     const code = status !== undefined && status >= 400 && status < 500 ? status : 500;
+    // Erro do cliente (inclusive o limite de pedidos) não é falha da vitrine.
+    if (code === 500) request.log.error({ err: error }, "erro na requisição");
+    else request.log.info({ statusCode: code }, "requisição recusada");
+    if (code === 429) {
+      return reply
+        .code(429)
+        .type("text/plain; charset=utf-8")
+        .send("Muitos pedidos. Tente de novo em alguns minutos.");
+    }
     if (code === 500) {
       const path = request.url.split("?")[0] ?? "/";
       const html = await renderStatusPage("error", "Erro inesperado", path);
@@ -104,17 +230,137 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
   });
 
   registerSecurityHeaders(app, { hsts: deps.config.publicUrlIsHttps });
+  await app.register(cookie);
+
+  // Painel: o hook da raiz nega por padrão toda rota sob /painel sem declaração de
+  // acesso, de qualquer plugin (ADR-002, item 3).
+  const panel = deps.panel;
+  const panelEngine = createPanelEngine();
+  const panelCookies = panelCookieNames(deps.config.publicUrlIsHttps);
+  const panelNow = panel?.now ?? (() => new Date());
+  const csrf = panel ? new Csrf(panel.keyring) : null;
+  const panelChrome = {
+    siteName: theme.identity.name,
+    cssUrl: BUILTIN_ASSETS.url(BUILTIN_ASSETS_PREFIX, "painel.css") ?? "/assets/painel.css",
+    faviconUrl: BUILTIN_ASSETS.url(BUILTIN_ASSETS_PREFIX, "favicon.svg") ?? "/assets/favicon.svg",
+  };
+  registerPanelGuard(app, {
+    publicUrl: panel?.publicUrl ?? "",
+    loadSession: async (request) =>
+      panel
+        ? loadSession(panel.db, request.cookies[panelCookies.session], "active", panelNow())
+        : null,
+    verifyCsrf: (session, token) => csrf?.verify(`session:${session.tokenHash}`, token) ?? false,
+    forbidden: async (request, reply, reason) => {
+      request.log.info({ reason }, "acesso ao painel negado");
+      const session = request.panelSession;
+      const html = await panelEngine.renderFile("forbidden", {
+        shell: buildLayout(
+          panelChrome,
+          "Acesso negado",
+          request.routeOptions.url ?? "/painel",
+          session,
+          session && csrf ? csrf.token(`session:${session.tokenHash}`) : null,
+        ),
+        reason,
+      });
+      return reply.code(403).type("text/html; charset=utf-8").send(html);
+    },
+  });
 
   await app.register(themeRoutes, {
     themeCss: presentation.themeCss,
     themeStatic: theme.staticDir,
     builtinAssets: BUILTIN_ASSETS,
   });
-  await app.register(homeRoutes, {
-    engine,
-    searchTextEnabled: deps.config.searchTextEnabled,
-    presentation,
-  });
+  await app.register(legalRoutes, { engine, pageContext, pages: theme.legalPages });
+  if (connections && availability) {
+    await app.register(connectionRoutes, {
+      engine,
+      pageContext,
+      availability,
+      publicUrl: connections.publicUrl,
+      secureCookie: deps.config.publicUrlIsHttps,
+      flow: {
+        db: connections.db,
+        keyring: connections.keyring,
+        safeFetch: connections.safeFetch,
+        approval: connections.approval,
+        warn: (details, message) => app.log.warn(details, message),
+        ...(connections.now ? { now: connections.now } : {}),
+      },
+    });
+  }
+  if (connections) {
+    const staleAfterMs = connections.siteStaleAfterMs ?? DEFAULT_SITE_STALE_AFTER_MS;
+    const availabilityMaxAgeMs = connections.availabilityMaxAgeMs;
+    const clock = connections.now;
+    // A regra única de visibilidade (src/offers/visibility.ts), com a configuração e o relógio.
+    const visibility = () => ({
+      staleAfterMs,
+      ...(availabilityMaxAgeMs !== undefined ? { availabilityMaxAgeMs } : {}),
+      ...(clock ? { now: clock() } : {}),
+    });
+    cities = new CityList(connections.db, visibility, connections.cityListCacheMs ?? 0);
+    await app.register(searchRoutes, {
+      db: connections.db,
+      engine,
+      pageContext,
+      visibility,
+      cities,
+      searchTextEnabled: deps.config.searchTextEnabled,
+    });
+    await app.register(offerRoutes, { db: connections.db, engine, pageContext, visibility });
+    // O status responde mesmo sem a conexão de novos sites disponível.
+    await app.register(connectionStatusRoutes, { db: connections.db });
+  }
+  let sitemap: Sitemap | null = null;
+  if (connections && publicUrl) {
+    const staleAfterMs = connections.siteStaleAfterMs ?? DEFAULT_SITE_STALE_AFTER_MS;
+    const clock = connections.now;
+    sitemap = new Sitemap(
+      connections.db,
+      () => ({
+        staleAfterMs,
+        ...(connections.availabilityMaxAgeMs !== undefined
+          ? { availabilityMaxAgeMs: connections.availabilityMaxAgeMs }
+          : {}),
+        ...(clock ? { now: clock() } : {}),
+      }),
+      connections.cityListCacheMs ?? 0,
+    );
+  }
+  if (publicUrl) {
+    await app.register(seoRoutes, {
+      publicUrl,
+      disallowAll: deps.config.robotsDisallowAll ?? false,
+      sitemap,
+    });
+  }
+  await app.register(homeRoutes, { engine, presentation, pageContext, cities });
+  if (panel && csrf) {
+    await app.register(panelRoutes, {
+      db: panel.db,
+      keyring: panel.keyring,
+      csrf,
+      engine: panelEngine,
+      publicUrl: panel.publicUrl,
+      chrome: panelChrome,
+      cookies: panelCookies,
+      themeWarnings: theme.warnings,
+      now: panelNow,
+      approval: panel.approval ?? "manual",
+      siteStaleAfterMs: panel.siteStaleAfterMs ?? DEFAULT_SITE_STALE_AFTER_MS,
+      revocation: panel.safeFetch
+        ? {
+            db: panel.db,
+            keyring: panel.keyring,
+            safeFetch: panel.safeFetch,
+            clientId: clientIdFor(panel.publicUrl),
+          }
+        : null,
+    });
+  }
   await app.register(healthRoutes, { checkDatabase: deps.checkDatabase });
 
   return app;

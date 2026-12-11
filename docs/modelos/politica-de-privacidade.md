@@ -17,7 +17,8 @@ A vitrine reúne ofertas de imóveis de corretores e imobiliárias de [REGIÃO A
 | Nome, CRECI, telefone ou WhatsApp e e-mail de corretores e anunciantes | Corretores e anunciantes | Feed público do site do corretor |
 | Registros de acesso da aplicação: método, rota, status e duração da requisição | Visitantes | Navegação na vitrine |
 | Registros de acesso do servidor web, com endereço IP e data e hora, quando o operador os mantém ligados | Visitantes | Navegação na vitrine |
-| Dados de cadastro de quem administra o painel (nome, e-mail, papel) | Usuários do painel | Cadastro feito pelo operador |
+| Dados de cadastro de quem administra o painel (nome de usuário, nome e papel) | Usuários do painel | Cadastro feito pelo operador |
+| Registro das ações e das entradas no painel, com endereço IP e data e hora | Usuários do painel e quem tenta entrar nele | Uso do painel |
 
 A vitrine **não pede cadastro ao visitante**, **não usa cookies de rastreamento** nem ferramentas de análise de terceiros. [Ajuste esta frase se isso mudar.] O visitante só recebe cookie se entrar no painel, e esse cookie serve apenas para manter a sessão.
 

@@ -1,14 +1,57 @@
 import { buildApp } from "./app.js";
 import { ConfigError, loadConfig } from "./config.js";
+import { Keyring } from "./crypto/keyring.js";
 import { createDatabase, pingDatabase } from "./db/client.js";
 import { createLogger } from "./logger.js";
+import { createSafeFetch } from "./net/safe-fetch.js";
+import { checkMarketplaceRegion } from "./places/region.js";
+
+/** Validade da lista de municípios em memória (o worker é outro processo; sem invalidação). */
+const CITY_LIST_CACHE_MS = 60_000;
 
 /** Entrada do serviço web: carrega a config, monta a aplicação e escuta a porta. */
 async function main() {
   const config = loadConfig();
+  const keyring = new Keyring(config.masterKeys, config.masterKeyActive);
   const database = createDatabase(config.databaseUrl);
-  const app = await buildApp({ config, checkDatabase: () => pingDatabase(database.sql) });
+  const regionProblems = await checkMarketplaceRegion(database.db, config.marketplace);
+  if (regionProblems.length > 0) {
+    await database.close();
+    throw new ConfigError(regionProblems);
+  }
+
+  const safeFetch = createSafeFetch({ allowPrivate: config.feedAllowPrivate });
+  const app = await buildApp({
+    config,
+    checkDatabase: () => pingDatabase(database.sql),
+    connections: {
+      db: database.db,
+      keyring,
+      safeFetch,
+      publicUrl: config.publicUrl,
+      approval: config.connectionApproval,
+      marketplace: config.marketplace,
+      siteStaleAfterMs: config.retention.siteStaleAfterMs,
+      availabilityMaxAgeMs: config.availabilityMaxAgeMs,
+      cityListCacheMs: CITY_LIST_CACHE_MS,
+    },
+    panel: {
+      db: database.db,
+      keyring,
+      publicUrl: config.publicUrl,
+      safeFetch,
+      approval: config.connectionApproval,
+      siteStaleAfterMs: config.retention.siteStaleAfterMs,
+    },
+  });
   app.addHook("onClose", async () => database.close());
+  app.log.info({ authMode: config.authMode }, "modo de entrada no painel");
+  if (config.feedAllowPrivate) {
+    app.log.warn("FEED_ALLOW_PRIVATE=true: endereços privados liberados (só desenvolvimento)");
+  }
+  if (config.connectionApproval === "auto") {
+    app.log.warn("CONNECTION_APPROVAL=auto: sites conectados aparecem sem moderação");
+  }
 
   const shutdown = async (signal: string) => {
     app.log.info({ signal }, "encerrando o web");

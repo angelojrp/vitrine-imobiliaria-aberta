@@ -1,4 +1,60 @@
-{%- if page.search.textEnabled %}
+{%- if search %}
+<form class="search-form search-filters" action="{{ page.nav.searchUrl }}" method="get" role="search">
+  {%- if page.search.textEnabled %}
+  <div class="search-field search-field-wide">
+    <label for="busca-texto">Buscar imóveis</label>
+    <input id="busca-texto" name="q" type="search" maxlength="200" value="{{ search.filters.q }}" placeholder="Bairro, tipo, característica">
+  </div>
+  {%- endif %}
+  <div class="search-field">
+    <label for="filtro-municipio">Município</label>
+    <select id="filtro-municipio" name="municipio">
+      <option value="">Todos</option>
+      {%- for city in search.options.cities %}
+      <option value="{{ city.code }}"{% if city.selected %} selected{% endif %}>{{ city.name }} - {{ city.state }}</option>
+      {%- endfor %}
+    </select>
+  </div>
+  <div class="search-field">
+    <label for="filtro-tipo">Tipo</label>
+    <select id="filtro-tipo" name="tipo">
+      <option value="">Todos</option>
+      {%- for type in search.options.types %}
+      <option value="{{ type.value }}"{% if type.selected %} selected{% endif %}>{{ type.label }}</option>
+      {%- endfor %}
+    </select>
+  </div>
+  <div class="search-field">
+    <label for="filtro-finalidade">Finalidade</label>
+    <select id="filtro-finalidade" name="finalidade">
+      <option value="">Venda e aluguel</option>
+      {%- for purpose in search.options.purposes %}
+      <option value="{{ purpose.value }}"{% if purpose.selected %} selected{% endif %}>{{ purpose.label }}</option>
+      {%- endfor %}
+    </select>
+  </div>
+  <div class="search-field">
+    <label for="filtro-preco-min">Preço mínimo (R$)</label>
+    <input id="filtro-preco-min" name="preco_min" type="number" inputmode="numeric" min="0" step="1" value="{{ search.filters.priceMin }}">
+  </div>
+  <div class="search-field">
+    <label for="filtro-preco-max">Preço máximo (R$)</label>
+    <input id="filtro-preco-max" name="preco_max" type="number" inputmode="numeric" min="0" step="1" value="{{ search.filters.priceMax }}">
+  </div>
+  <div class="search-field">
+    <label for="filtro-ordem">Ordenar por</label>
+    <select id="filtro-ordem" name="ordem">
+      {%- for sort in search.options.sorts %}
+      <option value="{{ sort.value }}"{% if sort.selected %} selected{% endif %}>{{ sort.label }}</option>
+      {%- endfor %}
+    </select>
+  </div>
+  <div class="search-actions">
+    <button type="submit">Buscar</button>
+    <a href="{{ page.nav.searchUrl }}">Limpar filtros</a>
+  </div>
+</form>
+{%- elsif page.search.textEnabled %}
 <form class="search-form" action="{{ page.nav.searchUrl }}" method="get" role="search">
   <label for="busca-texto">Buscar imóveis</label>
   <div class="search-row">

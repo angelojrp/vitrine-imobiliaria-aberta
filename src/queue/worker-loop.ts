@@ -8,11 +8,13 @@ export interface WorkerLoopOptions {
   db: Db;
   workerId: string;
   intervalMs?: number;
+  /** Tarefas de cada ciclo, depois do batimento (ex.: limpar pedidos de conexão vencidos). */
+  tasks?: (() => Promise<void>)[];
   log: { info: (obj: object, msg: string) => void; error: (obj: object, msg: string) => void };
 }
 
 export interface WorkerLoop {
-  /** Executa um ciclo (batimento; a leitura dos feeds entra na #5). */
+  /** Executa um ciclo: batimento e tarefas (a leitura dos feeds entra na #5). */
   runCycle: () => Promise<void>;
   /** Para o laço e espera o ciclo em andamento terminar. */
   stop: () => Promise<void>;
@@ -21,8 +23,8 @@ export interface WorkerLoop {
 }
 
 /**
- * Laço do worker: a cada ciclo grava o batimento. Um erro num ciclo é registrado e
- * não derruba o laço.
+ * Laço do worker: a cada ciclo grava o batimento e roda as tarefas. Um erro num ciclo
+ * é registrado e não derruba o laço.
  */
 export function startWorkerLoop(options: WorkerLoopOptions): WorkerLoop {
   const interval = options.intervalMs ?? CYCLE_INTERVAL_MS;
@@ -31,6 +33,7 @@ export function startWorkerLoop(options: WorkerLoopOptions): WorkerLoop {
 
   const runCycle = async () => {
     await writeHeartbeat(options.db, options.workerId);
+    for (const task of options.tasks ?? []) await task();
   };
 
   const done = (async () => {
