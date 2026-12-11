@@ -9,7 +9,10 @@ import type { Keyring } from "./crypto/keyring.js";
 import type { Db } from "./db/client.js";
 import { LOG_SERIALIZERS } from "./logger.js";
 import type { SafeFetch } from "./net/safe-fetch.js";
-import { DEFAULT_SITE_STALE_AFTER_MS } from "./offers/visibility.js";
+import {
+  DEFAULT_AVAILABILITY_MAX_AGE_MS,
+  DEFAULT_SITE_STALE_AFTER_MS,
+} from "./offers/visibility.js";
 import { panelCookieNames } from "./routes/panel/context.js";
 import { panelRoutes } from "./routes/panel/index.js";
 import { connectionStatusRoutes } from "./routes/public/connection-status.js";
@@ -64,6 +67,8 @@ export interface PanelDependencies {
   approval?: ConnectionApproval;
   /** SITE_STALE_AFTER, para o painel dizer que as ofertas de um site parado sumiram. */
   siteStaleAfterMs?: number;
+  /** AVAILABILITY_MAX_AGE, para o contador "ofertas na vitrine" usar a mesma regra das páginas públicas. */
+  availabilityMaxAgeMs?: number;
   /** Relógio (testes). */
   now?: () => Date;
 }
@@ -364,6 +369,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
       now: panelNow,
       approval: panel.approval ?? "manual",
       siteStaleAfterMs: panel.siteStaleAfterMs ?? DEFAULT_SITE_STALE_AFTER_MS,
+      availabilityMaxAgeMs: panel.availabilityMaxAgeMs ?? DEFAULT_AVAILABILITY_MAX_AGE_MS,
       revocation: panel.safeFetch
         ? {
             db: panel.db,

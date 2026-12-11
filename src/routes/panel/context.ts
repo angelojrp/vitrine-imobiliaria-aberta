@@ -24,6 +24,8 @@ export interface PanelContext {
   approval: ConnectionApproval;
   /** SITE_STALE_AFTER: sem sucesso há mais que isso, as ofertas do site não aparecem. */
   siteStaleAfterMs: number;
+  /** AVAILABILITY_MAX_AGE: a regra de visibilidade do contador "ofertas na vitrine". */
+  availabilityMaxAgeMs: number;
   /** Revogação na instalação ao recusar ou encerrar; null deixa para o worker. */
   revocation: RevocationDependencies | null;
 }

@@ -42,6 +42,7 @@ async function main() {
       safeFetch,
       approval: config.connectionApproval,
       siteStaleAfterMs: config.retention.siteStaleAfterMs,
+      availabilityMaxAgeMs: config.availabilityMaxAgeMs,
     },
   });
   app.addHook("onClose", async () => database.close());

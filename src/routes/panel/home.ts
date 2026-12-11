@@ -27,7 +27,11 @@ export async function homeRoutes(app: FastifyInstance, ctx: PanelContext) {
     const canSeeSites = hasPermission(role, "sites:read");
     const counts = canSeeSites ? await countByStatus(ctx.db) : null;
     const offersOnStorefront = canSeeSites
-      ? await countVisibleOffers(ctx.db, { staleAfterMs: ctx.siteStaleAfterMs, now })
+      ? await countVisibleOffers(ctx.db, {
+          staleAfterMs: ctx.siteStaleAfterMs,
+          availabilityMaxAgeMs: ctx.availabilityMaxAgeMs,
+          now,
+        })
       : null;
     return renderPanel(ctx, reply, 200, "home", {
       shell: sessionLayout(ctx, request, "Painel", "/painel"),

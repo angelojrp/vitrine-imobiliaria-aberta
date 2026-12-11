@@ -84,6 +84,9 @@ export async function sitesApp(
       now: clock.now,
       safeFetch,
       approval,
+      ...(options.availabilityMaxAgeMs !== undefined
+        ? { availabilityMaxAgeMs: options.availabilityMaxAgeMs }
+        : {}),
     },
   });
   return {

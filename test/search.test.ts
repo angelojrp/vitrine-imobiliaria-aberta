@@ -18,6 +18,7 @@ import { buildHomeView } from "../src/views/home.js";
 import { buildOfferCards } from "../src/views/search.js";
 import { resetTestDatabase } from "./helpers/db.js";
 import { type FixtureFeed, type FixtureOffer, feedFixture, mockFeed } from "./helpers/feed.js";
+import { activeAccount } from "./helpers/panel-app.js";
 import {
   connectSite,
   type SitesTestContext,
@@ -732,6 +733,12 @@ describe("regra de disponibilidade e visibilidade", () => {
       { n: 2, title: "Confirmada há 8 dias", reais: 100_000, checkedDaysAgo: 8, updatedDaysAgo: 2 },
     ]);
     expect(titles((await get("/busca")).body)).toEqual(["Confirmada há 3 dias"]);
+    // O contador do início do painel usa a mesma regra, com o mesmo limite.
+    const operator = await activeAccount(ctx, `oper-${Date.now()}`, "operator");
+    const home = await operator.browser.get("/painel");
+    expect(home.body).toMatch(
+      /counter-value">1<\/span><span class="counter-label">Ofertas na vitrine/,
+    );
   });
 
   it("só conexão aprovada aparece (pending e suspended ficam guardadas e ocultas)", async () => {
