@@ -19,10 +19,12 @@ import { homeRoutes } from "./routes/public/home.js";
 import { legalRoutes } from "./routes/public/legal.js";
 import { offerRoutes } from "./routes/public/offer.js";
 import { searchRoutes } from "./routes/public/search.js";
+import { seoRoutes } from "./routes/public/seo.js";
 import { themeRoutes } from "./routes/public/theme.js";
 import { CityList } from "./search/query.js";
 import { Csrf } from "./security/csrf.js";
 import { registerSecurityHeaders } from "./security/headers.js";
+import { Sitemap } from "./seo/sitemap.js";
 import { createPublicEngine } from "./theme/engine.js";
 import { type LoadedTheme, loadTheme } from "./theme/identity.js";
 import { BUILTIN_ASSETS, BUILTIN_ASSETS_PREFIX, buildPresentation } from "./theme/presentation.js";
@@ -68,7 +70,7 @@ export interface PanelDependencies {
 
 export interface AppDependencies {
   config: Pick<Config, "logLevel" | "themeDir" | "searchTextEnabled" | "publicUrlIsHttps"> &
-    Partial<Pick<Config, "trustProxy">>;
+    Partial<Pick<Config, "trustProxy" | "publicUrl" | "robotsDisallowAll">>;
   /** Confere se o banco responde (usado pelo /healthz). */
   checkDatabase: () => Promise<boolean>;
   /** Tema já carregado (testes); por padrão, lido de config.themeDir. */
@@ -161,8 +163,12 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     );
   }
   const connectUrl = availability?.available ? CONNECT_PATH : null;
+  // Base das canônicas, do Open Graph e do sitemap (ADR-004).
+  const publicUrl =
+    deps.config.publicUrl ?? connections?.publicUrl ?? deps.panel?.publicUrl ?? null;
   const pageContext = (currentPath: string): PageContext => ({
     currentPath,
+    publicUrl,
     searchTextEnabled: deps.config.searchTextEnabled,
     site: presentation.site,
     connectUrl,
@@ -175,7 +181,14 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     currentPath: string,
   ): Promise<string | null> => {
     try {
-      const page = buildPageView(pageContext(currentPath), title);
+      const page = buildPageView(
+        pageContext(currentPath),
+        title,
+        template === "error"
+          ? "Algo deu errado. Tente de novo em alguns instantes."
+          : "A página que você procurou não existe ou saiu do ar.",
+        { noindex: true, noCanonical: true },
+      );
       return await engine.renderFile(template, { page });
     } catch (err) {
       app.log.error({ err }, "falha ao renderizar a página de status");
@@ -300,6 +313,29 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     await app.register(offerRoutes, { db: connections.db, engine, pageContext, visibility });
     // O status responde mesmo sem a conexão de novos sites disponível.
     await app.register(connectionStatusRoutes, { db: connections.db });
+  }
+  let sitemap: Sitemap | null = null;
+  if (connections && publicUrl) {
+    const staleAfterMs = connections.siteStaleAfterMs ?? DEFAULT_SITE_STALE_AFTER_MS;
+    const clock = connections.now;
+    sitemap = new Sitemap(
+      connections.db,
+      () => ({
+        staleAfterMs,
+        ...(connections.availabilityMaxAgeMs !== undefined
+          ? { availabilityMaxAgeMs: connections.availabilityMaxAgeMs }
+          : {}),
+        ...(clock ? { now: clock() } : {}),
+      }),
+      connections.cityListCacheMs ?? 0,
+    );
+  }
+  if (publicUrl) {
+    await app.register(seoRoutes, {
+      publicUrl,
+      disallowAll: deps.config.robotsDisallowAll ?? false,
+      sitemap,
+    });
   }
   await app.register(homeRoutes, { engine, presentation, pageContext, cities });
   if (panel && csrf) {

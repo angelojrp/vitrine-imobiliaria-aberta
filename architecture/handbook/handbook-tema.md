@@ -96,7 +96,7 @@ Filtros: `{{ "logo.webp" | asset_url }}` → `/tema/logo.webp?v=…` (vazio se o
 - usar `raw` em qualquer campo que não termine em `Html`;
 - montar link de WhatsApp ou de contato a partir de dados crus. O contato **sempre** vai ao corretor e nunca à vitrine;
 - mostrar a localização com mais precisão do que a que chega no modelo;
-- remover o bloco de SEO (`headHtml`): é ele que traz a canônica no site do corretor ([ADR-004](../../docs/adr/adr-004-urls-canonica-e-indexacao.md)).
+- remover o bloco de SEO (`headHtml`): é ele que traz a canônica, o `noindex`, o Open Graph e o JSON-LD ([ADR-004](../../docs/adr/adr-004-urls-canonica-e-indexacao.md)).
 
 ---
 

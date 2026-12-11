@@ -61,7 +61,10 @@ export async function offerRoutes(app: FastifyInstance, options: OfferRouteOptio
     });
     // Payload sem o mínimo para exibir: tratado como oferta que não existe.
     if (!offer) return reply.callNotFound();
-    const html = await engine.renderFile("offer", buildOfferPage(pageContext(path), offer));
+    const html = await engine.renderFile(
+      "offer",
+      buildOfferPage(pageContext(path), offer, row.sourceUpdatedAt),
+    );
     return reply.type("text/html; charset=utf-8").send(html);
   });
 }

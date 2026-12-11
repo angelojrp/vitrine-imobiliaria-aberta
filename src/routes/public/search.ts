@@ -43,8 +43,6 @@ interface PathFilters {
   type: PropertyType | null;
 }
 
-const ROBOTS_NOINDEX = '<meta name="robots" content="noindex, follow">';
-
 /** Sigla da UF na URL: duas letras minúsculas (ADR-004, item 2). */
 const UF = /^[a-z]{2}$/;
 
@@ -101,7 +99,10 @@ export async function searchRoutes(app: FastifyInstance, options: SearchRouteOpt
 
     // /busca nunca é indexada; as páginas por município só quando limpas (ADR-004, item 2).
     const noindex = path.basePath === "/busca" || rawQuery !== undefined;
-    const data = buildSearchPage(pageContext(rawPath), {
+    const context = pageContext(rawPath);
+    // A canônica é sempre a página sem parâmetros (a primeira, sem filtros extras).
+    const canonicalUrl = context.publicUrl ? `${context.publicUrl}${path.basePath}` : undefined;
+    const data = buildSearchPage(context, {
       criteria,
       sort,
       city: city ? { code: city.code, name: city.name, state: city.state } : null,
@@ -112,7 +113,7 @@ export async function searchRoutes(app: FastifyInstance, options: SearchRouteOpt
         page.prev !== null || (cursor !== null && page.rows.length === 0) ? link(page.prev) : null,
       nextUrl: page.next !== null ? link(page.next) : null,
       heading: searchHeading(criteria, city),
-      headHtml: noindex ? ROBOTS_NOINDEX : "",
+      seo: { noindex, ...(canonicalUrl ? { canonicalUrl } : {}) },
     });
     const html = await engine.renderFile("search", data);
     return reply.type("text/html; charset=utf-8").send(html);

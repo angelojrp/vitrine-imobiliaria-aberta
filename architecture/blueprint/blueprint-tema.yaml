@@ -127,7 +127,7 @@ view_models:
     - "URLs de contato e de navegação vêm prontas e validadas."
   page:
     site: "name, tagline, logoUrl, faviconUrl, stylesheetUrls[], footer{text, links[]}, operator{name, email, whatsappUrl, url}, legal{privacyUrl, termsUrl, adhesionTermsUrl}, madeWithBadge"
-    seo: "title, headHtml (meta, canônica, Open Graph, robots e JSON-LD; a #9 monta só a meta description, o resto entra com a #8)"
+    seo: "title, headHtml (meta description, canônica, robots, Open Graph e JSON-LD, montados pela vitrine, #8)"
     nav: "homeUrl, searchUrl, connectUrl (/conectar ou null, 1.1), currentPath"
     search: "textEnabled"
   home:
@@ -157,7 +157,7 @@ view_models:
       - "location nunca traz precisão maior que a informada; latitude e longitude só com precision point."
       - "contact.listingUrl é sempre a url da oferta no site do corretor; whatsappUrl é do responsável ou do anunciante; nunca da vitrine."
       - "Sem responsible, o template mostra advertiser (nome e CRECI). description e conditions desconhecidas não aparecem; photos só com https; os modelos nunca trazem o payload cru."
-      - "page.seo.headHtml da oferta traz a canônica na url da oferta no site do corretor (ADR-004); o JSON-LD e o Open Graph entram com a #8."
+      - "page.seo.headHtml da oferta traz a canônica na url da oferta no site do corretor (ADR-004); traz também Open Graph e o JSON-LD RealEstateListing (#8), sem mudar os campos do modelo."
   gone:
     fields: "searchUrl, cityUrl | null, typeUrl | null"
     rules:
