@@ -264,3 +264,26 @@ td {
 .totp-qr code {
   word-break: break-all;
 }
+
+.status-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  list-style: none;
+  margin: 0 0 var(--space);
+  padding: 0;
+}
+.status-tabs a[aria-current="page"] {
+  font-weight: 700;
+}
+.action-card {
+  margin-block: var(--space);
+}
+textarea {
+  width: 100%;
+  max-width: 40rem;
+  min-height: 4.5rem;
+}
+.pre-line {
+  white-space: pre-line;
+}

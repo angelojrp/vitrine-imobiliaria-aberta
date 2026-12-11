@@ -30,6 +30,9 @@ const EnvSchema = Type.Object({
   FEED_KEYS_FILE: Type.Optional(Type.String()),
   FEED_KEY_ACTIVE: Type.Optional(Type.String({ pattern: "^[A-Za-z0-9_-]{1,32}$" })),
   FEED_ALLOW_PRIVATE: Type.Optional(Type.Union([Type.Literal("true"), Type.Literal("false")])),
+  FEED_TIMEOUT: Type.Optional(Type.String()),
+  FEED_MAX_RESPONSE_BYTES: Type.Optional(Type.String()),
+  FEED_MAX_OFFER_BYTES: Type.Optional(Type.String()),
   CONNECTION_APPROVAL: Type.Optional(Type.Union([Type.Literal("manual"), Type.Literal("auto")])),
   MARKETPLACE_NAME: Type.Optional(Type.String({ maxLength: 100, pattern: "^[^\\x00-\\x1f]+$" })),
   MARKETPLACE_REGION_STATES: Type.Optional(Type.String()),
@@ -59,6 +62,8 @@ export interface Config {
   masterKeyActive: string;
   /** Libera endereços privados no cliente seguro; só com PUBLIC_URL local ou .test. */
   feedAllowPrivate: boolean;
+  /** Limites da leitura do feed (ADR-001, item 6; #44). */
+  feed: FeedLimits;
   /** Estado inicial da conexão: manual grava pending; auto grava approved (ADR-008). */
   connectionApproval: ConnectionApproval;
   marketplace: MarketplaceConfig;
@@ -71,6 +76,15 @@ export interface Config {
 }
 
 export type AuthMode = "local";
+
+export interface FeedLimits {
+  /** Prazo da leitura (conexão e resposta), em milissegundos (FEED_TIMEOUT, padrão 30s). */
+  timeoutMs: number;
+  /** Tamanho máximo da resposta do feed, em bytes (FEED_MAX_RESPONSE_BYTES, padrão 20MB). */
+  maxResponseBytes: number;
+  /** Tamanho máximo de uma oferta, em bytes (FEED_MAX_OFFER_BYTES, padrão 256KB). */
+  maxOfferBytes: number;
+}
 
 export type ConnectionApproval = "manual" | "auto";
 
@@ -201,6 +215,77 @@ function readRegion(
   };
 }
 
+const DURATION_UNITS: Record<string, number> = { ms: 1, s: 1000, m: 60_000, h: 3_600_000 };
+
+/** Duração como `30s`, `500ms`, `2m` ou `1h`, em milissegundos; null se inválida. */
+export function parseDuration(raw: string): number | null {
+  const match = /^([0-9]{1,9})(ms|s|m|h)$/.exec(raw.trim());
+  if (!match) return null;
+  return Number(match[1]) * (DURATION_UNITS[match[2] as string] as number);
+}
+
+const SIZE_UNITS: Record<string, number> = { B: 1, KB: 1024, MB: 1024 * 1024 };
+
+/** Tamanho como `256KB`, `20MB` ou `1000B`, em bytes; null se inválido. */
+export function parseSize(raw: string): number | null {
+  const match = /^([0-9]{1,9})(B|KB|MB)$/i.exec(raw.trim());
+  if (!match) return null;
+  return Number(match[1]) * (SIZE_UNITS[(match[2] as string).toUpperCase()] as number);
+}
+
+/** Uma variável com unidade, dentro dos limites; o erro diz a faixa, sem o valor. */
+function readWithUnit(
+  name: string,
+  raw: string | undefined,
+  parse: (raw: string) => number | null,
+  limits: { fallback: number; min: number; max: number; hint: string },
+  problems: string[],
+): number {
+  if (raw === undefined) return limits.fallback;
+  const value = parse(raw);
+  if (value === null || value < limits.min || value > limits.max) {
+    problems.push(`${name}: ${limits.hint}`);
+    return limits.fallback;
+  }
+  return value;
+}
+
+function readFeedLimits(env: Env, problems: string[]): FeedLimits {
+  return {
+    timeoutMs: readWithUnit(
+      "FEED_TIMEOUT",
+      env.FEED_TIMEOUT,
+      parseDuration,
+      { fallback: 30_000, min: 1000, max: 600_000, hint: "use de 1s a 10m (ex.: 30s)" },
+      problems,
+    ),
+    maxResponseBytes: readWithUnit(
+      "FEED_MAX_RESPONSE_BYTES",
+      env.FEED_MAX_RESPONSE_BYTES,
+      parseSize,
+      {
+        fallback: 20 * 1024 * 1024,
+        min: 1024,
+        max: 512 * 1024 * 1024,
+        hint: "use de 1KB a 512MB (ex.: 20MB)",
+      },
+      problems,
+    ),
+    maxOfferBytes: readWithUnit(
+      "FEED_MAX_OFFER_BYTES",
+      env.FEED_MAX_OFFER_BYTES,
+      parseSize,
+      {
+        fallback: 256 * 1024,
+        min: 1024,
+        max: 16 * 1024 * 1024,
+        hint: "use de 1KB a 16MB (ex.: 256KB)",
+      },
+      problems,
+    ),
+  };
+}
+
 /** Endereço IP ou faixa CIDR (IPv4 ou IPv6). */
 function isAddressOrRange(value: string): boolean {
   const [address = "", prefix, extra] = value.split("/");
@@ -246,6 +331,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       "FEED_ALLOW_PRIVATE: só em desenvolvimento e testes (PUBLIC_URL em localhost ou .test)",
     );
   }
+  const feed = readFeedLimits(parsed, problems);
   const trustProxy = splitList(parsed.TRUST_PROXY);
   if (trustProxy.some((entry) => !isAddressOrRange(entry))) {
     problems.push("TRUST_PROXY: use endereços IP ou faixas CIDR separados por vírgula");
@@ -271,6 +357,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     masterKeys: masterKeys.keys,
     masterKeyActive: masterKeys.active,
     feedAllowPrivate,
+    feed,
     connectionApproval: parsed.CONNECTION_APPROVAL ?? "manual",
     marketplace: { name: parsed.MARKETPLACE_NAME?.trim() || null, ...region },
     trustProxy,

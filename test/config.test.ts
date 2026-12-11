@@ -36,6 +36,7 @@ describe("loadConfig", () => {
       masterKeys: [{ id: "k1", key: masterKey }],
       masterKeyActive: "k1",
       feedAllowPrivate: false,
+      feed: { timeoutMs: 30_000, maxResponseBytes: 20 * 1024 * 1024, maxOfferBytes: 256 * 1024 },
       connectionApproval: "manual",
       marketplace: { name: null, regionStates: [], regionCities: [] },
       trustProxy: [],
@@ -197,6 +198,29 @@ describe("loadConfig", () => {
       FEED_ALLOW_PRIVATE: "true",
     });
     expect(local.feedAllowPrivate).toBe(true);
+  });
+
+  it("lê os limites do feed com unidade e recusa fora da faixa sem ecoar o valor", () => {
+    expect(
+      loadConfig({
+        ...base,
+        FEED_TIMEOUT: "10s",
+        FEED_MAX_RESPONSE_BYTES: "5MB",
+        FEED_MAX_OFFER_BYTES: "128KB",
+      }).feed,
+    ).toEqual({ timeoutMs: 10_000, maxResponseBytes: 5 * 1024 * 1024, maxOfferBytes: 128 * 1024 });
+    expect(
+      problemsOf({
+        ...base,
+        FEED_TIMEOUT: "30",
+        FEED_MAX_RESPONSE_BYTES: "1GB",
+        FEED_MAX_OFFER_BYTES: "1B",
+      }),
+    ).toEqual([
+      "FEED_TIMEOUT: use de 1s a 10m (ex.: 30s)",
+      "FEED_MAX_RESPONSE_BYTES: use de 1KB a 512MB (ex.: 20MB)",
+      "FEED_MAX_OFFER_BYTES: use de 1KB a 16MB (ex.: 256KB)",
+    ]);
   });
 
   it("TRUST_PROXY aceita endereços e faixas", () => {

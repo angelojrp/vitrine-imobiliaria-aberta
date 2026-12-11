@@ -82,6 +82,7 @@ export async function saveConnection(
     revocationEndpoint: grant.metadata.revocation_endpoint,
     revocationPending: false,
     revocationAttempts: 0,
+    revocationFailedAt: null,
     termsVersion: grant.termsVersion,
     termsAcceptedAt: grant.termsAcceptedAt,
     // Primeira leitura logo depois da conexão (a leitura do feed é da #5).
