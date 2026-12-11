@@ -1,4 +1,4 @@
-import { and, eq, gt, inArray, type SQL, sql } from "drizzle-orm";
+import { and, count, eq, gt, inArray, type SQL, sql } from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import { offers, siteConnections } from "../db/schema.js";
 import { VISIBLE_STATUSES } from "../sites/states.js";
@@ -64,4 +64,14 @@ export function visibleOffers(db: Db, extra?: SQL, rule: VisibilityRule = {}) {
     .from(offers)
     .innerJoin(siteConnections, eq(siteConnections.id, offers.siteId))
     .where(extra ? and(visibleOfferCondition(rule), extra) : visibleOfferCondition(rule));
+}
+
+/** Quantas ofertas as páginas públicas mostram agora (o contador do início do painel). */
+export async function countVisibleOffers(db: Db, rule: VisibilityRule = {}): Promise<number> {
+  const [row] = await db
+    .select({ total: count() })
+    .from(offers)
+    .innerJoin(siteConnections, eq(siteConnections.id, offers.siteId))
+    .where(visibleOfferCondition(rule));
+  return row?.total ?? 0;
 }

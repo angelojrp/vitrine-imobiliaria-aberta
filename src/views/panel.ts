@@ -14,6 +14,12 @@ export interface PanelNavItem {
   current: boolean;
 }
 
+/** Grupo do menu lateral; `label` null é o grupo solto do topo (Início). */
+export interface PanelNavGroup {
+  label: string | null;
+  items: PanelNavItem[];
+}
+
 export interface PanelLayoutView {
   title: string;
   siteName: string;
@@ -21,7 +27,10 @@ export interface PanelLayoutView {
   faviconUrl: string;
   /** Conta logada; null nas telas de entrada e ativação. */
   account: { displayName: string; username: string; roleLabel: string } | null;
-  nav: PanelNavItem[];
+  /** Menu lateral em grupos (Conexões, Administração); só com sessão. */
+  nav: PanelNavGroup[];
+  /** Link "Ver a vitrine" do fim do menu. */
+  storefrontUrl: string;
   /** Token de CSRF da sessão (formulário de sair e demais formulários). */
   csrf: string | null;
 }
@@ -32,12 +41,40 @@ export interface PanelChrome {
   faviconUrl: string;
 }
 
-const NAV: { label: string; url: string; allowed: (role: Role) => boolean }[] = [
-  { label: "Início", url: "/painel", allowed: () => true },
-  { label: "Sites", url: "/painel/sites", allowed: (r) => hasPermission(r, "sites:read") },
-  { label: "Contas", url: "/painel/contas", allowed: (r) => hasPermission(r, "accounts:manage") },
-  { label: "Auditoria", url: "/painel/auditoria", allowed: (r) => hasPermission(r, "audit:read") },
+interface NavEntry {
+  label: string;
+  url: string;
+  allowed: (role: Role) => boolean;
+}
+
+/** Menu do painel. Só muda a navegação: cada rota continua conferindo a permissão. */
+const NAV: { label: string | null; entries: NavEntry[] }[] = [
+  { label: null, entries: [{ label: "Início", url: "/painel", allowed: () => true }] },
+  {
+    label: "Conexões",
+    entries: [
+      { label: "Sites", url: "/painel/sites", allowed: (r) => hasPermission(r, "sites:read") },
+    ],
+  },
+  {
+    label: "Administração",
+    entries: [
+      {
+        label: "Contas",
+        url: "/painel/contas",
+        allowed: (r) => hasPermission(r, "accounts:manage"),
+      },
+      {
+        label: "Auditoria",
+        url: "/painel/auditoria",
+        allowed: (r) => hasPermission(r, "audit:read"),
+      },
+    ],
+  },
 ];
+
+/** Vitrine pública, para onde o menu aponta em "Ver a vitrine". */
+export const STOREFRONT_URL = "/";
 
 export function buildLayout(
   chrome: PanelChrome,
@@ -61,14 +98,20 @@ export function buildLayout(
       : null,
     // A tela esconde o que o papel não pode fazer; quem decide é o servidor.
     nav: account
-      ? NAV.filter((item) => item.allowed(account.role)).map((item) => ({
-          label: item.label,
-          url: item.url,
-          current:
-            item.url === currentPath ||
-            (item.url !== "/painel" && currentPath.startsWith(`${item.url}/`)),
-        }))
+      ? NAV.map((group) => ({
+          label: group.label,
+          items: group.entries
+            .filter((item) => item.allowed(account.role))
+            .map((item) => ({
+              label: item.label,
+              url: item.url,
+              current:
+                item.url === currentPath ||
+                (item.url !== "/painel" && currentPath.startsWith(`${item.url}/`)),
+            })),
+        })).filter((group) => group.items.length > 0)
       : [],
+    storefrontUrl: STOREFRONT_URL,
     csrf,
   };
 }
@@ -91,6 +134,66 @@ const DATE_FORMAT = new Intl.DateTimeFormat("pt-BR", {
 /** Data e hora em UTC, como o painel mostra (ex.: 10/12/2026 21:05 UTC). */
 export function formatDate(date: Date | null): string | null {
   return date ? `${DATE_FORMAT.format(date).replace(",", "")} UTC` : null;
+}
+
+const BRASILIA_FORMAT = new Intl.DateTimeFormat("pt-BR", {
+  timeZone: "America/Sao_Paulo",
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+/** Data e hora no horário de Brasília (ex.: 10/12/2026 18:05), sem sufixo de fuso. */
+export function formatBrasilia(date: Date): string {
+  return BRASILIA_FORMAT.format(date).replace(",", "");
+}
+
+/**
+ * Um instante para o painel: o texto relativo (ex.: "há 3 h") vai na tela, e a data
+ * completa no horário de Brasília vai em `title`. `iso` (UTC) vai em `datetime`, então
+ * o valor exato continua disponível e a auditoria segue em UTC.
+ */
+export interface TimeView {
+  iso: string;
+  relative: string;
+  title: string;
+}
+
+/** Há quanto tempo (ex.: "há 3 dias"). */
+export function formatAge(from: Date, now: Date): string {
+  const minutes = Math.max(0, Math.floor((now.getTime() - from.getTime()) / 60_000));
+  if (minutes < 1) return "agora";
+  if (minutes < 60) return `há ${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `há ${hours} h`;
+  const days = Math.floor(hours / 24);
+  return days === 1 ? "há 1 dia" : `há ${days} dias`;
+}
+
+export function timeView(date: Date | null, now: Date): TimeView | null {
+  return date
+    ? {
+        iso: date.toISOString(),
+        relative: formatAge(date, now),
+        title: `${formatBrasilia(date)} (horário de Brasília)`,
+      }
+    : null;
+}
+
+/** Saudação pela hora em Brasília. */
+export function greeting(now: Date): string {
+  const hour = Number(
+    new Intl.DateTimeFormat("pt-BR", {
+      timeZone: "America/Sao_Paulo",
+      hour: "2-digit",
+      hour12: false,
+    }).format(now),
+  );
+  if (hour >= 5 && hour < 12) return "Bom dia";
+  if (hour >= 12 && hour < 18) return "Boa tarde";
+  return "Boa noite";
 }
 
 export interface AccountRowView {
