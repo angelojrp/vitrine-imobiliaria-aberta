@@ -346,12 +346,22 @@ button:hover,
   background: var(--color-primary-soft);
 }
 
-.site-nav .button {
+/* O link de anúncio continua botão, inclusive ativo (em /conectar) e com o cursor em cima:
+   texto claro sempre sobre a primária, nunca sobre a primária suave do item ativo. */
+.site-nav .button,
+.site-nav .button[aria-current="page"] {
   color: var(--color-primary-contrast);
+  background: var(--color-primary);
+}
+
+.site-nav .button[aria-current="page"] {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 
 .site-nav .button:hover {
   color: var(--color-primary-contrast);
+  background: color-mix(in srgb, var(--color-primary) 85%, #000000);
 }
 
 /* ── Rodapé ─────────────────────────────────────────────────────────────── */
