@@ -9,7 +9,10 @@ import type { Keyring } from "./crypto/keyring.js";
 import type { Db } from "./db/client.js";
 import { LOG_SERIALIZERS } from "./logger.js";
 import type { SafeFetch } from "./net/safe-fetch.js";
-import { DEFAULT_SITE_STALE_AFTER_MS } from "./offers/visibility.js";
+import {
+  DEFAULT_AVAILABILITY_MAX_AGE_MS,
+  DEFAULT_SITE_STALE_AFTER_MS,
+} from "./offers/visibility.js";
 import { panelCookieNames } from "./routes/panel/context.js";
 import { panelRoutes } from "./routes/panel/index.js";
 import { connectionStatusRoutes } from "./routes/public/connection-status.js";
@@ -21,7 +24,7 @@ import { offerRoutes } from "./routes/public/offer.js";
 import { searchRoutes } from "./routes/public/search.js";
 import { seoRoutes } from "./routes/public/seo.js";
 import { themeRoutes } from "./routes/public/theme.js";
-import { CityList } from "./search/query.js";
+import { CityList, HomeOfferList } from "./search/query.js";
 import { Csrf } from "./security/csrf.js";
 import { registerSecurityHeaders } from "./security/headers.js";
 import { Sitemap } from "./seo/sitemap.js";
@@ -44,7 +47,7 @@ export interface ConnectionDependencies {
   siteStaleAfterMs?: number;
   /** AVAILABILITY_MAX_AGE: a regra de visibilidade esconde a oferta com disponibilidade velha (#6). */
   availabilityMaxAgeMs?: number;
-  /** Validade da lista de municípios em memória (ms); sem ela, a lista é lida a cada pedido. */
+  /** Validade em memória (ms) da lista de municípios e das ofertas do início; sem ela, lidas a cada pedido. */
   cityListCacheMs?: number;
   /** Relógio (testes). */
   now?: () => Date;
@@ -64,6 +67,8 @@ export interface PanelDependencies {
   approval?: ConnectionApproval;
   /** SITE_STALE_AFTER, para o painel dizer que as ofertas de um site parado sumiram. */
   siteStaleAfterMs?: number;
+  /** AVAILABILITY_MAX_AGE, para o contador "ofertas na vitrine" usar a mesma regra das páginas públicas. */
+  availabilityMaxAgeMs?: number;
   /** Relógio (testes). */
   now?: () => Date;
 }
@@ -147,6 +152,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
 
   const connections = deps.connections;
   let cities: CityList | null = null;
+  let homeOffers: HomeOfferList | null = null;
   const availability = connections
     ? resolveMarketplace({
         publicUrl: connections.publicUrl,
@@ -302,6 +308,12 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
       ...(clock ? { now: clock() } : {}),
     });
     cities = new CityList(connections.db, visibility, connections.cityListCacheMs ?? 0);
+    homeOffers = new HomeOfferList(
+      connections.db,
+      visibility,
+      presentation.home.recentLimit,
+      connections.cityListCacheMs ?? 0,
+    );
     await app.register(searchRoutes, {
       db: connections.db,
       engine,
@@ -337,7 +349,13 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
       sitemap,
     });
   }
-  await app.register(homeRoutes, { engine, presentation, pageContext, cities });
+  await app.register(homeRoutes, {
+    engine,
+    presentation,
+    pageContext,
+    cities,
+    offers: homeOffers,
+  });
   if (panel && csrf) {
     await app.register(panelRoutes, {
       db: panel.db,
@@ -351,6 +369,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
       now: panelNow,
       approval: panel.approval ?? "manual",
       siteStaleAfterMs: panel.siteStaleAfterMs ?? DEFAULT_SITE_STALE_AFTER_MS,
+      availabilityMaxAgeMs: panel.availabilityMaxAgeMs ?? DEFAULT_AVAILABILITY_MAX_AGE_MS,
       revocation: panel.safeFetch
         ? {
             db: panel.db,

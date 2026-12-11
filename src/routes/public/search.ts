@@ -15,6 +15,7 @@ import {
 import {
   type CityList,
   type CityRef,
+  countSearchOffers,
   findCityByCode,
   findCityBySlug,
   hasVisibleOffers,
@@ -79,7 +80,11 @@ export async function searchRoutes(app: FastifyInstance, options: SearchRouteOpt
     const cursor = decodeCursor(parsed.cursor, sort);
     const rule = visibility();
 
-    const page = await searchOffers(db, { criteria, sort, cursor, rule });
+    // O total usa as mesmas condições, sem cursor; corre junto com a página.
+    const [page, total] = await Promise.all([
+      searchOffers(db, { criteria, sort, cursor, rule }),
+      countSearchOffers(db, criteria, rule),
+    ]);
     const suggestions: SearchPage["rows"] =
       page.rows.length === 0 && criteria.q && cursor === null
         ? await suggestOffers(db, criteria, rule)
@@ -108,10 +113,14 @@ export async function searchRoutes(app: FastifyInstance, options: SearchRouteOpt
       city: city ? { code: city.code, name: city.name, state: city.state } : null,
       cities: await cities.list(),
       results: page.rows,
+      total,
       suggestions,
       prevUrl:
         page.prev !== null || (cursor !== null && page.rows.length === 0) ? link(page.prev) : null,
       nextUrl: page.next !== null ? link(page.next) : null,
+      basePath: path.basePath,
+      omit,
+      explicitSort: parsed.sort,
       heading: searchHeading(criteria, city),
       seo: { noindex, ...(canonicalUrl ? { canonicalUrl } : {}) },
     });

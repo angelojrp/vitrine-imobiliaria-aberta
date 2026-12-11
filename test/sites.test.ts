@@ -253,8 +253,8 @@ describe("moderação no painel", () => {
     expect(list.statusCode).toBe(200);
     expect(list.body).toContain(new URL(pending.origin).host);
     expect(list.body).toContain(new URL(approved.origin).host);
-    expect(list.body).toContain("Aguardando aprovação (1)");
-    expect(list.body).toContain("Aprovada (1)");
+    expect(list.body).toContain('Aguardando aprovação <span class="tab-count">(1)</span>');
+    expect(list.body).toContain('Aprovada <span class="tab-count">(1)</span>');
 
     const onlyPending = await operator.browser.get("/painel/sites?estado=pendentes");
     expect(onlyPending.body).toContain(new URL(pending.origin).host);

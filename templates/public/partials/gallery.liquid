@@ -1,13 +1,30 @@
 {%- if photos.size > 0 %}
+{%- assign shown = photos | slice: 0, 3 %}
 <section class="gallery" aria-label="Fotos do imóvel">
-  <ul class="gallery-list">
-    {%- for photo in photos %}
-    <li>
+  <div class="gallery-mosaic gallery-mosaic-{{ shown.size }}">
+    {%- for photo in shown %}
+    <figure class="gallery-tile{% if forloop.first %} gallery-tile-main{% endif %}">
       <img src="{{ photo.url }}" alt="{{ photo.alt }}"
         {%- if photo.width and photo.height %} width="{{ photo.width }}" height="{{ photo.height }}"{% endif %}
         loading="lazy" decoding="async" referrerpolicy="no-referrer">
-    </li>
+    </figure>
     {%- endfor %}
-  </ul>
+    {%- if photos.size > 3 %}
+    <a class="button button-secondary gallery-more" href="#galeria-completa">Ver {{ photos.size }} fotos</a>
+    {%- endif %}
+  </div>
+  {%- comment %}No celular o mosaico some e todas as fotos viram uma faixa de rolagem horizontal com scroll-snap (sem script). Com até três fotos, a lista só aparece no celular.{% endcomment %}
+  <div class="gallery-full{% if photos.size <= 3 %} gallery-full-short{% endif %}"{% if photos.size > 3 %} id="galeria-completa"{% endif %} tabindex="-1">
+    <h2 class="visually-hidden">Todas as fotos ({{ photos.size }})</h2>
+    <ul class="gallery-list">
+      {%- for photo in photos %}
+      <li>
+        <img src="{{ photo.url }}" alt="{{ photo.alt }}"
+          {%- if photo.width and photo.height %} width="{{ photo.width }}" height="{{ photo.height }}"{% endif %}
+          loading="lazy" decoding="async" referrerpolicy="no-referrer">
+      </li>
+      {%- endfor %}
+    </ul>
+  </div>
 </section>
 {%- endif %}

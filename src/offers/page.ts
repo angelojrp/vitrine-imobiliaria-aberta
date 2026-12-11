@@ -2,6 +2,7 @@ import { and, eq, gte, lte, sql } from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import {
   type ConnectionStatus,
+  municipalities,
   type OfferStatus,
   offers,
   type PropertyType,
@@ -19,6 +20,9 @@ export interface OfferPageRow {
   siteBaseUrl: string;
   advertiser: unknown;
   connectionStatus: ConnectionStatus;
+  type: PropertyType;
+  /** Município resolvido (tabela do IBGE), para a trilha da página; null sem ele. */
+  city: { name: string; state: string; slug: string } | null;
 }
 
 /**
@@ -63,11 +67,15 @@ export async function findOfferBySlug(
       siteBaseUrl: siteConnections.baseUrl,
       advertiser: siteConnections.advertiser,
       connectionStatus: siteConnections.status,
+      cityName: municipalities.name,
+      cityState: sql<string | null>`${municipalities.state}::text`,
+      citySlug: municipalities.slug,
       // A mesma regra das demais consultas públicas (src/offers/visibility.ts).
       visible: sql<boolean>`${visibleOfferCondition(rule)}`,
     })
     .from(offers)
     .innerJoin(siteConnections, eq(siteConnections.id, offers.siteId))
+    .leftJoin(municipalities, eq(municipalities.code, offers.cityCode))
     .where(
       and(gte(sql`${offers.id}`, sql`${low}::uuid`), lte(sql`${offers.id}`, sql`${high}::uuid`)),
     )
@@ -76,7 +84,11 @@ export async function findOfferBySlug(
   if (row.status === "removed" || row.payload === null) {
     return { kind: "gone", cityCode: row.cityCode, type: row.type };
   }
-  const { visible, cityCode: _city, type: _type, ...found } = row;
+  const { visible, cityCode: _city, cityName, cityState, citySlug, ...found } = row;
   if (!visible) return { kind: "hidden" };
-  return { kind: "found", row: { ...found, payload: row.payload } };
+  const city =
+    cityName !== null && cityState !== null && citySlug !== null
+      ? { name: cityName, state: cityState, slug: citySlug }
+      : null;
+  return { kind: "found", row: { ...found, city, payload: row.payload } };
 }

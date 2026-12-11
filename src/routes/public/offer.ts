@@ -58,6 +58,8 @@ export async function offerRoutes(app: FastifyInstance, options: OfferRouteOptio
       advertiser: row.advertiser,
       siteBaseUrl: row.siteBaseUrl,
       sourceUpdatedAt: row.sourceUpdatedAt,
+      type: row.type,
+      city: row.city,
     });
     // Payload sem o mínimo para exibir: tratado como oferta que não existe.
     if (!offer) return reply.callNotFound();

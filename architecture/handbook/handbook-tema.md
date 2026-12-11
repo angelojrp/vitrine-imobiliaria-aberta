@@ -2,7 +2,7 @@
 
 Guia prático para os templates públicos, o tema embutido, os modelos de visão e a criação de temas por quem opera uma vitrine. Fonte normativa: [`../blueprint/blueprint-tema.yaml`](../blueprint/blueprint-tema.yaml). Leia este handbook **antes** de mexer em `templates/public/`, `assets/` ou `src/views/`, ou de criar um tema.
 
-> **Status:** a #6 subiu a API para 1.3, com a busca (`search`, os partials `offer-card` e `pagination` e os filtros no `search-form`). A #7 subiu a API para 1.2, com a página da oferta (`offer`, `gone` e os partials `gallery` e `contact`). A #33 subiu a API para 1.1, com as páginas de conexão dos sites (`connect`, `connect-redirect`, `connect-result`) e as páginas legais do tema (`templates/legal/`). A #9 implementou a versão 1.0 da API do tema: `theme.json` validado (`src/theme/identity.ts`), conferência de `themeApi`, `/tema.css`, `/tema/*` e `/assets/*` isolados, os filtros, o tema padrão (`templates/public/` e `assets/`) e o teste que compara `page` e `home` com o catálogo. O guia para quem opera a vitrine é [Como criar e manter um tema](../../docs/tema.md).
+> **Status:** a #60 trouxe os ajustes do celular (menu e filtros em `<details>`, faixa de fotos com `scroll-snap` e barra fixa de contato, sem JavaScript). A #61 completou a API 1.4 com as ofertas recentes, o destaque e os tipos no início, o total e a trilha da busca e da oferta, a contagem de fotos do cartão e o `home.recentLimit` do `theme.json`. A #59 trouxe a página da oferta da 1.4 (mosaico de fotos, fatos-chave, "Quanto custa por mês", condições com ícone, localização com a frase da precisão e contato fixo na rolagem). A #58 trouxe a busca da 1.4 (filtros em cartão, chips, cartão de oferta com estado sem foto, paginação com texto central). A #57 abriu a API 1.4 (épico #55): o tema padrão segue a identidade visual do Imobiliária Aberta (Figtree, tokens com derivadas por `color-mix()`, cabeçalho com faixa, rodapé escuro, componentes e o destaque do início), e `home.cities` ganhou `code`. A #6 subiu a API para 1.3, com a busca (`search`, os partials `offer-card` e `pagination` e os filtros no `search-form`). A #7 subiu a API para 1.2, com a página da oferta (`offer`, `gone` e os partials `gallery` e `contact`). A #33 subiu a API para 1.1, com as páginas de conexão dos sites (`connect`, `connect-redirect`, `connect-result`) e as páginas legais do tema (`templates/legal/`). A #9 implementou a versão 1.0 da API do tema: `theme.json` validado (`src/theme/identity.ts`), conferência de `themeApi`, `/tema.css`, `/tema/*` e `/assets/*` isolados, os filtros, o tema padrão (`templates/public/` e `assets/`) e o teste que compara `page` e `home` com o catálogo. O guia para quem opera a vitrine é [Como criar e manter um tema](../../docs/tema.md).
 
 ---
 
@@ -63,19 +63,29 @@ Páginas da oferta (1.2, [ADR-004](../../docs/adr/adr-004-urls-canonica-e-indexa
 
 | Template | Recebe | Cuidados |
 | --- | --- | --- |
-| `offer.liquid` | `page`, `offer` | Trate `null` em tudo que é opcional (descrição, características, fotos, `responsible`, coordenadas). `offer.location` já vem na precisão informada: mostre só o que vier, sem montar endereço. Sem `offer.responsible`, mostre `offer.advertiser` |
-| `gone.liquid` | `page`, `gone` | Responde `410`. Mostre o link `gone.searchUrl`; `cityUrl` e `typeUrl` podem ser `null` |
-| `partials/gallery.liquid` | `photos`, `title` | Foto direto do site do corretor, com `loading="lazy"` e `width`/`height` quando existirem |
-| `partials/contact.liquid` | `offer` | Só `offer.contact` e `offer.advertiser`: nunca formulário nem número da vitrine |
+| `offer.liquid` | `page`, `offer` | (1.4, #61) A trilha vem pronta em `offer.breadcrumbs` (Início › município › tipo › título). Trate `null` em tudo que é opcional (descrição, características, fotos, `responsible`, coordenadas). `offer.location` já vem na precisão informada: mostre só o que vier, sem montar endereço, e diga até onde o anunciante informou (`offer.location.precision`). Sem `offer.responsible`, mostre `offer.advertiser`. (1.4) Bloco sem dado não aparece, nem o título: sem condomínio e sem IPTU, nada de "Quanto custa por mês". O total mensal é somado no template com `offer.condoFeeCents`, `offer.iptuMonthlyCents` e, no aluguel (`offer.purpose == "rent"`), `offer.priceCents`; mostre o aviso de que os valores são do anunciante |
+| `gone.liquid` | `page`, `gone` | Responde `410`. Mostre o link `gone.searchUrl`; `cityUrl` e `typeUrl` podem ser `null`. (1.4) Mesmo visual da página da oferta |
+| `partials/gallery.liquid` | `photos`, `title` | Foto direto do site do corretor, com `loading="lazy"` e `width`/`height` quando existirem. (1.4) Mosaico com a principal e duas menores; o botão "Ver N fotos" é uma âncora (`#galeria-completa`), sem script. (1.4, #60) No celular o mosaico some e a lista completa rola na horizontal com `scroll-snap`; a lista é sempre renderizada (com até três fotos leva `gallery-full-short`) |
+| `partials/contact.liquid` | `offer` | Só `offer.contact` e `offer.advertiser`: nunca formulário nem número da vitrine. (1.4) Fixo na rolagem; o selo "Disponível" só com `offer.availabilityCheckedAtLabel`. (1.4, #60) No celular há também a barra fixa `contact-bar` (preço, responsável, WhatsApp); o CSS reserva espaço no fim da página, então não a remova ao sobrescrever sem tirar o `body:has(.contact-bar)` |
+
+Início (1.4, #57):
+
+| Template | Recebe | Cuidados |
+| --- | --- | --- |
+| `home.liquid` | `page`, `home` | O destaque procura a imagem opcional `static/inicio.webp` e depois `static/inicio.jpg` com `asset_url` (vazio quando não existe); a imagem é decorativa (`alt=""`). Os municípios vêm em cartões com `offerCount`. (1.4, #61) Sem a imagem, o destaque mostra `home.featured` (pode ser `null`) com o `partials/offer-card`; `home.recentOffers` pode trazer a mesma oferta do destaque, então compare `offer.url` para não repetir. `home.types` traz `label`, `offerCount` e a `url` pronta da busca. Seção sem dado não aparece |
+| `partials/search-form.liquid` com `home` | `page`, `home` | Formulário do destaque: texto (só com `page.search.textEnabled`), finalidade (`finalidade` vazio, `venda` ou `aluguel`), `tipo` (lista fixa do ADR-004), `municipio` (`home.cities[].code`, só quando há municípios) e `preco_max` |
+| `partials/header.liquid` | `page` | (1.4, #60) O menu é um `<details class="nav-menu">` com o botão "Menu", sem script; a partir de 52rem o CSS mostra a lista direto (`::details-content`). Faixa com `page.site.tagline` (só quando existe), menu com `aria-current="page"` comparando `page.nav.currentPath` e o link "Anuncie seu imóvel" só com `page.nav.connectUrl` |
+| `partials/footer.liquid` | `page` | Grupos operador, corretores e legal; um grupo sem link não aparece. O selo só com `page.site.madeWithBadge` |
 
 Busca (1.3, [ADR-004](../../docs/adr/adr-004-urls-canonica-e-indexacao.md)): o mesmo `search.liquid` atende `/busca` e `/<uf>/<municipio>[/<tipo>]`.
 
 | Template | Recebe | Cuidados |
 | --- | --- | --- |
-| `search.liquid` | `page`, `search` | Funciona sem JavaScript: os filtros são um `GET` comum. Trate `search.isEmpty` (mostre `search.suggestions`, se houver, e um caminho de volta) e `null` em `search.filters`. Respeite `page.search.textEnabled` no campo de texto |
-| `partials/search-form.liquid` | `page` e, na busca, `search` | Sem `search`, mostra só o campo de texto (início). Com `search`, os filtros de município, tipo, finalidade, preço e ordenação, com os nomes de campo `q`, `municipio`, `tipo`, `finalidade`, `preco_min`, `preco_max` e `ordem` |
-| `partials/offer-card.liquid` | `offer` (um `OfferCard`) | O link é `offer.url`; `neighborhood`, `bedrooms`, `builtArea` e `photo` podem ser `null` |
-| `partials/pagination.liquid` | `pagination` | Só `prevUrl` e `nextUrl`, já prontos e com os filtros; o cursor é opaco, não monte a URL à mão |
+| `search.liquid` | `page`, `search` | Funciona sem JavaScript: os filtros são um `GET` comum. Trate `search.isEmpty` (mostre `search.suggestions`, se houver, e um caminho de volta) e `null` em `search.filters`. Respeite `page.search.textEnabled` no campo de texto. (1.4) Mostre os filtros ativos com `search.activeFilters`: cada `removeUrl` já mantém os outros filtros, não monte a URL à mão. (1.4, #60) O formulário fica num `<details class="filters-panel">` com o botão "Filtros (N)" (`search.activeFilters.size`). A ordenação (`ordem`) pode ficar fora do `<form>` se usar o atributo `form` do formulário dos filtros. (1.4, #61) `search.total` conta todas as páginas; `search.breadcrumbs` vai no `partials/breadcrumbs` |
+| `partials/search-form.liquid` | `page` e, na busca, `search` e `sortOutside` | Sem `search` e sem `home`, mostra só o campo de texto. Com `search`, os filtros de município, tipo, finalidade, preço e ordenação no formulário `filtros-busca`, com os nomes de campo `q`, `municipio`, `tipo`, `finalidade`, `preco_min`, `preco_max` e `ordem`. (1.4, #58) Com `sortOutside: true`, a ordenação sai do partial: o `search.liquid` embutido a mostra acima da grade, ligada ao formulário pelo atributo `form="filtros-busca"`, e só passa `sortOutside` quando há resultados (sem a barra, a ordem escolhida se perderia ao mudar um filtro) |
+| `partials/breadcrumbs.liquid` | `breadcrumbs` (`search.breadcrumbs` ou `offer.breadcrumbs`) | (1.4, #61) Use o `name` e a `url` prontos; o item com `url` `null` é a página atual e leva `aria-current="page"`. Com um item só, não desenhe a trilha |
+| `partials/offer-card.liquid` | `offer` (um `OfferCard`) | O link é `offer.url`; `neighborhood`, `bedrooms`, `builtArea` e `photo` podem ser `null`. (1.4, #61) `photoCount` é o número de fotos; o embutido mostra "N fotos" com mais de uma. (1.4) Sem `photo`, mostre o estado "sem foto" com a mesma proporção da foto, para os cartões terem a mesma altura; `offer.type` escolhe o ícone e `offer.purpose == "rent"` pede o "/mês". Anunciante e data ficam na página da oferta |
+| `partials/pagination.liquid` | `pagination` | `prevUrl` e `nextUrl`, já prontos e com os filtros; o cursor é opaco, não monte a URL à mão. (1.4) `label` é o texto do centro (não há número de página) |
 
 `page.nav.connectUrl` é `/conectar` quando a conexão está disponível e `null` quando não está; o rodapé embutido só mostra o link quando ele existe.
 
@@ -111,6 +121,19 @@ Filtros: `{{ "logo.webp" | asset_url }}` → `/tema/logo.webp?v=…` (vazio se o
 ---
 
 ## 6. Acessibilidade e qualidade
+
+Tokens e componentes do tema padrão (`assets/base.css`, 1.4):
+
+- **Cores:** as cinco do `theme.json` (`--color-primary`, `--color-primary-contrast`, `--color-accent`, `--color-background`, `--color-text`) e as derivadas por `color-mix(in srgb, …)`: `--color-surface`, `--color-border`, `--color-control-border`, `--color-text-muted`, `--color-primary-soft`, `--color-ok-text`/`--color-ok-bg`, `--color-warning-text`/`--color-warning-bg` e as do rodapé. `/tema.css` sobrescreve só as cinco; as derivadas acompanham.
+- **Forma:** `--radius: 0`, `--border` de 1 px, `--shadow: none`, `--focus-ring` de 3 px na cor de destaque.
+- **Fonte:** Figtree em `assets/fonts/figtree.woff2` (OFL), servida pela vitrine, com `system-ui` de reserva.
+- **Componentes:** `button`/`.button` e `.button-secondary` (44 px), `.badge` (`-primary`, `-ok`, `-warning`), `.chip` (filtro ativo), `.field` (rótulo e campo) e `.card`.
+
+- **Celular (#60):** confira 360 e 390 px; alvos de toque com pelo menos 44 px (`--control-height`); menus, filtros e galeria funcionam sem JavaScript (`<details>`, `scroll-snap`); elementos fixos reservam espaço no fim da página.
+
+**Faça:** use os tokens e os componentes nas telas novas; ao criar ou mudar uma derivada, mude a fórmula também em `src/theme/derived.ts` (o teste compara com o `:root`), acrescente o par de contraste lá e dê a ela um valor sem `color-mix()` no bloco `@supports not (color: color-mix(...))`. Elemento que depende de `:has()` precisa de alternativa sem ele (o foco do cartão e o espaço da barra de contato têm).
+
+**Não faça:** cor fixa em hexadecimal fora do `:root` (ela não acompanha o `theme.json`), sombra ou canto arredondado no tema padrão, fonte de outra origem.
 
 - Contraste WCAG AA. Se as cores do `theme.json` reprovam, o log avisa.
 - Foco visível, rótulos em todos os campos, ordem de tabulação lógica.

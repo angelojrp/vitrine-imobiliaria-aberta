@@ -1,37 +1,61 @@
 <footer class="site-footer">
   <div class="container">
-    {%- if page.site.footer.text %}
-    <p>{{ page.site.footer.text }}</p>
-    {%- endif %}
-    {%- if page.site.operator.name or page.site.operator.email or page.site.operator.whatsappUrl or page.site.operator.url %}
-    <address>
-      {%- if page.site.operator.name %}<span>{{ page.site.operator.name }}</span>{% endif %}
-      {%- if page.site.operator.email %} <a href="mailto:{{ page.site.operator.email }}">{{ page.site.operator.email }}</a>{% endif %}
-      {%- if page.site.operator.whatsappUrl %} <a href="{{ page.site.operator.whatsappUrl }}" rel="noopener">WhatsApp</a>{% endif %}
-      {%- if page.site.operator.url %} <a href="{{ page.site.operator.url }}" rel="noopener">Site do operador</a>{% endif %}
-    </address>
-    {%- endif %}
-    {%- if page.site.footer.links.size > 0 or page.site.legal.privacyUrl or page.site.legal.termsUrl or page.site.legal.adhesionTermsUrl or page.nav.connectUrl %}
-    <ul class="footer-links">
-      {%- for link in page.site.footer.links %}
-      <li><a href="{{ link.url }}">{{ link.label }}</a></li>
-      {%- endfor %}
-      {%- if page.site.legal.privacyUrl %}
-      <li><a href="{{ page.site.legal.privacyUrl }}">Política de privacidade</a></li>
+    <div class="footer-groups">
+      <section class="footer-group" aria-labelledby="rodape-operador">
+        <h2 class="footer-title" id="rodape-operador">{% if page.site.operator.name %}{{ page.site.operator.name }}{% else %}{{ page.site.name }}{% endif %}</h2>
+        {%- if page.site.footer.text %}
+        <p>{{ page.site.footer.text }}</p>
+        {%- endif %}
+        {%- if page.site.operator.email or page.site.operator.whatsappUrl or page.site.operator.url or page.site.footer.links.size > 0 %}
+        <address>
+          <ul class="footer-links">
+            {%- if page.site.operator.email %}
+            <li><a href="mailto:{{ page.site.operator.email }}">{{ page.site.operator.email }}</a></li>
+            {%- endif %}
+            {%- if page.site.operator.whatsappUrl %}
+            <li><a href="{{ page.site.operator.whatsappUrl }}" rel="noopener">WhatsApp</a></li>
+            {%- endif %}
+            {%- if page.site.operator.url %}
+            <li><a href="{{ page.site.operator.url }}" rel="noopener">Site do operador</a></li>
+            {%- endif %}
+            {%- for link in page.site.footer.links %}
+            <li><a href="{{ link.url }}">{{ link.label }}</a></li>
+            {%- endfor %}
+          </ul>
+        </address>
+        {%- endif %}
+      </section>
+      {%- if page.nav.connectUrl or page.site.legal.adhesionTermsUrl %}
+      <section class="footer-group" aria-labelledby="rodape-corretores">
+        <h2 class="footer-title" id="rodape-corretores">Para corretores</h2>
+        <ul class="footer-links">
+          {%- if page.nav.connectUrl %}
+          <li><a href="{{ page.nav.connectUrl }}">Conecte o site da sua imobiliária</a></li>
+          {%- endif %}
+          {%- if page.site.legal.adhesionTermsUrl %}
+          <li><a href="{{ page.site.legal.adhesionTermsUrl }}">Termo de adesão</a></li>
+          {%- endif %}
+        </ul>
+      </section>
       {%- endif %}
-      {%- if page.site.legal.termsUrl %}
-      <li><a href="{{ page.site.legal.termsUrl }}">Termos de uso</a></li>
+      {%- if page.site.legal.privacyUrl or page.site.legal.termsUrl %}
+      <section class="footer-group" aria-labelledby="rodape-legal">
+        <h2 class="footer-title" id="rodape-legal">Legal</h2>
+        <ul class="footer-links">
+          {%- if page.site.legal.privacyUrl %}
+          <li><a href="{{ page.site.legal.privacyUrl }}">Política de privacidade</a></li>
+          {%- endif %}
+          {%- if page.site.legal.termsUrl %}
+          <li><a href="{{ page.site.legal.termsUrl }}">Termos de uso</a></li>
+          {%- endif %}
+        </ul>
+      </section>
       {%- endif %}
-      {%- if page.nav.connectUrl %}
-      <li><a href="{{ page.nav.connectUrl }}">Conecte o site da sua imobiliária</a></li>
-      {%- endif %}
-      {%- if page.site.legal.adhesionTermsUrl %}
-      <li><a href="{{ page.site.legal.adhesionTermsUrl }}">Termo de adesão</a></li>
-      {%- endif %}
-    </ul>
-    {%- endif %}
+    </div>
     {%- if page.site.madeWithBadge %}
-    <p class="made-with">Feita com Imobiliária Aberta. Esta vitrine é independente e não é um site oficial do projeto.</p>
+    <div class="footer-bottom">
+      <p class="made-with"><span class="badge">Feita com Imobiliária Aberta</span> Esta vitrine é independente e não é um site oficial do projeto.</p>
+    </div>
     {%- endif %}
   </div>
 </footer>

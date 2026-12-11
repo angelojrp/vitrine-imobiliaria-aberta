@@ -27,7 +27,7 @@ docker compose restart web
 
 ```json
 {
-  "themeApi": "1.3",
+  "themeApi": "1.4",
   "name": "Imóveis do Vale Fictício",
   "tagline": "Ofertas das imobiliárias do Vale Fictício num só lugar",
   "colors": {
@@ -62,14 +62,14 @@ docker compose restart web
 
 | Campo | O que é | Regras |
 | --- | --- | --- |
-| `themeApi` | Versão da API do tema para a qual o tema foi feito | Obrigatório. Hoje, `"1.3"` (um tema `"1.0"`, `"1.1"` ou `"1.2"` continua valendo) |
+| `themeApi` | Versão da API do tema para a qual o tema foi feito | Obrigatório. Hoje, `"1.4"` (um tema `"1.0"` a `"1.3"` continua valendo) |
 | `name` | Nome da vitrine, no cabeçalho, no título das páginas e no `alt` do logo | Até 60 caracteres |
-| `tagline` | Chamada da vitrine, usada na descrição das páginas | Até 160 |
+| `tagline` | Chamada da vitrine, usada na descrição das páginas e na faixa do topo do tema padrão | Até 160 |
 | `colors` | `primary` (links e botões), `primaryContrast` (texto dos botões), `accent` (indicador de foco), `background` e `text` | `#rrggbb`. Pode informar só algumas |
 | `logo` | Arquivo em `static/` | `png`, `webp` ou `svg` |
 | `favicon` | Arquivo em `static/` | `ico`, `png` ou `svg`. Sem ele, vale o favicon padrão |
 | `stylesheet` | CSS próprio em `static/`, carregado depois do CSS base | `css` |
-| `home` | `title` (até 120) e `intro` (até 600) da página inicial | |
+| `home` | `title` (até 120) e `intro` (até 600) da página inicial; `recentLimit` (1.4): quantas ofertas recentes o início mostra, de 0 a 24 (padrão 6; 0 desliga a seção) | |
 | `footer` | `text` (até 300) e até 10 `links` com `label` e `url` | |
 | `operator` | Contatos de quem opera a vitrine: `name`, `email`, `whatsapp` (telefone com DDI) e `url` | Aparecem no rodapé |
 | `legal` | `privacyUrl` e `termsUrl`: política de privacidade e termos de uso. `adhesionTermsUrl` e `adhesionTermsVersion`: termo de adesão que o corretor aceita em `/conectar` e a versão dele | Sem eles, os links não aparecem, e sem política, termo e versão a conexão de sites fica indisponível ([seção 5](#5-política-de-privacidade-termo-de-adesão-e-conexão-dos-sites)). Veja os [modelos](modelos/README.md) |
@@ -82,13 +82,43 @@ Regras gerais:
 - As cores chegam às páginas por `/tema.css`, gerado pela vitrine. O log avisa quando uma combinação reprova o contraste WCAG AA (4,5:1 para texto, links e botões; 3:1 para o foco).
 - A vitrine nunca se apresenta como site oficial do projeto Imobiliária Aberta. O selo diz só que ela foi feita com o software e que é independente.
 
+### Paletas prontas
+
+Cinco paletas para copiar no bloco `colors` do `theme.json`. Todas passam no WCAG AA com as folgas da tabela: texto sobre fundo, link (`primary`) sobre fundo e texto do botão sobre `primary` pedem 4,5:1; o foco (`accent`) sobre o fundo pede 3:1. As derivadas (`--color-surface`, `--color-border` e outras) acompanham sozinhas.
+
+| Paleta | `primary` | `primaryContrast` | `accent` | `background` | `text` | Texto | Link | Botão | Foco |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Verde Vale | `#0f5132` | `#ffffff` | `#9a3412` | `#fbfaf7` | `#1c1917` | 16,75:1 | 8,97:1 | 9,36:1 | 7,00:1 |
+| Azul Porto | `#1d4e89` | `#ffffff` | `#b45309` | `#f6f8fb` | `#16202e` | 15,42:1 | 7,89:1 | 8,39:1 | 4,72:1 |
+| Terracota | `#9a3412` | `#ffffff` | `#0f5f5a` | `#fbf7f2` | `#2a1f1a` | 15,04:1 | 6,85:1 | 7,31:1 | 7,02:1 |
+| Grafite | `#2b3440` | `#ffffff` | `#a15c07` | `#f5f5f4` | `#1c1917` | 16,03:1 | 11,54:1 | 12,59:1 | 4,75:1 |
+| Vinho | `#7f1d3a` | `#ffffff` | `#1f6f5c` | `#fbf8f8` | `#241a1d` | 16,03:1 | 9,29:1 | 9,82:1 | 5,70:1 |
+
+Exemplo (Azul Porto):
+
+```json
+"colors": {
+  "primary": "#1d4e89",
+  "primaryContrast": "#ffffff",
+  "accent": "#b45309",
+  "background": "#f6f8fb",
+  "text": "#16202e"
+}
+```
+
+Para montar a sua, mantenha esses contrastes: o log de inicialização do `web` avisa quando uma combinação reprova, inclusive as cores derivadas do tema padrão (texto secundário, rodapé, selos), que podem reprovar mesmo com as cinco cores aprovadas. Reinicie o `web` depois de trocar as cores.
+
 ## 3. Ajustar o visual com CSS
 
 Prefira CSS a sobrescrever templates: o CSS continua valendo quando os templates embutidos melhoram.
 
 1. Crie `static/tema.css` e aponte-o em `"stylesheet": "tema.css"`.
-2. Use as variáveis do tema: `--color-primary`, `--color-primary-contrast`, `--color-accent`, `--color-background`, `--color-text`, `--font-body`, `--space`, `--radius` e `--max-width`.
-3. As classes do tema padrão estão em [`assets/base.css`](../assets/base.css): `site-header`, `site-brand`, `site-logo`, `search-form`, `site-footer`, `footer-links`, `made-with` e outras.
+2. Use as variáveis do tema: as cinco cores (`--color-primary`, `--color-primary-contrast`, `--color-accent`, `--color-background`, `--color-text`), as derivadas delas (`--color-surface`, `--color-border`, `--color-text-muted`, `--color-primary-soft` e outras), `--font-body`, `--space`, `--radius`, `--border`, `--focus-ring` e `--max-width`. As derivadas são calculadas a partir das cinco cores: trocar as cores no `theme.json` troca a paleta inteira.
+3. As classes do tema padrão estão em [`assets/base.css`](../assets/base.css): `site-header`, `site-strip`, `site-bar`, `site-nav`, `site-brand`, `site-logo`, `search-form`, `site-footer`, `footer-links`, `made-with`, os componentes `button`, `button-secondary`, `badge`, `chip`, `field` e `card`, e outras.
+
+O tema padrão usa a fonte Figtree, servida pela própria vitrine. Para trocar, declare a sua fonte no CSS do tema e mude `--font-body`.
+
+A página inicial do tema padrão mostra uma imagem ao lado do formulário de busca quando existe `static/inicio.webp` (ou `static/inicio.jpg`). A imagem é decorativa e recortada em 4:3; sem ela, o destaque fica em uma coluna.
 
 Fontes próprias (`woff2`) e imagens ficam em `static/` e são referenciadas no CSS por caminho relativo (`url("fontes/minha.woff2")`).
 
@@ -134,4 +164,4 @@ Os templates das páginas de conexão (`connect.liquid`, `connect-redirect.liqui
 - O tema fica em `./theme`, fora da imagem: trocar a versão da vitrine não apaga nem altera nada nele. Inclua a pasta no seu backup.
 - A cada atualização, leia nas notas da versão a lista de **templates embutidos que mudaram** e compare com os que você sobrescreveu.
 - Se a vitrine subir o MAJOR da API do tema (de `1.x` para `2.0`), seus templates passam a ser ignorados e os embutidos valem no lugar deles. A identidade (`theme.json`) e os estáticos continuam valendo. O log de inicialização mostra o aviso "tema incompatível". Atualize os templates sobrescritos e o `themeApi`.
-- Um MINOR novo (`1.0` → `1.1`) só acrescenta: o tema continua funcionando sem mudança. A 1.1 acrescentou as páginas de conexão e as páginas legais; o rodapé embutido (`partials/footer.liquid`) ganhou os links de `/conectar` e do termo de adesão. A 1.2 acrescentou a página da oferta (`offer.liquid`, `gone.liquid` e os partials `gallery` e `contact`) e mudou `assets/base.css` (galeria, página da oferta e botão secundário). A 1.3 acrescentou a busca (`search.liquid` e os partials `offer-card` e `pagination`); o `partials/search-form.liquid` embutido passou a mostrar os filtros na página de busca, a página inicial passou a listar os municípios com oferta e o `assets/base.css` ganhou os estilos de filtros, lista de ofertas e paginação.
+- Um MINOR novo (`1.0` → `1.1`) só acrescenta: o tema continua funcionando sem mudança. A 1.1 acrescentou as páginas de conexão e as páginas legais; o rodapé embutido (`partials/footer.liquid`) ganhou os links de `/conectar` e do termo de adesão. A 1.2 acrescentou a página da oferta (`offer.liquid`, `gone.liquid` e os partials `gallery` e `contact`) e mudou `assets/base.css` (galeria, página da oferta e botão secundário). A 1.3 acrescentou a busca (`search.liquid` e os partials `offer-card` e `pagination`); o `partials/search-form.liquid` embutido passou a mostrar os filtros na página de busca, a página inicial passou a listar os municípios com oferta e o `assets/base.css` ganhou os estilos de filtros, lista de ofertas e paginação. A 1.4 deu ao tema padrão a identidade visual do Imobiliária Aberta: cores padrão novas, fonte Figtree, cantos retos, faixa no topo com o `tagline`, rodapé escuro com os links agrupados e o formulário de busca no destaque do início. Mudaram `home.liquid`, `partials/header.liquid`, `partials/footer.liquid`, `partials/search-form.liquid` e `assets/base.css`; `home.cities` ganhou `code`. Na busca (#58), os filtros ficam num cartão, os filtros ativos viram chips que removem um filtro cada (`search.activeFilters`), a ordenação sobe para acima da grade (o `search.liquid` embutido passa `sortOutside: true` ao `partials/search-form`; se você sobrescreveu só o `search-form`, tire dele a ordenação quando receber `sortOutside` e dê ao formulário o `id="filtros-busca"`), o cartão de oferta ganhou a foto 4:3, o selo da finalidade, o preço em destaque e o estado "sem foto" com ícone do tipo (`OfferCard.type` e `OfferCard.purpose`), e a paginação mostra `pagination.label` entre os botões; o cartão não mostra mais o anunciante nem a data de atualização (os campos continuam no modelo). Mudaram também `search.liquid`, `partials/offer-card.liquid` e `partials/pagination.liquid`. Na página da oferta (#59), a galeria virou um mosaico com o botão "Ver N fotos", as características principais ficam numa faixa com ícones, os custos aparecem na tabela "Quanto custa por mês" (o modelo `offer` ganhou `purpose`, `condoFeeCents`, `iptuMonthlyCents` e `iptuPeriod`), a localização ganhou a frase da precisão informada e o cartão de contato ficou fixo na rolagem, com o selo "Disponível". Mudaram `offer.liquid`, `gone.liquid`, `partials/gallery.liquid` e `partials/contact.liquid`. Ainda na 1.4 (#61), o início passou a receber as ofertas recentes (`home.recentOffers`, até `home.recentLimit`), o destaque com foto (`home.featured`, mostrado quando o tema não tem `static/inicio.webp` nem `static/inicio.jpg`) e os tipos de imóvel com a contagem (`home.types`); a busca ganhou o total (`search.total`) e a trilha (`search.breadcrumbs`), a oferta ganhou a trilha (`offer.breadcrumbs`) e o cartão ganhou `photoCount` (o selo "N fotos"). O partial novo `partials/breadcrumbs.liquid` desenha a trilha; mudaram `home.liquid`, `search.liquid`, `offer.liquid` e `partials/offer-card.liquid`. Nos ajustes do celular (#60), o menu e os filtros da busca viraram `<details>`, a galeria ganhou uma faixa de rolagem horizontal e a página da oferta ganhou a barra fixa de contato; mudaram `partials/header.liquid`, `search.liquid`, `partials/gallery.liquid`, `partials/contact.liquid` e `assets/base.css`, sem campo novo nos modelos. Se você sobrescreveu algum deles, compare com o embutido.

@@ -1,7 +1,44 @@
 {% layout "layout" %}
 {% block content %}
+{% render "partials/breadcrumbs", breadcrumbs: search.breadcrumbs %}
 <h1>{{ search.heading }}</h1>
-{% render "partials/search-form", page: page, search: search %}
+
+{%- comment %}Celular: botão "Filtros (N)" abre o formulário num <details> (sem script); a ordenação fica ao lado. No computador o CSS mostra o formulário direto.{% endcomment %}
+<div class="search-controls">
+  <details class="filters-panel">
+    <summary class="filters-toggle button button-secondary">Filtros{% if search.activeFilters.size > 0 %} ({{ search.activeFilters.size }}){% endif %}</summary>
+    {%- comment %}Com resultados, a ordenação fica fora do formulário, na barra acima da grade (sortOutside); sem resultados, o partial a mostra junto dos filtros, para não perder a ordem escolhida.{% endcomment %}
+    {%- if search.isEmpty %}
+    {% render "partials/search-form", page: page, search: search %}
+    {%- else %}
+    {% render "partials/search-form", page: page, search: search, sortOutside: true %}
+    {%- endif %}
+  </details>
+  {%- unless search.isEmpty %}
+  <p class="search-total">{{ search.total | pluralize: "imóvel encontrado", "imóveis encontrados" }}</p>
+  <div class="search-toolbar">
+    <label for="filtro-ordem">Ordenar por</label>
+    <select id="filtro-ordem" name="ordem" form="filtros-busca">
+      {%- for sort in search.options.sorts %}
+      <option value="{{ sort.value }}"{% if sort.selected %} selected{% endif %}>{{ sort.label }}</option>
+      {%- endfor %}
+    </select>
+    <button class="button-secondary" type="submit" form="filtros-busca">Ordenar</button>
+  </div>
+  {%- endunless %}
+</div>
+
+{%- if search.activeFilters.size > 0 %}
+<section class="active-filters" aria-labelledby="filtros-ativos">
+  <h2 id="filtros-ativos" class="active-filters-title">Filtros ativos</h2>
+  <ul class="active-filters-list">
+    {%- for filter in search.activeFilters %}
+    <li><a class="chip" href="{{ filter.removeUrl }}">{{ filter.label }}<span class="chip-remove" aria-hidden="true">×</span><span class="visually-hidden"> (remover filtro)</span></a></li>
+    {%- endfor %}
+  </ul>
+  <a class="active-filters-clear" href="{{ page.nav.searchUrl }}">Limpar filtros</a>
+</section>
+{%- endif %}
 
 {%- if search.isEmpty %}
 <section class="notice" aria-labelledby="busca-vazia">

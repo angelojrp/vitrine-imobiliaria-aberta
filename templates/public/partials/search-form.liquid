@@ -1,12 +1,12 @@
 {%- if search %}
-<form class="search-form search-filters" action="{{ page.nav.searchUrl }}" method="get" role="search">
+<form id="filtros-busca" class="search-form search-filters card" action="{{ page.nav.searchUrl }}" method="get" role="search">
   {%- if page.search.textEnabled %}
-  <div class="search-field search-field-wide">
+  <div class="field field-wide">
     <label for="busca-texto">Buscar imóveis</label>
     <input id="busca-texto" name="q" type="search" maxlength="200" value="{{ search.filters.q }}" placeholder="Bairro, tipo, característica">
   </div>
   {%- endif %}
-  <div class="search-field">
+  <div class="field">
     <label for="filtro-municipio">Município</label>
     <select id="filtro-municipio" name="municipio">
       <option value="">Todos</option>
@@ -15,7 +15,7 @@
       {%- endfor %}
     </select>
   </div>
-  <div class="search-field">
+  <div class="field">
     <label for="filtro-tipo">Tipo</label>
     <select id="filtro-tipo" name="tipo">
       <option value="">Todos</option>
@@ -24,7 +24,7 @@
       {%- endfor %}
     </select>
   </div>
-  <div class="search-field">
+  <div class="field">
     <label for="filtro-finalidade">Finalidade</label>
     <select id="filtro-finalidade" name="finalidade">
       <option value="">Venda e aluguel</option>
@@ -33,15 +33,17 @@
       {%- endfor %}
     </select>
   </div>
-  <div class="search-field">
+  <div class="field">
     <label for="filtro-preco-min">Preço mínimo (R$)</label>
     <input id="filtro-preco-min" name="preco_min" type="number" inputmode="numeric" min="0" step="1" value="{{ search.filters.priceMin }}">
   </div>
-  <div class="search-field">
+  <div class="field">
     <label for="filtro-preco-max">Preço máximo (R$)</label>
     <input id="filtro-preco-max" name="preco_max" type="number" inputmode="numeric" min="0" step="1" value="{{ search.filters.priceMax }}">
   </div>
-  <div class="search-field">
+  {%- comment %}Sem sortOutside (temas 1.3 que sobrescrevem só o search.liquid, e a busca sem resultados), a ordenação fica no próprio formulário.{% endcomment %}
+  {%- unless sortOutside %}
+  <div class="field">
     <label for="filtro-ordem">Ordenar por</label>
     <select id="filtro-ordem" name="ordem">
       {%- for sort in search.options.sorts %}
@@ -49,9 +51,57 @@
       {%- endfor %}
     </select>
   </div>
+  {%- endunless %}
   <div class="search-actions">
     <button type="submit">Buscar</button>
-    <a href="{{ page.nav.searchUrl }}">Limpar filtros</a>
+  </div>
+</form>
+{%- elsif home %}
+<form class="search-form home-search card" action="{{ page.nav.searchUrl }}" method="get" role="search">
+  {%- if page.search.textEnabled %}
+  <div class="field field-wide">
+    <label for="busca-texto">Buscar imóveis</label>
+    <input id="busca-texto" name="q" type="search" maxlength="200" placeholder="Bairro, tipo, característica">
+  </div>
+  {%- endif %}
+  <fieldset class="purpose-switch">
+    <legend>Finalidade</legend>
+    <input id="inicio-finalidade-todas" type="radio" name="finalidade" value="" checked>
+    <label for="inicio-finalidade-todas">Todos</label>
+    <input id="inicio-finalidade-venda" type="radio" name="finalidade" value="venda">
+    <label for="inicio-finalidade-venda">Comprar</label>
+    <input id="inicio-finalidade-aluguel" type="radio" name="finalidade" value="aluguel">
+    <label for="inicio-finalidade-aluguel">Alugar</label>
+  </fieldset>
+  <div class="field">
+    <label for="inicio-tipo">Tipo</label>
+    <select id="inicio-tipo" name="tipo">
+      <option value="">Todos</option>
+      <option value="casas">Casas</option>
+      <option value="apartamentos">Apartamentos</option>
+      <option value="terrenos">Terrenos</option>
+      <option value="comerciais">Imóveis comerciais</option>
+      <option value="rurais">Imóveis rurais</option>
+    </select>
+  </div>
+  {%- if home.cities.size > 0 %}
+  <div class="field">
+    <label for="inicio-municipio">Município</label>
+    <select id="inicio-municipio" name="municipio">
+      <option value="">Todos</option>
+      {%- for city in home.cities %}
+      <option value="{{ city.code }}">{{ city.name }} - {{ city.state }}</option>
+      {%- endfor %}
+    </select>
+  </div>
+  {%- endif %}
+  <div class="field">
+    <label for="inicio-preco-max">Preço até (R$)</label>
+    <input id="inicio-preco-max" name="preco_max" type="number" inputmode="numeric" min="0" step="1">
+  </div>
+  <div class="search-actions">
+    <button type="submit">Buscar</button>
+    <a href="{{ page.nav.searchUrl }}">Ver todos os imóveis</a>
   </div>
 </form>
 {%- elsif page.search.textEnabled %}

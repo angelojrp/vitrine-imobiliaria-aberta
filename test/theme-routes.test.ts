@@ -72,6 +72,39 @@ describe("rotas do tema", () => {
     await app.close();
   });
 
+  it("logo válido aparece em todas as páginas públicas", async () => {
+    const app = await appWithTheme();
+    for (const url of ["/", "/busca", "/pagina-que-nao-existe"]) {
+      const html = (await app.inject({ method: "GET", url })).body;
+      expect(html, url).toMatch(/<img class="site-logo" src="\/tema\/logo\.svg\?v=[0-9a-f]+"/);
+    }
+    await app.close();
+  });
+
+  it("logo apontando para arquivo inexistente mostra o nome do site e avisa", () => {
+    writeFileSync(
+      path.join(themeDir, "theme.json"),
+      JSON.stringify({ themeApi: "1.0", name: "Imóveis do Vale", logo: "sumiu.svg" }),
+    );
+    const theme = loadTheme(themeDir);
+    expect(theme.warnings.join("\n")).toContain("logo não encontrado");
+    const presentation = buildPresentation(theme);
+    expect(presentation.site.logoUrl).toBeNull();
+    expect(presentation.themeAssetUrl("sumiu.svg")).toBeNull();
+  });
+
+  it("sem logo o cabeçalho mostra o nome do site", async () => {
+    writeFileSync(
+      path.join(themeDir, "theme.json"),
+      JSON.stringify({ themeApi: "1.0", name: "Imóveis do Vale", logo: "sumiu.svg" }),
+    );
+    const app = await appWithTheme();
+    const html = (await app.inject({ method: "GET", url: "/" })).body;
+    expect(html).not.toContain("site-logo");
+    expect(html).toMatch(/<a class="site-brand"[^>]*>\s*Imóveis do Vale\s*<\/a>/);
+    await app.close();
+  });
+
   it("o tema padrão traz o selo e não se diz site oficial", async () => {
     const app = await buildApp({ config, checkDatabase: async () => true });
     const html = (await app.inject({ method: "GET", url: "/" })).body;
@@ -115,6 +148,31 @@ describe("rotas do tema", () => {
     expect(response.statusCode).toBe(200);
     expect(response.headers["content-type"]).toBe("text/css; charset=utf-8");
     expect(response.body).toContain(":focus-visible");
+    await app.close();
+  });
+
+  it("serve a Figtree do tema padrão em /assets/fonts/", async () => {
+    const app = await buildApp({ config, checkDatabase: async () => true });
+    const response = await app.inject({ method: "GET", url: "/assets/fonts/figtree.woff2" });
+    expect(response.statusCode).toBe(200);
+    expect(response.headers["content-type"]).toBe("font/woff2");
+    await app.close();
+  });
+
+  it("o destaque do início mostra a imagem do operador quando existe em static/", async () => {
+    const without = await appWithTheme();
+    expect((await without.inject({ method: "GET", url: "/" })).body).not.toContain(
+      "home-hero-image",
+    );
+    await without.close();
+
+    writeFileSync(path.join(themeDir, "static", "inicio.jpg"), "jpg");
+    const app = await appWithTheme();
+    const html = (await app.inject({ method: "GET", url: "/" })).body;
+    expect(html).toContain('<section class="home-hero home-hero-with-image"');
+    expect(html).toMatch(
+      /<img class="home-hero-image" src="\/tema\/inicio\.jpg\?v=[0-9a-f]+" alt="" decoding="async">/,
+    );
     await app.close();
   });
 
@@ -224,8 +282,50 @@ describe("catálogo de modelos de visão (blueprint de tema)", () => {
       Object.entries(catalog.page ?? {}).map(([key, spec]) => [key, parseFields(spec)]),
     );
     expectMatches(shapeOf(data.page), pageCatalog, "page");
-    const homeCatalog: Fields = new Map(Object.keys(catalog.home ?? {}).map((k) => [k, null]));
+    // `rules` são as regras do catálogo, não um campo do modelo.
+    const homeCatalog: Fields = new Map(
+      Object.entries(catalog.home ?? {})
+        .filter(([key]) => key !== "rules")
+        .map(([key, spec]) => [
+          key,
+          typeof spec === "string" && spec.startsWith("[{")
+            ? parseFields(/^\[\{([^}]*)\}\]/.exec(spec)?.[1] ?? "")
+            : null,
+        ]),
+    );
     expectMatches(shapeOf(data.home), homeCatalog, "home");
+    expect(Object.keys(data.home).sort()).toEqual([...homeCatalog.keys()].sort());
+  });
+
+  it("home com ofertas: tipos, recentes e destaque seguem o catálogo (1.4)", () => {
+    const presentation = buildPresentation(loadTheme(null));
+    const row = searchInput().results[0];
+    if (!row) throw new Error("sem linha de exemplo");
+    const data = buildHomeView({
+      currentPath: "/",
+      searchTextEnabled: true,
+      site: presentation.site,
+      home: presentation.home,
+      offers: { types: [{ type: "house", offerCount: 3 }], recent: [row], featured: [row] },
+    });
+    const homeCatalog: Fields = new Map(
+      Object.entries(catalog.home ?? {})
+        .filter(([key]) => key !== "rules")
+        .map(([key, spec]) => [
+          key,
+          typeof spec === "string" && spec.startsWith("[{")
+            ? parseFields(/^\[\{([^}]*)\}\]/.exec(spec)?.[1] ?? "")
+            : null,
+        ]),
+    );
+    expectMatches(shapeOf(data.home), homeCatalog, "home");
+    expect(data.home.types).toEqual([
+      { type: "house", label: "Casas", url: "/busca?tipo=casas", offerCount: 3 },
+    ]);
+    const cardCatalog = parseFields(catalog.OfferCard?.fields ?? "");
+    expect(Object.keys(data.home.featured ?? {}).sort()).toEqual([...cardCatalog.keys()].sort());
+    expectMatches(shapeOf(data.home.recentOffers), cardCatalog, "home.recentOffers");
+    expect(data.home.featured?.photoCount).toBe(1);
   });
 
   it("search e OfferCard trazem só os campos do catálogo", () => {
@@ -252,6 +352,14 @@ describe("catálogo de modelos de visão (blueprint de tema)", () => {
       [...cardCatalog.keys()].sort(),
     );
     expect([...searchCatalog.keys()].sort()).toEqual(Object.keys(data.search).sort());
+    // A trilha (1.4): cada item com name e url, url null na página atual.
+    expect(data.search.breadcrumbs).toEqual([
+      { name: "Início", url: "/" },
+      { name: "Porto Seguro - BA", url: "/busca?municipio=2925303" },
+      { name: "Casas", url: null },
+    ]);
+    expect(data.search.total).toBe(30);
+    expect(data.search.results[0]?.photoCount).toBe(1);
   });
 
   it("connect, redirect e result trazem só os campos do catálogo", () => {
@@ -320,9 +428,13 @@ function searchInput(overrides: Partial<SearchInput> = {}): SearchInput {
       { code: 2925303, name: "Porto Seguro", state: "BA", slug: "porto-seguro", offerCount: 1 },
     ],
     results: [row],
+    total: 30,
     suggestions: [],
     prevUrl: null,
     nextUrl: "/busca?apos=x",
+    basePath: "/busca",
+    omit: [],
+    explicitSort: null,
     heading: "Casas em Porto Seguro - BA",
     ...overrides,
   };
@@ -347,9 +459,180 @@ describe("template de busca", () => {
     expect(html).toContain('name="q"');
     expect(html).toContain('href="/imovel/casa-com-piscina-6f1c2a7e0000"');
     expect(html).toContain("R$ 250.000,00");
-    expect(html).toContain("3 quartos · 120,0 m²");
+    expect(html).toContain("<span>3 quartos</span>");
+    expect(html).toContain("<span>120,0 m²</span>");
     expect(html).toContain('rel="next" href="/busca?apos=x"');
     expect(html).not.toContain('rel="prev"');
+    expect(html).toContain("1 imóvel nesta página");
+    // O anunciante e a data de atualização ficam na página da oferta, não no cartão.
+    expect(html).not.toContain("Imobiliária Exemplo");
+    expect(html).not.toContain("atualizado em");
+    // A ordenação fica acima da grade e usa o formulário dos filtros (GET, sem JavaScript).
+    expect(html).toContain('<select id="filtro-ordem" name="ordem" form="filtros-busca">');
+    expect(html).toContain('id="filtros-busca"');
+    expect(html.match(/name="ordem"/g)).toHaveLength(1);
+    // Celular (#60): filtros num <details> com o botão "Filtros (N)"; o menu também é <details>.
+    expect(html).toContain('<details class="filters-panel">');
+    expect(html).toMatch(/<summary class="filters-toggle[^"]*">Filtros( \(\d+\))?<\/summary>/);
+    expect(html).toContain('<details class="nav-menu">');
+  });
+
+  it("o cartão mostra a foto, o selo, o preço e o /mês só no aluguel", async () => {
+    const engine = createPublicEngine({ themeDir: null });
+    const base = searchInput();
+    const sale = (
+      await engine.renderFile("search", buildSearchPage(context(true), base))
+    ).replaceAll("\u00a0", " ");
+    expect(sale).toContain('class="offer-card-photo"');
+    expect(sale).toContain('width="800" height="600"');
+    expect(sale).toContain('<span class="badge badge-primary offer-card-badge">Venda</span>');
+    expect(sale).not.toContain("/mês");
+    expect(sale).not.toContain("sem foto");
+
+    const rent = (
+      await engine.renderFile(
+        "search",
+        buildSearchPage(
+          context(true),
+          searchInput({
+            results: base.results.map((row) => ({ ...row, purpose: "rent" as const })),
+          }),
+        ),
+      )
+    ).replaceAll("\u00a0", " ");
+    expect(rent).toContain('<span class="offer-card-period">/mês</span>');
+    expect(rent).toContain('offer-card-badge">Aluguel</span>');
+  });
+
+  it("o cartão sem foto mostra o ícone do tipo e o texto 'sem foto', na mesma estrutura", async () => {
+    const engine = createPublicEngine({ themeDir: null });
+    const base = searchInput();
+    const noPhoto = (type: "house" | "apartment" | "land" | "commercial" | "rural") =>
+      engine.renderFile(
+        "search",
+        buildSearchPage(
+          context(true),
+          searchInput({ results: base.results.map((row) => ({ ...row, type, photos: [] })) }),
+        ),
+      );
+    const icons = new Set<string>();
+    for (const type of ["house", "apartment", "land", "commercial", "rural"] as const) {
+      const html = await noPhoto(type);
+      expect(html).toContain('class="offer-card-nophoto"');
+      expect(html).toContain("<span>sem foto</span>");
+      expect(html).not.toContain('class="offer-card-photo"');
+      expect(html).toContain('class="offer-card-media"');
+      // O ícone é SVG embutido e decorativo, sem estilo inline.
+      const svg = /<div class="offer-card-nophoto">\s*(<svg[\s\S]*?<\/svg>)/.exec(html)?.[1] ?? "";
+      expect(svg).toContain('aria-hidden="true"');
+      expect(svg).not.toContain("style=");
+      icons.add(svg);
+    }
+    expect(icons.size).toBe(5);
+  });
+
+  it("os chips removem só o seu filtro e mantêm os outros", async () => {
+    const engine = createPublicEngine({ themeDir: null });
+    const input = searchInput({
+      criteria: {
+        cityCode: 2925303,
+        type: "apartment",
+        purpose: "rent",
+        priceMinCents: 100_000,
+        priceMaxCents: 500_000,
+        q: "praia",
+      },
+      explicitSort: "price_asc",
+      sort: "price_asc",
+    });
+    const data = buildSearchPage(context(true), input);
+    const urls = Object.fromEntries(data.search.activeFilters.map((f) => [f.key, f.removeUrl]));
+    expect(data.search.activeFilters.map((f) => f.key)).toEqual([
+      "q",
+      "city",
+      "type",
+      "purpose",
+      "priceMin",
+      "priceMax",
+    ]);
+    expect(urls.q).toBe(
+      "/busca?municipio=2925303&tipo=apartamentos&finalidade=aluguel&preco_min=1000&preco_max=5000&ordem=menor-preco",
+    );
+    expect(urls.city).toBe(
+      "/busca?q=praia&tipo=apartamentos&finalidade=aluguel&preco_min=1000&preco_max=5000&ordem=menor-preco",
+    );
+    expect(urls.purpose).toBe(
+      "/busca?q=praia&municipio=2925303&tipo=apartamentos&preco_min=1000&preco_max=5000&ordem=menor-preco",
+    );
+    expect(urls.priceMax).toBe(
+      "/busca?q=praia&municipio=2925303&tipo=apartamentos&finalidade=aluguel&preco_min=1000&ordem=menor-preco",
+    );
+    const labels = data.search.activeFilters.map((f) => f.label.replaceAll("\u00a0", " "));
+    expect(labels).toEqual([
+      "“praia”",
+      "Porto Seguro - BA",
+      "Apartamentos",
+      "Aluguel",
+      "A partir de R$ 1.000,00",
+      "Até R$ 5.000,00",
+    ]);
+
+    const html = await engine.renderFile("search", data);
+    expect(html).toContain('class="chip" href="/busca?q=praia&amp;municipio=2925303');
+    expect(html).toContain('<a class="active-filters-clear" href="/busca">Limpar filtros</a>');
+    expect(html).toContain("(remover filtro)");
+  });
+
+  it("sem filtro ativo não há chips nem 'Limpar filtros'", async () => {
+    const engine = createPublicEngine({ themeDir: null });
+    const html = await engine.renderFile(
+      "search",
+      buildSearchPage(
+        context(true),
+        searchInput({
+          criteria: {
+            cityCode: null,
+            type: null,
+            purpose: null,
+            priceMinCents: null,
+            priceMaxCents: null,
+            q: null,
+          },
+          sort: "recent",
+          city: null,
+        }),
+      ),
+    );
+    expect(html).not.toContain("Limpar filtros");
+    expect(html).not.toContain('class="chip"');
+  });
+
+  it("nas páginas por município, o chip do caminho sai para /busca e os outros ficam na página", () => {
+    const input = searchInput({
+      criteria: {
+        cityCode: 2925303,
+        type: "house",
+        purpose: "sale",
+        priceMinCents: null,
+        priceMaxCents: null,
+        q: null,
+      },
+      sort: "recent",
+      basePath: "/ba/porto-seguro/casas",
+      omit: ["city", "type"],
+    });
+    const urls = Object.fromEntries(
+      buildSearchPage(context(false), input).search.activeFilters.map((f) => [f.key, f.removeUrl]),
+    );
+    expect(urls.purpose).toBe("/ba/porto-seguro/casas");
+    expect(urls.type).toBe("/busca?municipio=2925303&finalidade=venda");
+    expect(urls.city).toBe("/busca?tipo=casas&finalidade=venda");
+  });
+
+  it("remover o texto descarta a ordenação por relevância", () => {
+    const input = searchInput({ explicitSort: "relevance", sort: "relevance" });
+    const q = buildSearchPage(context(true), input).search.activeFilters.find((f) => f.key === "q");
+    expect(q?.removeUrl).not.toContain("ordem=");
   });
 
   it("renderiza vazio, sem texto e com campos null", async () => {
@@ -378,6 +661,27 @@ describe("template de busca", () => {
     expect(html).toContain("Nenhum imóvel encontrado");
     expect(html).not.toContain('name="q"');
     expect(html).not.toContain('class="pagination"');
+    // Sem resultados não há a barra acima da grade: a ordenação vai dentro do formulário,
+    // e mudar um filtro mantém a ordem escolhida.
+    expect(html).not.toContain('class="search-toolbar"');
+    expect(html).toContain('<select id="filtro-ordem" name="ordem">');
+    expect(html.match(/name="ordem"/g)).toHaveLength(1);
+  });
+
+  it("um tema 1.3 que sobrescreve só o search.liquid mantém a ordenação no formulário embutido", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "vitrine-tema-busca-"));
+    try {
+      mkdirSync(path.join(dir, "templates"), { recursive: true });
+      writeFileSync(
+        path.join(dir, "templates", "search.liquid"),
+        '{% layout "layout" %}{% block content %}{% render "partials/search-form", page: page, search: search %}{% endblock %}',
+      );
+      const engine = createPublicEngine({ themeDir: dir });
+      const html = await engine.renderFile("search", buildSearchPage(context(true), searchInput()));
+      expect(html).toContain('<select id="filtro-ordem" name="ordem">');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

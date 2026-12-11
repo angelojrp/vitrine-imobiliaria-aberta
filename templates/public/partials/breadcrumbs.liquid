@@ -1,0 +1,11 @@
+{%- if breadcrumbs.size > 1 %}
+<nav class="breadcrumbs" aria-label="Trilha de navegação">
+  <ol>
+    {%- for crumb in breadcrumbs %}
+    <li>
+      {%- if crumb.url %}<a href="{{ crumb.url }}">{{ crumb.name }}</a>{% else %}<span aria-current="page">{{ crumb.name }}</span>{% endif -%}
+    </li>
+    {%- endfor %}
+  </ol>
+</nav>
+{%- endif %}

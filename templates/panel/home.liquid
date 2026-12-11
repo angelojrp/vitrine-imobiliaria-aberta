@@ -1,7 +1,6 @@
 {% layout "layout" %}
 {% block content %}
-<h1>Painel</h1>
-<p>Olá, {{ shell.account.displayName }}.</p>
+<h1>{{ greeting }}, {{ shell.account.displayName }}.</h1>
 {%- if themeWarnings.size > 0 %}
 <div class="notice notice-warning" role="status">
   <h2>Avisos do tema</h2>
@@ -12,32 +11,30 @@
   </ul>
 </div>
 {%- endif %}
-{%- if sites %}
-<section>
-  <h2>Sites</h2>
-  {%- if sites.pending > 0 %}
-  <p><strong><a href="{{ links.pendingSites }}">{% if sites.pending == 1 %}1 conexão aguarda{% else %}{{ sites.pending }} conexões aguardam{% endif %} aprovação</a>.</strong></p>
-  {%- else %}
-  <p>Nenhuma conexão aguardando aprovação.</p>
-  {%- endif %}
-  <p><a href="{{ links.sites }}">Ver todos os sites</a> ({{ sites.total }}).</p>
-</section>
+{%- if counters and counters.pending > 0 %}
+<div class="notice notice-warning" role="status">
+  <p><strong><a href="{{ links.pendingSites }}">{% if counters.pending == 1 %}1 conexão aguarda{% else %}{{ counters.pending }} conexões aguardam{% endif %} aprovação</a>.</strong> As ofertas só aparecem na vitrine depois da sua decisão.</p>
+</div>
 {%- endif %}
-<section>
-  <h2>Worker</h2>
-  {%- if worker.heartbeatAt %}
-  <p>{% if worker.healthy %}Em funcionamento.{% else %}<strong>Sem batimento recente: confira o serviço worker.</strong>{% endif %} Último batimento: {{ worker.heartbeatAt }}.</p>
-  {%- else %}
-  <p><strong>O worker ainda não registrou batimento.</strong></p>
-  {%- endif %}
-  <p>Última limpeza: {% if worker.lastHousekeepingAt %}{{ worker.lastHousekeepingAt }}{% else %}ainda não executada{% endif %}.</p>
+<section class="worker-strip {% if worker.healthy %}worker-ok{% else %}worker-warn{% endif %}" aria-labelledby="worker-titulo">
+  {%- if worker.healthy %}{% render "partials/icon", name: "ok" %}{% else %}{% render "partials/icon", name: "warn" %}{% endif %}
+  <div>
+    {%- if worker.heartbeat %}
+    <h2 id="worker-titulo">{% if worker.healthy %}Worker em funcionamento{% else %}Worker sem batimento recente{% endif %}</h2>
+    <p>{% unless worker.healthy %}Confira o serviço worker. {% endunless %}Último batimento {% render "partials/time", value: worker.heartbeat %}. Última limpeza: {% if worker.lastHousekeeping %}{% render "partials/time", value: worker.lastHousekeeping %}{% else %}ainda não executada{% endif %}.</p>
+    {%- else %}
+    <h2 id="worker-titulo">O worker ainda não registrou batimento</h2>
+    <p>Confira se o serviço worker está ligado. Última limpeza: {% if worker.lastHousekeeping %}{% render "partials/time", value: worker.lastHousekeeping %}{% else %}ainda não executada{% endif %}.</p>
+    {%- endif %}
+  </div>
 </section>
-{%- if links.accounts or links.audit %}
-<section>
-  <h2>Administração</h2>
-  <ul>
-    {%- if links.accounts %}<li><a href="{{ links.accounts }}">Contas do painel</a></li>{% endif %}
-    {%- if links.audit %}<li><a href="{{ links.audit }}">Auditoria</a></li>{% endif %}
+{%- if counters %}
+<section aria-labelledby="contadores-titulo">
+  <h2 id="contadores-titulo">Resumo</h2>
+  <ul class="counters">
+    <li><a class="counter" href="{{ links.pendingSites }}"><span class="counter-value">{{ counters.pending }}</span><span class="counter-label">Aguardando aprovação</span></a></li>
+    <li><a class="counter" href="{{ links.approvedSites }}"><span class="counter-value">{{ counters.approved }}</span><span class="counter-label">Sites aprovados</span></a></li>
+    <li><div class="counter"><span class="counter-value">{{ counters.offers }}</span><span class="counter-label">Ofertas na vitrine</span></div></li>
   </ul>
 </section>
 {%- endif %}
