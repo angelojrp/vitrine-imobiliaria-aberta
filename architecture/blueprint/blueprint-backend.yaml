@@ -453,6 +453,8 @@ search:
     - "SEARCH_TEXT_ENABLED=false: o modelo de visão informa o modo, o campo some e uma URL com q (em /busca e nas páginas por município) responde 301 para a mesma URL sem q."
     - "Indexação (ADR-004): /busca responde sempre com noindex, follow; página por município ou tipo, só com parâmetros na query. A canônica, o Open Graph e o sitemap são da #8."
     - "Lista de municípios (filtro e início) só com ofertas visíveis, em memória do processo web com validade de 60 s (web.ts); o worker é outro processo e não há canal entre eles, então a lista se renova pelo prazo, não ao fim de cada ciclo de leitura. Nos testes não há cache."
+    - "(#61) Total (search.total): countSearchOffers conta com as mesmas condições da página (visibilidade, filtros e texto), sem cursor nem ordenação, em paralelo com a consulta da página. Medido com 50 mil ofertas: cerca de 15 ms sem filtros (varredura das ativas), 1 ms com município, tipo e finalidade (offers_filter_idx) e o mesmo tempo da página com texto."
+    - "(#61) Início: tipos com contagem (listVisibleTypes), as ofertas mais recentes (listRecentOffers, na ordem de 'Mais recentes', até theme.json home.recentLimit) e as candidatas ao destaque (listFeaturedCandidates: as 5 mais recentes com fotos; o modelo de visão escolhe a primeira com foto https), todas a partir de visibleOfferCondition e guardadas em memória por HomeOfferList com a mesma validade da lista de municípios."
     - "A unidade da busca é a oferta: venda e aluguel do mesmo property_id aparecem em cartões separados, cada um com a própria página (ADR-004, item 3)."
     - "Testes (test/search.test.ts) rodam com a busca textual ligada e desligada."
 

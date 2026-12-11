@@ -282,8 +282,50 @@ describe("catálogo de modelos de visão (blueprint de tema)", () => {
       Object.entries(catalog.page ?? {}).map(([key, spec]) => [key, parseFields(spec)]),
     );
     expectMatches(shapeOf(data.page), pageCatalog, "page");
-    const homeCatalog: Fields = new Map(Object.keys(catalog.home ?? {}).map((k) => [k, null]));
+    // `rules` são as regras do catálogo, não um campo do modelo.
+    const homeCatalog: Fields = new Map(
+      Object.entries(catalog.home ?? {})
+        .filter(([key]) => key !== "rules")
+        .map(([key, spec]) => [
+          key,
+          typeof spec === "string" && spec.startsWith("[{")
+            ? parseFields(/^\[\{([^}]*)\}\]/.exec(spec)?.[1] ?? "")
+            : null,
+        ]),
+    );
     expectMatches(shapeOf(data.home), homeCatalog, "home");
+    expect(Object.keys(data.home).sort()).toEqual([...homeCatalog.keys()].sort());
+  });
+
+  it("home com ofertas: tipos, recentes e destaque seguem o catálogo (1.4)", () => {
+    const presentation = buildPresentation(loadTheme(null));
+    const row = searchInput().results[0];
+    if (!row) throw new Error("sem linha de exemplo");
+    const data = buildHomeView({
+      currentPath: "/",
+      searchTextEnabled: true,
+      site: presentation.site,
+      home: presentation.home,
+      offers: { types: [{ type: "house", offerCount: 3 }], recent: [row], featured: [row] },
+    });
+    const homeCatalog: Fields = new Map(
+      Object.entries(catalog.home ?? {})
+        .filter(([key]) => key !== "rules")
+        .map(([key, spec]) => [
+          key,
+          typeof spec === "string" && spec.startsWith("[{")
+            ? parseFields(/^\[\{([^}]*)\}\]/.exec(spec)?.[1] ?? "")
+            : null,
+        ]),
+    );
+    expectMatches(shapeOf(data.home), homeCatalog, "home");
+    expect(data.home.types).toEqual([
+      { type: "house", label: "Casas", url: "/busca?tipo=casas", offerCount: 3 },
+    ]);
+    const cardCatalog = parseFields(catalog.OfferCard?.fields ?? "");
+    expect(Object.keys(data.home.featured ?? {}).sort()).toEqual([...cardCatalog.keys()].sort());
+    expectMatches(shapeOf(data.home.recentOffers), cardCatalog, "home.recentOffers");
+    expect(data.home.featured?.photoCount).toBe(1);
   });
 
   it("search e OfferCard trazem só os campos do catálogo", () => {
@@ -310,6 +352,14 @@ describe("catálogo de modelos de visão (blueprint de tema)", () => {
       [...cardCatalog.keys()].sort(),
     );
     expect([...searchCatalog.keys()].sort()).toEqual(Object.keys(data.search).sort());
+    // A trilha (1.4): cada item com name e url, url null na página atual.
+    expect(data.search.breadcrumbs).toEqual([
+      { name: "Início", url: "/" },
+      { name: "Porto Seguro - BA", url: "/busca?municipio=2925303" },
+      { name: "Casas", url: null },
+    ]);
+    expect(data.search.total).toBe(30);
+    expect(data.search.results[0]?.photoCount).toBe(1);
   });
 
   it("connect, redirect e result trazem só os campos do catálogo", () => {
@@ -378,6 +428,7 @@ function searchInput(overrides: Partial<SearchInput> = {}): SearchInput {
       { code: 2925303, name: "Porto Seguro", state: "BA", slug: "porto-seguro", offerCount: 1 },
     ],
     results: [row],
+    total: 30,
     suggestions: [],
     prevUrl: null,
     nextUrl: "/busca?apos=x",

@@ -19,13 +19,21 @@ import {
   obj,
   PURPOSE_LABELS,
   TYPE_LABELS,
+  TYPE_PLURALS,
   text,
 } from "./offer.js";
-import { buildPageView, type PageContext, type PageSeo, type PageView } from "./page.js";
+import {
+  type BreadcrumbView,
+  buildPageView,
+  type PageContext,
+  type PageSeo,
+  type PageView,
+} from "./page.js";
 
 /**
  * Modelos de visão da busca (search.liquid) e do cartão de oferta (OfferCard), API do
- * tema 1.3 (ADR-006); a 1.4 (#58) acrescentou `activeFilters` e, no cartão, `type` e `purpose`. O template nunca recebe linha do banco nem payload: o cartão traz
+ * tema 1.3 (ADR-006); a 1.4 acrescentou `activeFilters` e, no cartão, `type` e `purpose`
+ * (#58), e `total`, `breadcrumbs` e `OfferCard.photoCount` (#61). O template nunca recebe linha do banco nem payload: o cartão traz
  * só o que a lista mostra, e a localização respeita a precisão informada no feed.
  */
 
@@ -46,6 +54,8 @@ export interface OfferCard {
   bedrooms: number | null;
   builtArea: number | null;
   photo: { url: string; width: number | null; height: number | null; alt: string } | null;
+  /** Quantas fotos válidas (https) a oferta tem; 0 quando `photo` é null. */
+  photoCount: number;
   advertiserName: string;
   updatedAtLabel: string;
 }
@@ -86,7 +96,11 @@ export interface SearchView {
   };
   /** Filtros ativos, na ordem do formulário; vazio quando a busca não tem filtro. */
   activeFilters: ActiveFilter[];
+  /** Trilha Início › município › tipo; o último item (url null) é a página atual. */
+  breadcrumbs: BreadcrumbView[];
   heading: string;
+  /** Quantas ofertas atendem aos filtros, em todas as páginas. */
+  total: number;
   results: OfferCard[];
   suggestions: OfferCard[];
   /** `label` é o texto do centro da paginação (`12 imóveis nesta página`); o cursor é opaco, então não há número de página. */
@@ -98,15 +112,6 @@ export interface SearchTemplateData {
   page: PageView;
   search: SearchView;
 }
-
-/** Tipo no plural, para o título da página (`Apartamentos em Campinas - SP`). */
-const TYPE_PLURALS: Readonly<Record<PropertyType, string>> = {
-  house: "Casas",
-  apartment: "Apartamentos",
-  land: "Terrenos",
-  commercial: "Imóveis comerciais",
-  rural: "Imóveis rurais",
-};
 
 const PURPOSE_PHRASES: Readonly<Record<Purpose, string>> = {
   sale: "à venda",
@@ -138,7 +143,8 @@ export function buildOfferCard(row: CardRow): OfferCard | null {
   const title = text(property.title);
   if (title === null || row.priceCents === null) return null;
   const location = buildLocation(row.location, row.cityName);
-  const photo = buildPhotos(row.photos, title)[0] ?? null;
+  const photos = buildPhotos(row.photos, title);
+  const photo = photos[0] ?? null;
   const advertiser = obj(row.advertiser) ?? {};
   return {
     url: `/imovel/${encodeURIComponent(row.slug)}`,
@@ -158,6 +164,7 @@ export function buildOfferCard(row: CardRow): OfferCard | null {
     photo: photo
       ? { url: photo.url, width: photo.width, height: photo.height, alt: `${title}` }
       : null,
+    photoCount: photos.length,
     advertiserName: text(advertiser.name) ?? "Anunciante",
     updatedAtLabel: formatDate(row.sourceUpdatedAt) ?? "data não informada",
   };
@@ -174,6 +181,8 @@ export interface SearchInput {
   city: { code: number; name: string; state: string } | null;
   cities: CityCount[];
   results: CardRow[];
+  /** Quantas ofertas atendem aos filtros (countSearchOffers). */
+  total: number;
   suggestions: CardRow[];
   prevUrl: string | null;
   nextUrl: string | null;
@@ -243,6 +252,26 @@ function buildActiveFilters(input: SearchInput): ActiveFilter[] {
   return filters;
 }
 
+/**
+ * Trilha da busca: Início, o município e o tipo. O município fixado pelo caminho leva à
+ * página dele; o que veio da query, à busca só com ele (a página do município pode não
+ * existir quando ele não tem oferta visível). O último item é a página atual.
+ */
+function buildSearchBreadcrumbs(input: SearchInput): BreadcrumbView[] {
+  const crumbs: BreadcrumbView[] = [{ name: "Início", url: "/" }];
+  const { city } = input;
+  const type = input.criteria.type;
+  if (city) {
+    const cityUrl = input.omit.includes("city")
+      ? input.basePath.split("/").slice(0, 3).join("/")
+      : `/busca?municipio=${city.code}`;
+    crumbs.push({ name: `${city.name} - ${city.state}`, url: type ? cityUrl : null });
+  }
+  if (type) crumbs.push({ name: TYPE_PLURALS[type], url: null });
+  if (!city && !type) crumbs.push({ name: "Buscar imóveis", url: null });
+  return crumbs;
+}
+
 export function buildSearchView(input: SearchInput): SearchView {
   const { criteria } = input;
   const results = buildOfferCards(input.results);
@@ -285,7 +314,9 @@ export function buildSearchView(input: SearchInput): SearchView {
       ),
     },
     activeFilters: buildActiveFilters(input),
+    breadcrumbs: buildSearchBreadcrumbs(input),
     heading: input.heading,
+    total: input.total,
     results,
     suggestions: buildOfferCards(input.suggestions),
     pagination: {

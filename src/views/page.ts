@@ -11,6 +11,14 @@ export interface LinkView {
   url: string;
 }
 
+/**
+ * Item da trilha de navegação (1.4, #61): `url` null marca a página atual, o último item.
+ */
+export interface BreadcrumbView {
+  name: string;
+  url: string | null;
+}
+
 export interface SiteView {
   name: string;
   tagline: string | null;

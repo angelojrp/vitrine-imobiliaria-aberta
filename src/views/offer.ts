@@ -1,6 +1,8 @@
+import type { PropertyType } from "../db/schema.js";
+import { typeSlug } from "../search/params.js";
 import { shortText } from "../seo/head.js";
 import { money } from "../theme/filters.js";
-import { buildPageView, type PageContext, type PageView } from "./page.js";
+import { type BreadcrumbView, buildPageView, type PageContext, type PageView } from "./page.js";
 
 /**
  * Modelos de visão da oferta (offer.liquid) e da oferta retirada (gone.liquid), API do
@@ -61,6 +63,8 @@ export interface OfferView {
   contact: { whatsappUrl: string | null; listingUrl: string };
   updatedAtLabel: string;
   availabilityCheckedAtLabel: string | null;
+  /** Trilha Início › município › tipo › título (1.4, #61); o título (url null) é a página atual. */
+  breadcrumbs: BreadcrumbView[];
 }
 
 export interface GoneView {
@@ -88,6 +92,10 @@ export interface OfferSource {
   /** Endereço cadastrado do site (reserva se o `advertiser.url` não servir). */
   siteBaseUrl: string;
   sourceUpdatedAt: Date | null;
+  /** Tipo da oferta (coluna `type`), para a trilha; sem ele, a trilha pula o tipo. */
+  type?: PropertyType | null;
+  /** Município resolvido (tabela do IBGE), para a trilha; null quando não foi resolvido. */
+  city?: { name: string; state: string; slug: string } | null;
 }
 
 export const TYPE_LABELS: Readonly<Record<string, string>> = {
@@ -96,6 +104,15 @@ export const TYPE_LABELS: Readonly<Record<string, string>> = {
   land: "Terreno",
   commercial: "Imóvel comercial",
   rural: "Imóvel rural",
+};
+
+/** Tipo no plural, para o título da busca (`Apartamentos em Campinas - SP`), a trilha e os tipos do início. */
+export const TYPE_PLURALS: Readonly<Record<PropertyType, string>> = {
+  house: "Casas",
+  apartment: "Apartamentos",
+  land: "Terrenos",
+  commercial: "Imóveis comerciais",
+  rural: "Imóveis rurais",
 };
 
 export const PURPOSE_LABELS: Readonly<Record<string, string>> = {
@@ -252,6 +269,27 @@ function buildIptu(raw: unknown): IptuView | null {
   };
 }
 
+/**
+ * Trilha da oferta: Início, a página do município, a do tipo no município (ou a busca do
+ * tipo, sem município resolvido) e o título. A oferta é visível, então as páginas do
+ * município e do tipo existem (ADR-004, item 2).
+ */
+function buildOfferBreadcrumbs(source: OfferSource, title: string): BreadcrumbView[] {
+  const crumbs: BreadcrumbView[] = [{ name: "Início", url: "/" }];
+  const city = source.city ?? null;
+  const cityPath = city ? `/${city.state.toLowerCase()}/${city.slug}` : null;
+  if (city && cityPath) crumbs.push({ name: `${city.name} - ${city.state}`, url: cityPath });
+  if (source.type) {
+    const slug = typeSlug(source.type);
+    crumbs.push({
+      name: TYPE_PLURALS[source.type],
+      url: cityPath ? `${cityPath}/${slug}` : `/busca?tipo=${slug}`,
+    });
+  }
+  crumbs.push({ name: title, url: null });
+  return crumbs;
+}
+
 /** Monta o modelo de visão da oferta; null se o payload não tem o mínimo para exibir. */
 export function buildOfferView(source: OfferSource): OfferView | null {
   const payload = source.payload;
@@ -319,6 +357,7 @@ export function buildOfferView(source: OfferSource): OfferView | null {
       formatDate(text(payload.updatedAt)) ??
       "data não informada",
     availabilityCheckedAtLabel: formatDate(text(payload.availabilityCheckedAt)),
+    breadcrumbs: buildOfferBreadcrumbs(source, title),
   };
 }
 

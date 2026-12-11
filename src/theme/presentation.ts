@@ -34,7 +34,7 @@ export function generateThemeCss(colors: ThemeColors): string {
 /** O que a vitrine monta uma vez, na inicialização, a partir do tema carregado. */
 export interface Presentation {
   site: SiteView;
-  home: { title: string; intro: string | null };
+  home: { title: string; intro: string | null; recentLimit: number };
   themeCss: string;
   /** Resolve `asset_url` para arquivos de THEME_DIR/static. */
   themeAssetUrl: (relativePath: string) => string | null;

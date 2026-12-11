@@ -2,7 +2,9 @@
 {% block content %}
 {%- assign heroImage = "inicio.webp" | asset_url -%}
 {%- if heroImage == "" %}{% assign heroImage = "inicio.jpg" | asset_url %}{% endif -%}
-<section class="home-hero{% if heroImage != "" %} home-hero-with-image{% endif %}">
+{%- assign featuredUrl = "" -%}
+{%- if heroImage == "" and home.featured %}{% assign featuredUrl = home.featured.url %}{% endif -%}
+<section class="home-hero{% if heroImage != "" or featuredUrl != "" %} home-hero-with-image{% endif %}">
   <div class="home-hero-text">
     <h1>{{ home.title }}</h1>
     {%- if home.intro %}
@@ -12,8 +14,45 @@
   </div>
   {%- if heroImage != "" %}
   <img class="home-hero-image" src="{{ heroImage }}" alt="" decoding="async">
+  {%- elsif featuredUrl != "" %}
+  <section class="home-featured" aria-labelledby="inicio-destaque">
+    <h2 id="inicio-destaque" class="home-featured-title">Em destaque</h2>
+    {% render "partials/offer-card", offer: home.featured %}
+  </section>
   {%- endif %}
 </section>
+{%- if home.types.size > 0 %}
+<section aria-labelledby="inicio-tipos">
+  <h2 id="inicio-tipos">Tipos de imóvel</h2>
+  <ul class="type-list">
+    {%- for entry in home.types %}
+    <li>
+      <a class="card type-card" href="{{ entry.url }}">
+        <span class="type-card-name">{{ entry.label }}</span>
+        <span class="type-card-count">{{ entry.offerCount | pluralize: "imóvel", "imóveis" }}</span>
+      </a>
+    </li>
+    {%- endfor %}
+  </ul>
+</section>
+{%- endif %}
+{%- assign recentShown = 0 -%}
+{%- for offer in home.recentOffers %}{% if offer.url != featuredUrl %}{% assign recentShown = recentShown | plus: 1 %}{% endif %}{% endfor -%}
+{%- if recentShown > 0 %}
+<section aria-labelledby="inicio-recentes">
+  <div class="section-heading">
+    <h2 id="inicio-recentes">Imóveis recentes</h2>
+    <a href="{{ page.nav.searchUrl }}">Ver todos os imóveis</a>
+  </div>
+  <ul class="offer-list">
+    {%- for offer in home.recentOffers %}
+    {%- if offer.url != featuredUrl %}
+    <li>{% render "partials/offer-card", offer: offer %}</li>
+    {%- endif %}
+    {%- endfor %}
+  </ul>
+</section>
+{%- endif %}
 {%- if home.cities.size > 0 %}
 <section aria-labelledby="inicio-municipios">
   <h2 id="inicio-municipios">Municípios</h2>
@@ -28,7 +67,7 @@
     {%- endfor %}
   </ul>
 </section>
-{%- else %}
+{%- elsif home.recentOffers.size == 0 and featuredUrl == "" %}
 <p>Ainda não há ofertas publicadas.</p>
 {%- endif %}
 {% endblock %}

@@ -1,4 +1,4 @@
-import { and, asc, eq, isNotNull, type SQL, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, isNotNull, type SQL, sql } from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import {
   municipalities,
@@ -250,6 +250,29 @@ export async function searchOffers(db: Db, plan: SearchPlan): Promise<SearchPage
 }
 
 /**
+ * Quantas ofertas atendem aos filtros e ao texto da busca (search.total, 1.4, #61): as
+ * mesmas condições de `searchOffers`, sem cursor nem ordenação.
+ */
+export async function countSearchOffers(
+  db: Db,
+  criteria: SearchCriteria,
+  rule: VisibilityRule,
+): Promise<number> {
+  const conditions: SQL[] = [
+    visibleOfferCondition(rule),
+    isNotNull(offers.sourceUpdatedAt),
+    ...filterConditions(criteria),
+  ];
+  if (criteria.q) conditions.push(sql`${offers.searchVector} @@ ${tsqueryOf(criteria.q)}`);
+  const [row] = await db
+    .select({ total: count() })
+    .from(offers)
+    .innerJoin(siteConnections, eq(siteConnections.id, offers.siteId))
+    .where(and(...conditions));
+  return row?.total ?? 0;
+}
+
+/**
  * Ofertas próximas do texto por similaridade de trigramas (pg_trgm) sobre título e
  * bairro, para quando a busca textual não acha nada. Respeita a visibilidade e os
  * outros filtros; só o texto muda.
@@ -331,6 +354,95 @@ export class CityList {
     const cities = await listVisibleCities(this.db, this.rule());
     this.cached = { at: now, cities };
     return cities;
+  }
+}
+
+// ── Início: tipos, recentes e destaque (1.4, #61) ───────────────────────────────
+
+export interface TypeCount {
+  type: PropertyType;
+  offerCount: number;
+}
+
+/** Tipos com pelo menos uma oferta visível, do que tem mais ofertas para o que tem menos. */
+export async function listVisibleTypes(db: Db, rule: VisibilityRule): Promise<TypeCount[]> {
+  return db
+    .select({ type: offers.type, offerCount: sql<number>`count(*)`.mapWith(Number) })
+    .from(offers)
+    .innerJoin(siteConnections, eq(siteConnections.id, offers.siteId))
+    .where(visibleOfferCondition(rule))
+    .groupBy(offers.type)
+    .orderBy(sql`count(*) desc`, asc(offers.type));
+}
+
+/** As ofertas visíveis mais recentes, na ordem da busca "Mais recentes". */
+export async function listRecentOffers(
+  db: Db,
+  rule: VisibilityRule,
+  limit: number,
+): Promise<CardRow[]> {
+  if (limit <= 0) return [];
+  return (await offerBase(db, cardColumns(null))
+    .where(and(visibleOfferCondition(rule), isNotNull(offers.sourceUpdatedAt)))
+    .orderBy(desc(offers.sourceUpdatedAt), desc(offers.id))
+    .limit(limit)) as CardRow[];
+}
+
+/** Candidatas ao destaque do início: as mais recentes com pelo menos uma foto. */
+export const FEATURED_CANDIDATES = 5;
+
+/**
+ * As ofertas visíveis mais recentes que trazem fotos. O modelo de visão escolhe a
+ * primeira com uma foto válida (https), por isso vêm algumas candidatas.
+ */
+export async function listFeaturedCandidates(db: Db, rule: VisibilityRule): Promise<CardRow[]> {
+  return (await offerBase(db, cardColumns(null))
+    .where(
+      and(
+        visibleOfferCondition(rule),
+        isNotNull(offers.sourceUpdatedAt),
+        sql`jsonb_typeof(${offers.payload} -> 'photos') = 'array'`,
+        sql`jsonb_array_length(${offers.payload} -> 'photos') > 0`,
+      ),
+    )
+    .orderBy(desc(offers.sourceUpdatedAt), desc(offers.id))
+    .limit(FEATURED_CANDIDATES)) as CardRow[];
+}
+
+export interface HomeOffers {
+  types: TypeCount[];
+  recent: CardRow[];
+  featured: CardRow[];
+}
+
+/**
+ * Tipos, recentes e candidatas ao destaque do início, com a mesma validade curta em
+ * memória da lista de municípios (`CityList`). Com `ttlMs` 0, não guarda nada.
+ */
+export class HomeOfferList {
+  private cached: { at: number; offers: HomeOffers } | null = null;
+
+  constructor(
+    private readonly db: Db,
+    private readonly rule: () => VisibilityRule,
+    private readonly recentLimit: number,
+    private readonly ttlMs: number,
+  ) {}
+
+  async list(): Promise<HomeOffers> {
+    const now = Date.now();
+    if (this.cached && this.ttlMs > 0 && now - this.cached.at < this.ttlMs) {
+      return this.cached.offers;
+    }
+    const rule = this.rule();
+    const [types, recent, featured] = await Promise.all([
+      listVisibleTypes(this.db, rule),
+      listRecentOffers(this.db, rule, this.recentLimit),
+      listFeaturedCandidates(this.db, rule),
+    ]);
+    const offers = { types, recent, featured };
+    this.cached = { at: now, offers };
+    return offers;
   }
 }
 

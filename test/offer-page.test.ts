@@ -548,6 +548,11 @@ describe("catálogo do blueprint de tema", () => {
     expect(Object.keys(offer ?? {}).sort()).toEqual(
       names(blueprint.view_models.offer?.fields ?? "").sort(),
     );
+    // Sem tipo e sem município, a trilha é só o início e o título (1.4).
+    expect(offer?.breadcrumbs).toEqual([
+      { name: "Início", url: "/" },
+      { name: "T", url: null },
+    ]);
     expect(["searchUrl", "cityUrl", "typeUrl"].sort()).toEqual(
       names(blueprint.view_models.gone?.fields ?? "").sort(),
     );

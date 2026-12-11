@@ -32,7 +32,8 @@ export interface ThemeIdentity {
   logo: string | null;
   favicon: string | null;
   stylesheet: string | null;
-  home: { title: string; intro: string | null };
+  /** `recentLimit`: quantas ofertas recentes o início recebe (1.4, #61); 0 desliga. */
+  home: { title: string; intro: string | null; recentLimit: number };
   footer: { text: string | null; links: ThemeLink[] };
   operator: {
     name: string | null;
@@ -97,6 +98,11 @@ export const DEFAULT_COLORS: Readonly<ThemeColors> = {
 /** Nome padrão do tema embutido; não se apresenta como site oficial do projeto. */
 export const DEFAULT_SITE_NAME = "Vitrine regional de imóveis";
 
+/** Ofertas recentes do início quando o theme.json não diz (1.4, #61). */
+export const DEFAULT_HOME_RECENT_LIMIT = 6;
+/** Teto de `home.recentLimit`: o início não é a busca. */
+export const MAX_HOME_RECENT_LIMIT = 24;
+
 export function defaultIdentity(): ThemeIdentity {
   return {
     name: DEFAULT_SITE_NAME,
@@ -105,7 +111,7 @@ export function defaultIdentity(): ThemeIdentity {
     logo: null,
     favicon: null,
     stylesheet: null,
-    home: { title: "Imóveis da região", intro: null },
+    home: { title: "Imóveis da região", intro: null, recentLimit: DEFAULT_HOME_RECENT_LIMIT },
     footer: { text: null, links: [] },
     operator: { name: null, email: null, whatsappUrl: null, url: null },
     legal: { privacyUrl: null, termsUrl: null, adhesionTermsUrl: null, adhesionTermsVersion: null },
@@ -128,7 +134,11 @@ const FIELD_SCHEMAS = {
   favicon: Text(200),
   stylesheet: Text(200),
   home: Type.Object(
-    { title: Type.Optional(Text(120)), intro: Type.Optional(Text(600)) },
+    {
+      title: Type.Optional(Text(120)),
+      intro: Type.Optional(Text(600)),
+      recentLimit: Type.Optional(Type.Integer({ minimum: 0, maximum: MAX_HOME_RECENT_LIMIT })),
+    },
     { additionalProperties: false },
   ),
   footer: Type.Object(
@@ -281,9 +291,10 @@ export function resolveIdentity(
   }
 
   if (valid("home")) {
-    const home = raw.home as { title?: string; intro?: string };
+    const home = raw.home as { title?: string; intro?: string; recentLimit?: number };
     if (home.title) identity.home.title = home.title;
     identity.home.intro = home.intro ?? null;
+    if (home.recentLimit !== undefined) identity.home.recentLimit = home.recentLimit;
   }
 
   if (valid("footer")) {

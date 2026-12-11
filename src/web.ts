@@ -6,7 +6,7 @@ import { createLogger } from "./logger.js";
 import { createSafeFetch } from "./net/safe-fetch.js";
 import { checkMarketplaceRegion } from "./places/region.js";
 
-/** Validade da lista de municípios em memória (o worker é outro processo; sem invalidação). */
+/** Validade da lista de municípios e das ofertas do início em memória (o worker é outro processo; sem invalidação). */
 const CITY_LIST_CACHE_MS = 60_000;
 
 /** Entrada do serviço web: carrega a config, monta a aplicação e escuta a porta. */
