@@ -4,20 +4,56 @@
   <header class="offer-header">
     <p class="offer-kind">{{ offer.typeLabel }}{% if offer.purposeLabel %} · {{ offer.purposeLabel }}{% endif %}</p>
     <h1>{{ offer.title }}</h1>
-    <p class="offer-price">{{ offer.priceLabel }}</p>
-    {%- if offer.condoFeeLabel or offer.iptuLabel %}
-    <p class="offer-costs">
-      {%- if offer.condoFeeLabel %}Condomínio: {{ offer.condoFeeLabel }}{% endif %}
-      {%- if offer.condoFeeLabel and offer.iptuLabel %} · {% endif %}
-      {%- if offer.iptuLabel %}IPTU: {{ offer.iptuLabel }}{% endif %}
+    <p class="offer-place">
+      {%- if offer.location.neighborhood %}{{ offer.location.neighborhood }}, {% endif -%}
+      {{ offer.location.cityName }}{% if offer.location.state %} - {{ offer.location.state }}{% endif %}
     </p>
-    {%- endif %}
+    <p class="offer-price">{{ offer.priceLabel }}{% if offer.purpose == "rent" %}<span class="offer-period">/mês</span>{% endif %}</p>
   </header>
 
   {% render "partials/gallery", photos: offer.photos, title: offer.title %}
 
   <div class="offer-layout">
     <div class="offer-main">
+      {%- assign f = offer.features %}
+      {%- if f.builtArea != nil %}
+        {%- assign key_area = f.builtArea %}{% assign key_area_label = "construída" %}
+      {%- else %}
+        {%- assign key_area = f.landArea %}{% assign key_area_label = "do terreno" %}
+      {%- endif %}
+      {%- if f.bedrooms != nil or f.bathrooms != nil or f.parkingSpaces != nil or key_area != nil %}
+      <ul class="key-facts" aria-label="Fatos principais">
+        {%- if f.bedrooms != nil %}
+        <li>
+          <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 18V7"/><path d="M3 14h18v4"/><path d="M21 14v-2a3 3 0 0 0-3-3h-7v5"/><circle cx="7" cy="11" r="1.5"/></svg>
+          <span class="key-fact-value">{{ f.bedrooms }}</span>
+          <span class="key-fact-label">{% if f.bedrooms == 1 %}quarto{% else %}quartos{% endif %}</span>
+        </li>
+        {%- endif %}
+        {%- if f.bathrooms != nil %}
+        <li>
+          <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 12h16v3a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4z"/><path d="M6 12V6a2 2 0 0 1 3.5-1.3"/><path d="M7 19l-1 2M17 19l1 2"/></svg>
+          <span class="key-fact-value">{{ f.bathrooms }}</span>
+          <span class="key-fact-label">{% if f.bathrooms == 1 %}banheiro{% else %}banheiros{% endif %}</span>
+        </li>
+        {%- endif %}
+        {%- if f.parkingSpaces != nil %}
+        <li>
+          <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 17v-5l2-5h10l2 5v5"/><path d="M3 12h18"/><path d="M5 17v2M19 17v2"/><circle cx="8" cy="14.5" r="0.5"/><circle cx="16" cy="14.5" r="0.5"/></svg>
+          <span class="key-fact-value">{{ f.parkingSpaces }}</span>
+          <span class="key-fact-label">{% if f.parkingSpaces == 1 %}vaga{% else %}vagas{% endif %}</span>
+        </li>
+        {%- endif %}
+        {%- if key_area != nil %}
+        <li>
+          <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 9V4h5"/><path d="M20 9V4h-5"/><path d="M4 15v5h5"/><path d="M20 15v5h-5"/></svg>
+          <span class="key-fact-value">{{ key_area | area }}</span>
+          <span class="key-fact-label">{{ key_area_label }}</span>
+        </li>
+        {%- endif %}
+      </ul>
+      {%- endif %}
+
       {%- if offer.description %}
       <section aria-labelledby="oferta-descricao">
         <h2 id="oferta-descricao">Descrição</h2>
@@ -25,25 +61,13 @@
       </section>
       {%- endif %}
 
-      {%- assign f = offer.features %}
-      {%- if f.bedrooms != nil or f.bathrooms != nil or f.parkingSpaces != nil or f.builtArea != nil or f.landArea != nil %}
+      {%- comment %}A área do terreno só repete aqui quando a faixa já mostrou a construída.{% endcomment %}
+      {%- if f.builtArea != nil and f.landArea != nil %}{% assign extra_land = true %}{% else %}{% assign extra_land = false %}{% endif %}
+      {%- if extra_land or offer.attributes.size > 0 %}
       <section aria-labelledby="oferta-caracteristicas">
         <h2 id="oferta-caracteristicas">Características</h2>
         <ul class="offer-features">
-          {%- if f.bedrooms != nil %}<li>{{ f.bedrooms | pluralize: "quarto", "quartos" }}</li>{% endif %}
-          {%- if f.bathrooms != nil %}<li>{{ f.bathrooms | pluralize: "banheiro", "banheiros" }}</li>{% endif %}
-          {%- if f.parkingSpaces != nil %}<li>{{ f.parkingSpaces | pluralize: "vaga", "vagas" }}</li>{% endif %}
-          {%- if f.builtArea != nil %}<li>Área construída: {{ f.builtArea | area }}</li>{% endif %}
-          {%- if f.landArea != nil %}<li>Área do terreno: {{ f.landArea | area }}</li>{% endif %}
-          {%- for attribute in offer.attributes %}
-          <li>{{ attribute.label }}: {{ attribute.value }}{% if attribute.unit %} {{ attribute.unit }}{% endif %}</li>
-          {%- endfor %}
-        </ul>
-      </section>
-      {%- elsif offer.attributes.size > 0 %}
-      <section aria-labelledby="oferta-caracteristicas">
-        <h2 id="oferta-caracteristicas">Características</h2>
-        <ul class="offer-features">
+          {%- if extra_land %}<li>Área do terreno: {{ f.landArea | area }}</li>{% endif %}
           {%- for attribute in offer.attributes %}
           <li>{{ attribute.label }}: {{ attribute.value }}{% if attribute.unit %} {{ attribute.unit }}{% endif %}</li>
           {%- endfor %}
@@ -51,11 +75,46 @@
       </section>
       {%- endif %}
 
+      {%- if offer.condoFeeCents != nil or offer.iptuMonthlyCents != nil %}
+      {%- assign condo_cents = offer.condoFeeCents | default: 0 %}
+      {%- assign iptu_cents = offer.iptuMonthlyCents | default: 0 %}
+      {%- assign monthly_total = condo_cents | plus: iptu_cents %}
+      {%- if offer.purpose == "rent" %}{% assign monthly_total = monthly_total | plus: offer.priceCents %}{% endif %}
+      <section aria-labelledby="oferta-custo">
+        <h2 id="oferta-custo">Quanto custa por mês</h2>
+        <table class="cost-table">
+          <tbody>
+            {%- if offer.purpose == "rent" %}
+            <tr><th scope="row">Aluguel</th><td>{{ offer.priceLabel }}</td></tr>
+            {%- endif %}
+            {%- if offer.condoFeeCents != nil %}
+            <tr><th scope="row">Condomínio</th><td>{{ offer.condoFeeLabel }}</td></tr>
+            {%- endif %}
+            {%- if offer.iptuMonthlyCents != nil %}
+            <tr>
+              <th scope="row">IPTU{% if offer.iptuPeriod == "year" %} <span class="cost-note">({{ offer.iptuLabel }}, dividido por 12)</span>{% endif %}</th>
+              <td>{{ offer.iptuMonthlyCents | money }}</td>
+            </tr>
+            {%- endif %}
+          </tbody>
+          <tfoot>
+            <tr><th scope="row">Total estimado</th><td>{{ monthly_total | money }}</td></tr>
+          </tfoot>
+        </table>
+        <p class="cost-disclaimer">Valores informados pelo anunciante, sem garantia da vitrine. Confirme com o responsável antes de fechar negócio.</p>
+      </section>
+      {%- endif %}
+
       {%- if offer.conditions.size > 0 %}
       <section aria-labelledby="oferta-condicoes">
         <h2 id="oferta-condicoes">Condições</h2>
-        <ul class="offer-features">
-          {%- for condition in offer.conditions %}<li>{{ condition.label }}</li>{% endfor %}
+        <ul class="check-list">
+          {%- for condition in offer.conditions %}
+          <li>
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12.5 10 17.5 19 7.5"/></svg>
+            <span>{{ condition.label }}</span>
+          </li>
+          {%- endfor %}
         </ul>
       </section>
       {%- endif %}
@@ -70,6 +129,14 @@
         {%- if offer.location.latitude != nil and offer.location.longitude != nil %}
         <p>Coordenadas: {{ offer.location.latitude }}, {{ offer.location.longitude }}</p>
         {%- endif %}
+        <p class="location-precision">
+          {%- case offer.location.precision %}
+          {%- when "point" %}O anunciante informou a localização exata do imóvel.
+          {%- when "reference" %}O anunciante informou até um ponto de referência; o endereço completo não é divulgado.
+          {%- when "neighborhood" %}O anunciante informou só até o bairro; o endereço completo não é divulgado.
+          {%- else %}O anunciante informou só a cidade; o endereço completo não é divulgado.
+          {%- endcase %}
+        </p>
       </section>
 
       <p class="offer-updated">

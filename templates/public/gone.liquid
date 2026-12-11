@@ -1,10 +1,13 @@
 {% layout "layout" %}
 {% block content %}
-<h1>Esta oferta não está mais disponível</h1>
-<p>O anunciante retirou a oferta da vitrine. Veja outros imóveis.</p>
-<p>
-  <a class="button" href="{{ gone.searchUrl }}">Buscar imóveis</a>
-  {%- if gone.cityUrl %} <a href="{{ gone.cityUrl }}">Mais imóveis na mesma cidade</a>{% endif %}
-  {%- if gone.typeUrl %} <a href="{{ gone.typeUrl }}">Mais imóveis do mesmo tipo</a>{% endif %}
-</p>
+<section class="gone" aria-labelledby="gone-titulo">
+  <svg class="gone-icon" viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h13V10"/><path d="M10 20v-5.5h4V20"/></svg>
+  <h1 id="gone-titulo">Esta oferta não está mais disponível</h1>
+  <p class="gone-text">O anunciante retirou a oferta da vitrine. Veja outros imóveis.</p>
+  <p class="gone-actions">
+    <a class="button" href="{{ gone.searchUrl }}">Buscar imóveis</a>
+    {%- if gone.cityUrl %} <a class="button button-secondary" href="{{ gone.cityUrl }}">Mais imóveis na mesma cidade</a>{% endif %}
+    {%- if gone.typeUrl %} <a class="button button-secondary" href="{{ gone.typeUrl }}">Mais imóveis do mesmo tipo</a>{% endif %}
+  </p>
+</section>
 {% endblock %}
