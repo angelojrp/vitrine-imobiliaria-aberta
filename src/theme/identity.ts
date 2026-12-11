@@ -4,6 +4,7 @@ import Type, { type TSchema } from "typebox";
 import Value from "typebox/value";
 import { isCompatibleApi, parseApiVersion, THEME_API_VERSION } from "./api.js";
 import { AA_NON_TEXT, AA_TEXT, contrastRatio } from "./contrast.js";
+import { contrastFailures, isThemeColorVariable } from "./derived.js";
 import { extensionOf, StaticDir } from "./static-files.js";
 
 /**
@@ -216,6 +217,17 @@ function checkContrast(colors: ThemeColors, warnings: string[]): void {
         `theme.json: colors.${fg} sobre colors.${bg} (${use}) tem contraste ${ratio.toFixed(2)}:1, abaixo do WCAG AA (${minimum}:1)`,
       );
     }
+  }
+  // As derivadas do base.css (texto secundário, rodapé, selos...) saem das cinco cores e
+  // podem reprovar mesmo quando as cinco passam. Os pares só de cores do theme.json já
+  // foram conferidos acima.
+  for (const failure of contrastFailures(colors)) {
+    if (isThemeColorVariable(failure.foreground) && isThemeColorVariable(failure.background)) {
+      continue;
+    }
+    warnings.push(
+      `theme.json: no tema padrão, --${failure.foreground} sobre --${failure.background} (${failure.use}), derivadas das cores do theme.json, tem contraste ${failure.ratio.toFixed(2)}:1, abaixo do WCAG AA (${failure.minimum}:1); ajuste as cores (veja as paletas prontas do guia do tema)`,
+    );
   }
 }
 

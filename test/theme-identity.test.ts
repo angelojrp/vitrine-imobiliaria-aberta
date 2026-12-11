@@ -346,6 +346,16 @@ describe("loadTheme", () => {
     expect(text).toContain("colors.accent sobre colors.background (indicador de foco)");
   });
 
+  it("avisa quando uma derivada do tema padrão reprova, mesmo com as cinco cores aprovadas", () => {
+    // #666666 sobre branco passa (5,7:1), mas o texto secundário (72% do texto) fica abaixo de 4,5:1.
+    writeTheme({ themeApi: "1.4", colors: { text: "#666666", background: "#ffffff" } });
+    const warnings = loadTheme(themeDir).warnings;
+    expect(warnings.join("\n")).not.toContain("colors.text sobre colors.background");
+    expect(warnings).toContainEqual(
+      expect.stringContaining("--color-text-muted sobre --color-background (texto secundário)"),
+    );
+  });
+
   it("gera /tema.css com as cores como variáveis", () => {
     expect(generateThemeCss(DEFAULT_COLORS)).toContain("--color-primary: #1f5f8b;");
   });

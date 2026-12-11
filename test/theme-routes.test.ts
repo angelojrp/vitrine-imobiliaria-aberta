@@ -470,6 +470,7 @@ describe("template de busca", () => {
     // A ordenação fica acima da grade e usa o formulário dos filtros (GET, sem JavaScript).
     expect(html).toContain('<select id="filtro-ordem" name="ordem" form="filtros-busca">');
     expect(html).toContain('id="filtros-busca"');
+    expect(html.match(/name="ordem"/g)).toHaveLength(1);
     // Celular (#60): filtros num <details> com o botão "Filtros (N)"; o menu também é <details>.
     expect(html).toContain('<details class="filters-panel">');
     expect(html).toMatch(/<summary class="filters-toggle[^"]*">Filtros( \(\d+\))?<\/summary>/);
@@ -660,6 +661,27 @@ describe("template de busca", () => {
     expect(html).toContain("Nenhum imóvel encontrado");
     expect(html).not.toContain('name="q"');
     expect(html).not.toContain('class="pagination"');
+    // Sem resultados não há a barra acima da grade: a ordenação vai dentro do formulário,
+    // e mudar um filtro mantém a ordem escolhida.
+    expect(html).not.toContain('class="search-toolbar"');
+    expect(html).toContain('<select id="filtro-ordem" name="ordem">');
+    expect(html.match(/name="ordem"/g)).toHaveLength(1);
+  });
+
+  it("um tema 1.3 que sobrescreve só o search.liquid mantém a ordenação no formulário embutido", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "vitrine-tema-busca-"));
+    try {
+      mkdirSync(path.join(dir, "templates"), { recursive: true });
+      writeFileSync(
+        path.join(dir, "templates", "search.liquid"),
+        '{% layout "layout" %}{% block content %}{% render "partials/search-form", page: page, search: search %}{% endblock %}',
+      );
+      const engine = createPublicEngine({ themeDir: dir });
+      const html = await engine.renderFile("search", buildSearchPage(context(true), searchInput()));
+      expect(html).toContain('<select id="filtro-ordem" name="ordem">');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

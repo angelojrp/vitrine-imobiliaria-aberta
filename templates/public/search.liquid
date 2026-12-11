@@ -7,7 +7,12 @@
 <div class="search-controls">
   <details class="filters-panel">
     <summary class="filters-toggle button button-secondary">Filtros{% if search.activeFilters.size > 0 %} ({{ search.activeFilters.size }}){% endif %}</summary>
+    {%- comment %}Com resultados, a ordenação fica fora do formulário, na barra acima da grade (sortOutside); sem resultados, o partial a mostra junto dos filtros, para não perder a ordem escolhida.{% endcomment %}
+    {%- if search.isEmpty %}
     {% render "partials/search-form", page: page, search: search %}
+    {%- else %}
+    {% render "partials/search-form", page: page, search: search, sortOutside: true %}
+    {%- endif %}
   </details>
   {%- unless search.isEmpty %}
   <p class="search-total">{{ search.total | pluralize: "imóvel encontrado", "imóveis encontrados" }}</p>

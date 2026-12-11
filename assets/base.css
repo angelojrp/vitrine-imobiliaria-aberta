@@ -50,6 +50,25 @@
   --max-width: 72rem;
 }
 
+/* Navegador sem color-mix(): as derivadas ficariam inválidas (o rodapé perderia o fundo
+   escuro e o texto sumiria). Cada uma cai na cor do theme.json mais próxima, com o mesmo
+   contraste das cinco cores. */
+@supports not (color: color-mix(in srgb, red 50%, blue)) {
+  :root {
+    --color-surface: var(--color-background);
+    --color-border: var(--color-text);
+    --color-control-border: var(--color-text);
+    --color-text-muted: var(--color-text);
+    --color-primary-soft: var(--color-background);
+    --color-ok-text: var(--color-text);
+    --color-ok-bg: var(--color-background);
+    --color-warning-text: var(--color-text);
+    --color-warning-bg: var(--color-background);
+    --color-footer-bg: var(--color-text);
+    --color-footer-muted: var(--color-background);
+  }
+}
+
 *,
 *::before,
 *::after {
@@ -902,13 +921,16 @@ button:hover,
   inset: 0;
 }
 
-.offer-card-link:focus-visible {
-  outline: none;
-}
+/* O foco vai para o cartão inteiro; sem :has(), o link mantém o próprio contorno. */
+@supports selector(:has(*)) {
+  .offer-card-link:focus-visible {
+    outline: none;
+  }
 
-.offer-card:has(.offer-card-link:focus-visible) {
-  outline: var(--focus-ring);
-  outline-offset: 2px;
+  .offer-card:has(.offer-card-link:focus-visible) {
+    outline: var(--focus-ring);
+    outline-offset: 2px;
+  }
 }
 
 .offer-card-title {
@@ -1498,6 +1520,13 @@ button:hover,
   /* Espaço reservado no fim: a barra fixa não cobre o rodapé. */
   body:has(.contact-bar) {
     padding-bottom: 4.5rem;
+  }
+
+  /* Sem :has(), o espaço fica no rodapé de todas as páginas. */
+  @supports not selector(:has(*)) {
+    .site-footer {
+      padding-bottom: 4.5rem;
+    }
   }
 }
 
