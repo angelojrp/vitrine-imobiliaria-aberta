@@ -1,6 +1,14 @@
 <aside class="offer-contact" aria-labelledby="oferta-contato">
-  <h2 id="oferta-contato">Fale com o corretor</h2>
-  <p class="contact-note">O contato é direto com o anunciante. A vitrine não intermedeia a negociação.</p>
+  <div class="contact-head">
+    <p class="contact-price">{{ offer.priceLabel }}{% if offer.purpose == "rent" %}<span class="contact-period">/mês</span>{% endif %}</p>
+    {%- if offer.availabilityCheckedAtLabel %}
+    <p class="contact-availability">
+      <span class="badge badge-ok">Disponível</span>
+      <span class="contact-checked">Confirmada em {{ offer.availabilityCheckedAtLabel }}</span>
+    </p>
+    {%- endif %}
+  </div>
+  <h2 id="oferta-contato">Fale com o responsável</h2>
   {%- if offer.responsible %}
   <p class="contact-person">
     <strong>{{ offer.responsible.name }}</strong>
@@ -17,4 +25,5 @@
     {%- endif %}
     <a class="button button-secondary" href="{{ offer.contact.listingUrl }}" rel="noopener">Ver no site do anunciante</a>
   </p>
+  <p class="contact-note">O contato é direto com o anunciante. A vitrine não intermedeia a negociação.</p>
 </aside>

@@ -364,6 +364,161 @@ describe("modelo de visão da oferta", () => {
     expect(view({ priceCents: null })).toBeNull();
   });
 
+  describe("página da oferta com mosaico, custo mensal e contato fixo (#59)", () => {
+    const photo = (n: number) => ({
+      url: `https://imobiliaria.example.com/fotos/${n}.jpg`,
+      width: 800,
+      height: 600,
+      position: n,
+    });
+    /** HTML sem indentação entre tags e com o espaço do `money` comum, para conferir por texto. */
+    const flat = (html: string) => html.replace(/>\s+</g, "><").replace(/\u00a0/g, " ");
+    const render = async (payload: Record<string, unknown>) => {
+      const offer = view(payload);
+      if (!offer) throw new Error("oferta sem modelo de visão");
+      const presentation = buildPresentation(loadTheme(null));
+      const context = {
+        currentPath: "/imovel/x",
+        searchTextEnabled: true,
+        site: presentation.site,
+      };
+      const engine = createPublicEngine({ themeDir: null });
+      return flat(await engine.renderFile("offer", buildOfferPage(context, offer)));
+    };
+
+    it("mosaico com a principal e duas menores, e 'Ver N fotos' ancorado na galeria completa", async () => {
+      const html = await render({ photos: [1, 2, 3, 4, 5].map(photo) });
+      expect(html).toContain("gallery-mosaic gallery-mosaic-3");
+      expect(html).toContain('gallery-tile gallery-tile-main"');
+      expect(html).toContain(
+        '<a class="button button-secondary gallery-more" href="#galeria-completa">Ver 5 fotos</a>',
+      );
+      expect(html).toContain('id="galeria-completa"');
+      expect(html.match(/<img /g)).toHaveLength(3 + 5);
+    });
+
+    it("com até três fotos não há botão nem galeria completa", async () => {
+      const html = await render({ photos: [1, 2].map(photo) });
+      expect(html).toContain("gallery-mosaic-2");
+      expect(html).not.toContain("galeria-completa");
+      expect(html).not.toContain("Ver 2 fotos");
+      expect(html.match(/<img /g)).toHaveLength(2);
+    });
+
+    it("faixa de fatos-chave só com o que existe", async () => {
+      const html = await render({
+        property: {
+          type: "house",
+          title: "Casa",
+          bedrooms: 3,
+          bathrooms: 1,
+          builtArea: 72,
+          landArea: 200,
+        },
+      });
+      expect(html).toContain('class="key-facts"');
+      expect(html).toContain('<span class="key-fact-value">3</span>');
+      expect(html).toContain('<span class="key-fact-label">banheiro</span>');
+      expect(html).toContain("72,0 m²");
+      expect(html).not.toContain("vaga");
+      expect(html).toContain("Área do terreno: 200,0 m²");
+      const empty = await render({});
+      expect(empty).not.toContain("key-facts");
+      expect(empty).not.toContain("Características");
+    });
+
+    it("custo mensal do aluguel soma aluguel, condomínio e IPTU anual dividido por 12", async () => {
+      const html = await render({
+        purpose: "rent",
+        priceCents: 200000,
+        condoFeeCents: 50000,
+        iptu: { amountCents: 120000, period: "year" },
+      });
+      expect(html).toContain("Quanto custa por mês");
+      expect(html).toContain('<th scope="row">Aluguel</th><td>R$ 2.000,00</td>');
+      expect(html).toContain("<td>R$ 500,00</td>");
+      expect(html).toContain("<td>R$ 100,00</td>");
+      expect(html).toContain("Total estimado</th><td>R$ 2.600,00</td>");
+      expect(html).toContain("R$ 1.200,00 por ano, dividido por 12");
+      expect(html).toContain("Valores informados pelo anunciante");
+      expect(html).toContain('<span class="contact-period">/mês</span>');
+    });
+
+    it("na venda o total não inclui o preço; sem condomínio e sem IPTU o bloco some", async () => {
+      const sale = await render({
+        priceCents: 90000000,
+        condoFeeCents: 80000,
+        iptu: { amountCents: 15000, period: "month" },
+      });
+      expect(sale).not.toContain('<th scope="row">Aluguel</th>');
+      expect(sale).toContain("Total estimado</th><td>R$ 950,00</td>");
+      expect(sale).not.toContain("/mês</span>");
+      const none = await render({ condoFeeCents: null, iptu: null });
+      expect(none).not.toContain("Quanto custa por mês");
+      expect(none).not.toContain("cost-table");
+      const onlyCondo = await render({ condoFeeCents: 30000 });
+      expect(onlyCondo).toContain("Total estimado</th><td>R$ 300,00</td>");
+      expect(onlyCondo).not.toContain("IPTU");
+    });
+
+    it("condições com ícone e localização com a frase da precisão", async () => {
+      const html = await render({
+        conditions: ["acceptsFinancing", "acceptsFgts"],
+        location: {
+          precision: "neighborhood",
+          city: "Porto Seguro",
+          state: "BA",
+          neighborhood: "Centro",
+          reference: "Perto da praça",
+          latitude: -16.45,
+          longitude: -39.06,
+        },
+      });
+      expect(html).toContain('class="check-list"');
+      expect(html).toContain("Aceita financiamento");
+      expect(html).toContain("O anunciante informou só até o bairro");
+      expect(html).not.toContain("Perto da praça");
+      expect(html).not.toContain("-16.45");
+      const city = await render({});
+      expect(city).toContain("O anunciante informou só a cidade");
+      expect(city).not.toContain("check-list");
+    });
+
+    it("cartão de contato: 'Disponível' só com disponibilidade confirmada, sempre do corretor", async () => {
+      const confirmed = await render({
+        availabilityCheckedAt: "2026-12-01T12:00:00.000Z",
+        responsible: { name: "Marina Exemplo", creci: "12345-F", whatsapp: "(73) 99888-8000" },
+      });
+      expect(confirmed).toContain('<span class="badge badge-ok">Disponível</span>');
+      expect(confirmed).toContain("Marina Exemplo");
+      expect(confirmed).toContain("CRECI 12345-F");
+      expect(confirmed).toContain('href="https://wa.me/5573998888000?');
+      expect(confirmed).toContain('href="https://imobiliaria.example.com/imoveis/1"');
+      expect(confirmed).toContain("A vitrine não intermedeia a negociação");
+      const unconfirmed = await render({ availabilityCheckedAt: null });
+      expect(unconfirmed).not.toContain("Disponível");
+      expect(unconfirmed).not.toContain("wa.me");
+    });
+
+    it("gone segue o mesmo visual", async () => {
+      const presentation = buildPresentation(loadTheme(null));
+      const context = {
+        currentPath: "/imovel/x",
+        searchTextEnabled: true,
+        site: presentation.site,
+      };
+      const engine = createPublicEngine({ themeDir: null });
+      const html = await engine.renderFile(
+        "gone",
+        buildGonePage(context, { searchUrl: "/busca", cityUrl: "/ba/porto-seguro", typeUrl: null }),
+      );
+      expect(html).toContain('class="gone"');
+      expect(html).toContain('<a class="button" href="/busca">Buscar imóveis</a>');
+      expect(html).toContain('href="/ba/porto-seguro"');
+      expect(html).not.toContain("mesmo tipo");
+    });
+  });
+
   it("o id curto do slug vem do id interno", () => {
     expect(shortId("6f1c2a7e-0000-4000-8000-000000000101")).toBe("6f1c2a7e0000");
   });

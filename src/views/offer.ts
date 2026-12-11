@@ -32,11 +32,19 @@ export interface OfferView {
   title: string;
   description: string | null;
   typeLabel: string;
+  /** Finalidade do feed ("sale" ou "rent"); vazia se desconhecida. Decide o "/mês" do aluguel. */
+  purpose: string;
   purposeLabel: string;
   priceLabel: string;
   priceCents: number;
   condoFeeLabel: string | null;
+  /** Condomínio em centavos por mês, para o template somar o custo mensal. */
+  condoFeeCents: number | null;
   iptuLabel: string | null;
+  /** IPTU em centavos por mês (o valor anual vem dividido por 12, arredondado). */
+  iptuMonthlyCents: number | null;
+  /** Período em que o anunciante informou o IPTU; null sem IPTU. */
+  iptuPeriod: "month" | "year" | null;
   conditions: { label: string }[];
   features: {
     bedrooms: number | null;
@@ -226,11 +234,22 @@ function buildAttributes(raw: unknown): OfferView["attributes"] {
   return result;
 }
 
-function buildIptu(raw: unknown): string | null {
+interface IptuView {
+  label: string;
+  monthlyCents: number;
+  period: "month" | "year";
+}
+
+function buildIptu(raw: unknown): IptuView | null {
   const iptu = obj(raw);
   const amount = iptu ? count(iptu.amountCents) : null;
   if (!iptu || amount === null) return null;
-  return `${money(amount)} por ${iptu.period === "month" ? "mês" : "ano"}`;
+  const period = iptu.period === "month" ? "month" : "year";
+  return {
+    label: `${money(amount)} por ${period === "month" ? "mês" : "ano"}`,
+    monthlyCents: period === "month" ? amount : Math.round(amount / 12),
+    period,
+  };
 }
 
 /** Monta o modelo de visão da oferta; null se o payload não tem o mínimo para exibir. */
@@ -264,16 +283,21 @@ export function buildOfferView(source: OfferSource): OfferView | null {
   const condoFee = count(payload.condoFeeCents);
   const type = typeof property.type === "string" ? property.type : "";
   const purpose = typeof payload.purpose === "string" ? payload.purpose : "";
+  const iptu = buildIptu(payload.iptu);
 
   return {
     title,
     description: text(property.description),
     typeLabel: TYPE_LABELS[type] ?? "Imóvel",
+    purpose: purpose in PURPOSE_LABELS ? purpose : "",
     purposeLabel: PURPOSE_LABELS[purpose] ?? "",
     priceLabel: money(priceCents),
     priceCents,
     condoFeeLabel: condoFee === null ? null : money(condoFee),
-    iptuLabel: buildIptu(payload.iptu),
+    condoFeeCents: condoFee,
+    iptuLabel: iptu?.label ?? null,
+    iptuMonthlyCents: iptu?.monthlyCents ?? null,
+    iptuPeriod: iptu?.period ?? null,
     conditions,
     features: {
       bedrooms: count(property.bedrooms),
