@@ -194,11 +194,11 @@ Resolva `city_code` pela tabela do IBGE ([ADR-005](../../docs/adr/adr-005-munici
 
 ---
 
-## 6. Páginas públicas *(planned)*
+## 6. Páginas públicas *(oferta #7, busca #6; SEO na #8)*
 
 ### Regra de visibilidade
 
-Toda consulta pública usa **a mesma** função de visibilidade de `src/offers/visibility.ts` (`visibleOfferCondition`, ou `visibleOffers` para começar a consulta). Hoje ela confere a oferta ativa, a conexão `approved` (#44) e o site parado (#5); a #6 acrescenta a disponibilidade. Passe `{ staleAfterMs: config.retention.siteStaleAfterMs }` (e `now`, nos testes); sem isso, valem 72 h contra o `now()` do banco:
+Toda consulta pública usa **a mesma** função de visibilidade de `src/offers/visibility.ts` (`visibleOfferCondition`, ou `visibleOffers` para começar a consulta). Ela confere a oferta ativa, a conexão `approved` (#44), o site parado (#5) e a disponibilidade confirmada há pouco (#6). Passe `{ staleAfterMs: config.retention.siteStaleAfterMs, availabilityMaxAgeMs: config.availabilityMaxAgeMs }` (e `now`, nos testes); sem isso, valem 72 h e 30 dias contra o `now()` do banco:
 
 ```text
 offer.status = active
@@ -214,12 +214,22 @@ AND coalesce(availability_checked_at, published_at) > agora - AVAILABILITY_MAX_A
 | Rota | Resposta |
 | --- | --- |
 | `/<uf>/<municipio>[/<tipo>]` | `200` com ofertas visíveis, ou `404` sem oferta |
-| `/busca?…` | `200` com `noindex, follow`; com `q` e a busca textual desligada, `301` para a mesma busca sem `q` |
+| `/busca?…` | `200` com `noindex, follow`; com `q` e a busca textual desligada, `301` para a mesma busca sem `q` (vale também nas páginas por município) |
 | `/imovel/<slug>` | `200` se visível, `301` se o slug mudou, `404` se ativa mas oculta ou inexistente, `410` se for marcador |
 
 - **Canônica da oferta** = `url` da oferta no site do corretor. O sitemap **não lista ofertas**.
 - **Contato** = `whatsappUrl` do responsável (ou do anunciante) e `listingUrl`. Nunca um número, formulário ou página da vitrine.
 - **Localização** nunca mais precisa que `location.precision`.
+
+### Busca (`src/search/`, #6)
+
+1. A rota lê a query com `parseSearchRequest` (valor inválido some, sem erro) e escolhe a ordenação: relevância com texto, senão atualização.
+2. `searchOffers` monta a consulta a partir de `visibleOfferCondition` e acrescenta os filtros, o texto e o cursor (keyset em linha, `(chave, id) < (…)`). Para ir à página anterior ele inverte a comparação e a ordem e vira as linhas de volta.
+3. O cartão é montado de colunas extraídas do payload no banco (`jsonb_build_object` e `->`), nunca do payload inteiro.
+4. Sem resultado na primeira página, `suggestOffers` busca por trigramas, com os mesmos filtros e a mesma visibilidade.
+5. Uma ordenação nova entra em `sortSpec` (`src/search/query.ts`) com o formato do cursor em `KEY_SHAPES` (`src/search/params.ts`) e um teste de ida e volta em `test/search.test.ts`.
+
+**Não faça:** `OFFSET`; uma consulta pública que não parta de `visibleOfferCondition`; interpolar texto do visitante em SQL (use parâmetros); aceitar na URL um valor que o schema não validou.
 
 ### Modelos de visão
 

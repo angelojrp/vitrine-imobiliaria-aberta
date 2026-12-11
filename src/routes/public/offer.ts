@@ -1,9 +1,11 @@
 import type { FastifyInstance } from "fastify";
 import type { Liquid } from "liquidjs";
 import type { Db } from "../../db/client.js";
+import type { PropertyType } from "../../db/schema.js";
 import { findOfferBySlug } from "../../offers/page.js";
 import type { VisibilityRule } from "../../offers/visibility.js";
-import { buildGonePage, buildOfferPage, buildOfferView } from "../../views/offer.js";
+import { typeSlug } from "../../search/params.js";
+import { buildGonePage, buildOfferPage, buildOfferView, type GoneView } from "../../views/offer.js";
 import type { PageContext } from "../../views/page.js";
 
 export interface OfferRouteOptions {
@@ -12,6 +14,17 @@ export interface OfferRouteOptions {
   pageContext: (currentPath: string) => PageContext;
   /** Regra de visibilidade do momento (SITE_STALE_AFTER da configuração e o relógio). */
   visibility?: () => VisibilityRule;
+}
+
+/** Busca do mesmo município e do mesmo tipo da oferta retirada (ADR-003, item 1). */
+function goneLinks(cityCode: number | null, type: PropertyType): GoneView {
+  const city = cityCode === null ? null : `municipio=${cityCode}`;
+  const kind = `tipo=${typeSlug(type)}`;
+  return {
+    searchUrl: "/busca",
+    cityUrl: city ? `/busca?${city}` : null,
+    typeUrl: `/busca?${[city, kind].filter(Boolean).join("&")}`,
+  };
 }
 
 /**
@@ -30,7 +43,7 @@ export async function offerRoutes(app: FastifyInstance, options: OfferRouteOptio
     if (lookup.kind === "gone") {
       const html = await engine.renderFile(
         "gone",
-        buildGonePage(pageContext(path), { searchUrl: "/busca", cityUrl: null, typeUrl: null }),
+        buildGonePage(pageContext(path), goneLinks(lookup.cityCode, lookup.type)),
       );
       return reply.code(410).type("text/html; charset=utf-8").send(html);
     }

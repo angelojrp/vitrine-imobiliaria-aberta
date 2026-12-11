@@ -1,0 +1,31 @@
+{% layout "layout" %}
+{% block content %}
+<h1>{{ search.heading }}</h1>
+{% render "partials/search-form", page: page, search: search %}
+
+{%- if search.isEmpty %}
+<section class="notice" aria-labelledby="busca-vazia">
+  <h2 id="busca-vazia">Nenhum imóvel encontrado</h2>
+  <p>Nenhuma oferta atende a todos os filtros escolhidos. Tente buscar em outro município, ampliar a faixa de preço ou retirar algum filtro.</p>
+  <p><a class="button" href="{{ page.nav.searchUrl }}">Ver todos os imóveis</a></p>
+</section>
+{%- if search.suggestions.size > 0 %}
+<section aria-labelledby="busca-sugestoes">
+  <h2 id="busca-sugestoes">Resultados próximos</h2>
+  <ul class="offer-list">
+    {%- for offer in search.suggestions %}
+    <li>{% render "partials/offer-card", offer: offer %}</li>
+    {%- endfor %}
+  </ul>
+</section>
+{%- endif %}
+{%- else %}
+<ul class="offer-list">
+  {%- for offer in search.results %}
+  <li>{% render "partials/offer-card", offer: offer %}</li>
+  {%- endfor %}
+</ul>
+{%- endif %}
+
+{% render "partials/pagination", pagination: search.pagination %}
+{% endblock %}
