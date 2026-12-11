@@ -1,6 +1,7 @@
 {%- if pagination.prevUrl or pagination.nextUrl %}
 <nav class="pagination" aria-label="Páginas de resultados">
-  {%- if pagination.prevUrl %}<a class="button button-secondary" rel="prev" href="{{ pagination.prevUrl }}">Anterior</a>{% endif %}
-  {%- if pagination.nextUrl %}<a class="button" rel="next" href="{{ pagination.nextUrl }}">Próxima</a>{% endif %}
+  {%- if pagination.prevUrl %}<a class="button button-secondary pagination-prev" rel="prev" href="{{ pagination.prevUrl }}">Anterior</a>{% else %}<span class="pagination-prev" aria-hidden="true"></span>{% endif %}
+  <span class="pagination-label">{{ pagination.label }}</span>
+  {%- if pagination.nextUrl %}<a class="button pagination-next" rel="next" href="{{ pagination.nextUrl }}">Próxima</a>{% else %}<span class="pagination-next" aria-hidden="true"></span>{% endif %}
 </nav>
 {%- endif %}
