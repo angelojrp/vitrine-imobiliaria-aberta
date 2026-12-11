@@ -22,6 +22,8 @@ export interface PanelContext {
   now: () => Date;
   /** CONNECTION_APPROVAL (aviso na lista de sites). */
   approval: ConnectionApproval;
+  /** SITE_STALE_AFTER: sem sucesso há mais que isso, as ofertas do site não aparecem. */
+  siteStaleAfterMs: number;
   /** Revogação na instalação ao recusar ou encerrar; null deixa para o worker. */
   revocation: RevocationDependencies | null;
 }

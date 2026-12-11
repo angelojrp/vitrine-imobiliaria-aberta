@@ -35,6 +35,7 @@ async function main() {
       publicUrl: config.publicUrl,
       safeFetch,
       approval: config.connectionApproval,
+      siteStaleAfterMs: config.retention.siteStaleAfterMs,
     },
   });
   app.addHook("onClose", async () => database.close());

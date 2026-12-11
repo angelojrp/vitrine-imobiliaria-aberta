@@ -246,6 +246,46 @@ export const offers = pgTable(
   ],
 );
 
+/** Aviso de uma leitura no histórico: só o id da oferta (do feed) e o motivo, nunca dados dela. */
+export interface ReadWarning {
+  /** rejected: oferta recusada; unresolved_city: município fora da tabela do IBGE. */
+  kind: "rejected" | "unresolved_city";
+  /** null quando a oferta recusada nem trouxe um id válido. */
+  offerId: string | null;
+  /** Motivo da recusa (OfferRejection de src/feed/contract.ts). */
+  reason?: string;
+}
+
+/**
+ * Histórico de leituras por site (ADR-003, item 3; #5): uma linha por leitura feita
+ * (a que reivindicou a conexão), guardada por READ_LOG_RETENTION_DAYS e apagada com o
+ * site. `result` é ok, partial, unauthorized (401), discarded (a conexão mudou no meio)
+ * ou o código da falha; `error` é o texto sem URL, cabeçalho, chave nem corpo.
+ */
+export const siteReads = pgTable(
+  "site_reads",
+  {
+    id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    siteId: uuid("site_id")
+      .notNull()
+      .references(() => siteConnections.id, { onDelete: "cascade" }),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }).notNull(),
+    result: text("result").notNull(),
+    httpStatus: integer("http_status"),
+    offersSeen: integer("offers_seen"),
+    offersUpserted: integer("offers_upserted"),
+    offersRemoved: integer("offers_removed"),
+    offersRejected: integer("offers_rejected"),
+    warnings: jsonb("warnings").$type<ReadWarning[]>().notNull().default([]),
+    error: text("error"),
+  },
+  (t) => [
+    index("site_reads_site_id_idx").on(t.siteId, t.startedAt),
+    index("site_reads_started_at_idx").on(t.startedAt),
+  ],
+);
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Painel: contas, sessões, links de ativação e auditoria (ADR-002, #4)
 // ─────────────────────────────────────────────────────────────────────────────

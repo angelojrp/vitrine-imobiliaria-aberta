@@ -37,6 +37,13 @@ describe("loadConfig", () => {
       masterKeyActive: "k1",
       feedAllowPrivate: false,
       feed: { timeoutMs: 30_000, maxResponseBytes: 20 * 1024 * 1024, maxOfferBytes: 256 * 1024 },
+      queue: { readIntervalMs: 30 * 60_000, concurrency: 4 },
+      retention: {
+        siteStaleAfterMs: 72 * 3_600_000,
+        siteStaleRetireAfterMs: 30 * 24 * 3_600_000,
+        tombstoneRetentionDays: 180,
+        readLogRetentionDays: 30,
+      },
       connectionApproval: "manual",
       marketplace: { name: null, regionStates: [], regionCities: [] },
       trustProxy: [],

@@ -200,8 +200,8 @@ export async function requestReadNow(
 
 /**
  * Remove o registro de uma conexão recusada ou encerrada (ADR-003, item 2): o site e,
- * pela chave estrangeira em cascata, os marcadores das ofertas (#44); o histórico de
- * leituras entra com a #5. Com a revogação ainda pendente, a chave cifrada é
+ * pela chave estrangeira em cascata, os marcadores das ofertas (#44) e o histórico de
+ * leituras (#5). Com a revogação ainda pendente, a chave cifrada é
  * necessária para tentar de novo, e a remoção espera.
  * A auditoria guarda só o id e o domínio.
  */

@@ -51,6 +51,7 @@ function deps(overrides: Partial<FeedReadDependencies> = {}): FeedReadDependenci
     keyring: ctx.keyring,
     safeFetch: ctx.safeFetch,
     limits: LIMITS,
+    readIntervalMs: 30 * 60_000,
     log: { info: push("info"), warn: push("warn") } as FeedReadDependencies["log"],
     now: ctx.clock.now,
     ...overrides,
@@ -81,7 +82,7 @@ async function offerRows(siteId: string) {
 }
 
 async function visibleIds(): Promise<string[]> {
-  const rows = await visibleOffers(ctx.database.db);
+  const rows = await visibleOffers(ctx.database.db, undefined, { now: ctx.clock.now() });
   return rows.map((row) => row.offerId).sort();
 }
 
@@ -440,6 +441,7 @@ describe("estado da conexão", () => {
       advertiser: { name: "Outro nome", url: site.origin },
       checked,
       now: ctx.clock.now(),
+      nextReadAt: ctx.clock.now(),
     };
 
     // Reconexão no meio: a key_version subiu e a chave nova fica intacta.
@@ -548,7 +550,7 @@ describe("falhas da leitura", () => {
     const site = await connectSite(ctx);
     mockFeed(ctx.agent, site.origin, { body: feedFor(site) });
     const result = await readSite(deps({ limits: { ...LIMITS, maxResponseBytes: 1024 } }), site.id);
-    expect(result).toEqual({ ok: false, code: "too_large" });
+    expect(result).toMatchObject({ ok: false, code: "too_large" });
     expect((await siteRow(site.id))?.lastError).toBe(
       "a resposta do feed passou do limite de tamanho",
     );
@@ -572,7 +574,7 @@ describe("falhas da leitura", () => {
       .update(siteConnections)
       .set({ keyCiphertext: "v1.k9.a.b.c" })
       .where(eq(siteConnections.id, site.id));
-    expect(await readSite(deps(), site.id)).toEqual({ ok: false, code: "undecryptable" });
+    expect(await readSite(deps(), site.id)).toMatchObject({ ok: false, code: "undecryptable" });
     expect((await siteRow(site.id))?.leaseUntil).toBeNull();
     await ctx.database.db
       .update(siteConnections)

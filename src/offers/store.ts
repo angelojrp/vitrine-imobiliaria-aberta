@@ -89,6 +89,13 @@ export interface StoreFeedInput {
   advertiser: Advertiser;
   checked: CheckedFeed;
   now: Date;
+  /** Próxima leitura do site (src/queue/schedule.ts). */
+  nextReadAt: Date;
+  /**
+   * Chamado dentro da transação depois de gravar (o histórico da leitura entra junto).
+   * Não é chamado quando o resultado é descartado.
+   */
+  onStored?: (tx: Tx, stored: StoredFeed) => Promise<void>;
 }
 
 export interface StoreCounts {
@@ -108,8 +115,17 @@ export interface StoreCounts {
   active: number;
 }
 
+export interface StoredFeed {
+  stored: true;
+  result: "ok" | "partial";
+  counts: StoreCounts;
+  warning: string | null;
+  /** Ids (do feed) das ofertas ativas sem município resolvido, para o histórico. */
+  unresolvedOfferIds: string[];
+}
+
 export type StoreFeedResult =
-  | { stored: true; result: "ok" | "partial"; counts: StoreCounts; warning: string | null }
+  | StoredFeed
   /** Nada gravado: a conexão sumiu, fechou ou foi reconectada durante a leitura. */
   | { stored: false; reason: "not_found" | "closed" | "reconnected" };
 
@@ -195,16 +211,16 @@ export async function storeFeed(db: Db, input: StoreFeedInput): Promise<StoreFee
     let inserted = 0;
     let updated = 0;
     let unchanged = 0;
-    let unresolvedCities = 0;
+    const unresolvedOfferIds: string[] = [];
     for (const offer of checked.valid) {
       const current = byOfferId.get(offer.offerId);
       if (current?.status === "active" && current.payloadHash === offer.payloadHash) {
         unchanged += 1;
-        if (current.cityCode === null) unresolvedCities += 1;
+        if (current.cityCode === null) unresolvedOfferIds.push(offer.offerId);
         continue;
       }
       const city = await resolver.resolve(offer);
-      if (!city) unresolvedCities += 1;
+      if (!city) unresolvedOfferIds.push(offer.offerId);
       const id = current?.id ?? randomUUID();
       if (current) updated += 1;
       else inserted += 1;
@@ -258,6 +274,7 @@ export async function storeFeed(db: Db, input: StoreFeedInput): Promise<StoreFee
     const active = checked.valid.length;
     const rejectedBy: Partial<Record<OfferRejection, number>> = {};
     for (const { reason } of checked.rejected) rejectedBy[reason] = (rejectedBy[reason] ?? 0) + 1;
+    const unresolvedCities = unresolvedOfferIds.length;
     const warning = summarizeWarnings({
       rejectedBy,
       unresolvedCities,
@@ -274,15 +291,17 @@ export async function storeFeed(db: Db, input: StoreFeedInput): Promise<StoreFee
         lastResult: result,
         lastError: warning,
         consecutiveFailures: 0,
+        nextReadAt: input.nextReadAt,
         leaseUntil: null,
         updatedAt: now,
       })
       .where(eq(siteConnections.id, siteId));
 
-    return {
+    const stored: StoredFeed = {
       stored: true,
       result,
       warning,
+      unresolvedOfferIds,
       counts: {
         seen: checked.valid.length + checked.rejected.length,
         inserted,
@@ -294,6 +313,8 @@ export async function storeFeed(db: Db, input: StoreFeedInput): Promise<StoreFee
         discardedPhotos: checked.discardedPhotos,
         active,
       },
-    } as const;
+    };
+    await input.onStored?.(tx, stored);
+    return stored;
   });
 }

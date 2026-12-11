@@ -57,6 +57,13 @@
       "when": 1796950551483,
       "tag": "0007_busca_vitrine_pt",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796955943220,
+      "tag": "0008_leituras",
+      "breakpoints": true
     }
   ]
 }
