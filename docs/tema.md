@@ -82,6 +82,32 @@ Regras gerais:
 - As cores chegam às páginas por `/tema.css`, gerado pela vitrine. O log avisa quando uma combinação reprova o contraste WCAG AA (4,5:1 para texto, links e botões; 3:1 para o foco).
 - A vitrine nunca se apresenta como site oficial do projeto Imobiliária Aberta. O selo diz só que ela foi feita com o software e que é independente.
 
+### Paletas prontas
+
+Cinco paletas para copiar no bloco `colors` do `theme.json`. Todas passam no WCAG AA com as folgas da tabela: texto sobre fundo, link (`primary`) sobre fundo e texto do botão sobre `primary` pedem 4,5:1; o foco (`accent`) sobre o fundo pede 3:1. As derivadas (`--color-surface`, `--color-border` e outras) acompanham sozinhas.
+
+| Paleta | `primary` | `primaryContrast` | `accent` | `background` | `text` | Texto | Link | Botão | Foco |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Verde Vale | `#0f5132` | `#ffffff` | `#9a3412` | `#fbfaf7` | `#1c1917` | 16,75:1 | 8,97:1 | 9,36:1 | 7,00:1 |
+| Azul Porto | `#1d4e89` | `#ffffff` | `#b45309` | `#f6f8fb` | `#16202e` | 15,42:1 | 7,89:1 | 8,39:1 | 4,72:1 |
+| Terracota | `#9a3412` | `#ffffff` | `#0f5f5a` | `#fbf7f2` | `#2a1f1a` | 15,04:1 | 6,85:1 | 7,31:1 | 7,02:1 |
+| Grafite | `#2b3440` | `#ffffff` | `#a15c07` | `#f5f5f4` | `#1c1917` | 16,03:1 | 11,54:1 | 12,59:1 | 4,75:1 |
+| Vinho | `#7f1d3a` | `#ffffff` | `#1f6f5c` | `#fbf8f8` | `#241a1d` | 16,03:1 | 9,29:1 | 9,82:1 | 5,70:1 |
+
+Exemplo (Azul Porto):
+
+```json
+"colors": {
+  "primary": "#1d4e89",
+  "primaryContrast": "#ffffff",
+  "accent": "#b45309",
+  "background": "#f6f8fb",
+  "text": "#16202e"
+}
+```
+
+Para montar a sua, mantenha esses contrastes: o log de inicialização do `web` avisa quando uma combinação reprova. Reinicie o `web` depois de trocar as cores.
+
 ## 3. Ajustar o visual com CSS
 
 Prefira CSS a sobrescrever templates: o CSS continua valendo quando os templates embutidos melhoram.
