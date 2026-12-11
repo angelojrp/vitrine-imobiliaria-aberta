@@ -1,0 +1,6 @@
+{%- if pagination.prevUrl or pagination.nextUrl %}
+<nav class="pagination" aria-label="Páginas de resultados">
+  {%- if pagination.prevUrl %}<a class="button button-secondary" rel="prev" href="{{ pagination.prevUrl }}">Anterior</a>{% endif %}
+  {%- if pagination.nextUrl %}<a class="button" rel="next" href="{{ pagination.nextUrl }}">Próxima</a>{% endif %}
+</nav>
+{%- endif %}

@@ -56,8 +56,9 @@ export interface OfferView {
 
 export interface GoneView {
   searchUrl: string;
-  /** Páginas por município e tipo chegam com a #6; até lá, null. */
+  /** Busca no mesmo município da oferta retirada; null se o município não foi resolvido. */
   cityUrl: string | null;
+  /** Busca do mesmo tipo (e município, quando há). */
   typeUrl: string | null;
 }
 
@@ -80,7 +81,7 @@ export interface OfferSource {
   sourceUpdatedAt: Date | null;
 }
 
-const TYPE_LABELS: Readonly<Record<string, string>> = {
+export const TYPE_LABELS: Readonly<Record<string, string>> = {
   house: "Casa",
   apartment: "Apartamento",
   land: "Terreno",
@@ -88,7 +89,7 @@ const TYPE_LABELS: Readonly<Record<string, string>> = {
   rural: "Imóvel rural",
 };
 
-const PURPOSE_LABELS: Readonly<Record<string, string>> = {
+export const PURPOSE_LABELS: Readonly<Record<string, string>> = {
   sale: "Venda",
   rent: "Aluguel",
 };
@@ -116,19 +117,19 @@ const dateFormat = new Intl.DateTimeFormat("pt-BR", {
 
 type Obj = Record<string, unknown>;
 
-function obj(value: unknown): Obj | null {
+export function obj(value: unknown): Obj | null {
   return value !== null && typeof value === "object" && !Array.isArray(value)
     ? (value as Obj)
     : null;
 }
 
-function text(value: unknown): string | null {
+export function text(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const trimmed = value.trim();
   return trimmed === "" ? null : trimmed;
 }
 
-function count(value: unknown): number | null {
+export function count(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
 }
 
@@ -145,7 +146,7 @@ export function safeHttpsUrl(value: unknown): string | null {
   }
 }
 
-function formatDate(value: Date | string | null): string | null {
+export function formatDate(value: Date | string | null): string | null {
   if (value === null) return null;
   const date = typeof value === "string" ? new Date(value) : value;
   return Number.isNaN(date.getTime()) ? null : dateFormat.format(date);
@@ -192,7 +193,7 @@ export function buildLocation(raw: unknown, cityFallback: string | null): OfferL
   };
 }
 
-function buildPhotos(raw: unknown, title: string): OfferPhotoView[] {
+export function buildPhotos(raw: unknown, title: string): OfferPhotoView[] {
   if (!Array.isArray(raw)) return [];
   const photos: OfferPhotoView[] = [];
   for (const item of raw) {

@@ -29,7 +29,13 @@ export interface SitesTestContext extends PanelTestContext {
 
 export async function sitesApp(
   databaseUrl: string,
-  options: { approval?: ConnectionApproval } = {},
+  options: {
+    approval?: ConnectionApproval;
+    /** SEARCH_TEXT_ENABLED (padrão ligado). */
+    searchText?: boolean;
+    /** AVAILABILITY_MAX_AGE em ms (padrão: 30 dias). */
+    availabilityMaxAgeMs?: number;
+  } = {},
 ): Promise<SitesTestContext> {
   const agent = new MockAgent();
   agent.disableNetConnect();
@@ -53,7 +59,7 @@ export async function sitesApp(
     config: {
       logLevel: "debug",
       themeDir: null,
-      searchTextEnabled: true,
+      searchTextEnabled: options.searchText ?? true,
       publicUrlIsHttps: true,
     },
     checkDatabase: async () => true,
@@ -66,6 +72,9 @@ export async function sitesApp(
       publicUrl: PUBLIC_URL,
       approval,
       marketplace: { name: null, regionStates: [], regionCities: [] },
+      ...(options.availabilityMaxAgeMs !== undefined
+        ? { availabilityMaxAgeMs: options.availabilityMaxAgeMs }
+        : {}),
       now: clock.now,
     },
     panel: {

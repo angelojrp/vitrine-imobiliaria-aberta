@@ -1,6 +1,12 @@
 import { and, eq, gte, lte, sql } from "drizzle-orm";
 import type { Db } from "../db/client.js";
-import { type ConnectionStatus, type OfferStatus, offers, siteConnections } from "../db/schema.js";
+import {
+  type ConnectionStatus,
+  type OfferStatus,
+  offers,
+  type PropertyType,
+  siteConnections,
+} from "../db/schema.js";
 import { shortIdFromSlug } from "./slug.js";
 import { type VisibilityRule, visibleOfferCondition } from "./visibility.js";
 
@@ -25,7 +31,7 @@ export interface OfferPageRow {
  */
 export type OfferLookup =
   | { kind: "found"; row: OfferPageRow & { payload: Record<string, unknown> } }
-  | { kind: "gone" }
+  | { kind: "gone"; cityCode: number | null; type: PropertyType }
   | { kind: "hidden" }
   | { kind: "missing" };
 
@@ -49,6 +55,8 @@ export async function findOfferBySlug(
   const [row] = await db
     .select({
       slug: offers.slug,
+      cityCode: offers.cityCode,
+      type: offers.type,
       status: offers.status,
       payload: offers.payload,
       sourceUpdatedAt: offers.sourceUpdatedAt,
@@ -65,8 +73,10 @@ export async function findOfferBySlug(
     )
     .limit(1);
   if (!row) return { kind: "missing" };
-  if (row.status === "removed" || row.payload === null) return { kind: "gone" };
-  const { visible, ...found } = row;
+  if (row.status === "removed" || row.payload === null) {
+    return { kind: "gone", cityCode: row.cityCode, type: row.type };
+  }
+  const { visible, cityCode: _city, type: _type, ...found } = row;
   if (!visible) return { kind: "hidden" };
   return { kind: "found", row: { ...found, payload: row.payload } };
 }

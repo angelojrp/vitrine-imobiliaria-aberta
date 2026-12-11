@@ -3,6 +3,7 @@ import { isIP } from "node:net";
 import Type, { type Static } from "typebox";
 import Value from "typebox/value";
 import { CryptoError, type MasterKey, parseMasterKeys } from "./crypto/keyring.js";
+import { DEFAULT_AVAILABILITY_MAX_AGE_MS } from "./offers/visibility.js";
 
 /**
  * Variáveis de ambiente lidas pela vitrine. A lista completa e planejada fica em
@@ -37,6 +38,7 @@ const EnvSchema = Type.Object({
   FEED_CONCURRENCY: Type.Optional(Type.Integer({ minimum: 1, maximum: 32 })),
   SITE_STALE_AFTER: Type.Optional(Type.String()),
   SITE_STALE_RETIRE_AFTER: Type.Optional(Type.String()),
+  AVAILABILITY_MAX_AGE: Type.Optional(Type.String()),
   TOMBSTONE_RETENTION_DAYS: Type.Optional(Type.Integer({ minimum: 1, maximum: 3650 })),
   READ_LOG_RETENTION_DAYS: Type.Optional(Type.Integer({ minimum: 1, maximum: 3650 })),
   CONNECTION_APPROVAL: Type.Optional(Type.Union([Type.Literal("manual"), Type.Literal("auto")])),
@@ -74,6 +76,8 @@ export interface Config {
   queue: QueueConfig;
   /** Site parado e prazos de retenção (ADR-003; #5). */
   retention: RetentionConfig;
+  /** Idade máxima da confirmação de disponibilidade para a oferta aparecer (ADR-001, item 7; #6). */
+  availabilityMaxAgeMs: number;
   /** Estado inicial da conexão: manual grava pending; auto grava approved (ADR-008). */
   connectionApproval: ConnectionApproval;
   marketplace: MarketplaceConfig;
@@ -414,6 +418,18 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const feed = readFeedLimits(parsed, problems);
   const queue = readQueue(parsed, problems);
   const retention = readRetention(parsed, queue, problems);
+  const availabilityMaxAgeMs = readWithUnit(
+    "AVAILABILITY_MAX_AGE",
+    parsed.AVAILABILITY_MAX_AGE,
+    parseDuration,
+    {
+      fallback: DEFAULT_AVAILABILITY_MAX_AGE_MS,
+      min: DAY_MS,
+      max: 365 * DAY_MS,
+      hint: "use de 1d a 365d (ex.: 30d)",
+    },
+    problems,
+  );
   const trustProxy = splitList(parsed.TRUST_PROXY);
   if (trustProxy.some((entry) => !isAddressOrRange(entry))) {
     problems.push("TRUST_PROXY: use endereços IP ou faixas CIDR separados por vírgula");
@@ -442,6 +458,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     feed,
     queue,
     retention,
+    availabilityMaxAgeMs,
     connectionApproval: parsed.CONNECTION_APPROVAL ?? "manual",
     marketplace: { name: parsed.MARKETPLACE_NAME?.trim() || null, ...region },
     trustProxy,

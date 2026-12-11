@@ -44,6 +44,7 @@ describe("loadConfig", () => {
         tombstoneRetentionDays: 180,
         readLogRetentionDays: 30,
       },
+      availabilityMaxAgeMs: 30 * 24 * 3_600_000,
       connectionApproval: "manual",
       marketplace: { name: null, regionStates: [], regionCities: [] },
       trustProxy: [],
@@ -58,6 +59,21 @@ describe("loadConfig", () => {
       /AUTH_MODE: o modo oidc ainda não está disponível/,
     );
     expect(() => loadConfig({ ...base, AUTH_MODE: "ldap" })).toThrow(/AUTH_MODE: use local/);
+  });
+
+  it("AVAILABILITY_MAX_AGE aceita de 1d a 365d, com padrão de 30 dias", () => {
+    expect(loadConfig({ ...base, AVAILABILITY_MAX_AGE: "7d" }).availabilityMaxAgeMs).toBe(
+      7 * 24 * 3_600_000,
+    );
+    expect(() => loadConfig({ ...base, AVAILABILITY_MAX_AGE: "2h" })).toThrow(
+      /AVAILABILITY_MAX_AGE: use de 1d a 365d/,
+    );
+    expect(() => loadConfig({ ...base, AVAILABILITY_MAX_AGE: "400d" })).toThrow(
+      /AVAILABILITY_MAX_AGE/,
+    );
+    expect(() => loadConfig({ ...base, AVAILABILITY_MAX_AGE: "muito" })).toThrow(
+      /AVAILABILITY_MAX_AGE/,
+    );
   });
 
   it("AUDIT_RETENTION_DAYS aceita de 1 a 3650 dias", () => {

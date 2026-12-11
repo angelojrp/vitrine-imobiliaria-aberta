@@ -2,7 +2,7 @@
 
 Guia prático para os templates públicos, o tema embutido, os modelos de visão e a criação de temas por quem opera uma vitrine. Fonte normativa: [`../blueprint/blueprint-tema.yaml`](../blueprint/blueprint-tema.yaml). Leia este handbook **antes** de mexer em `templates/public/`, `assets/` ou `src/views/`, ou de criar um tema.
 
-> **Status:** a #7 subiu a API para 1.2, com a página da oferta (`offer`, `gone` e os partials `gallery` e `contact`). A #33 subiu a API para 1.1, com as páginas de conexão dos sites (`connect`, `connect-redirect`, `connect-result`) e as páginas legais do tema (`templates/legal/`). A #9 implementou a versão 1.0 da API do tema: `theme.json` validado (`src/theme/identity.ts`), conferência de `themeApi`, `/tema.css`, `/tema/*` e `/assets/*` isolados, os filtros, o tema padrão (`templates/public/` e `assets/`) e o teste que compara `page` e `home` com o catálogo. Os templates e modelos da busca entram com a #6. O guia para quem opera a vitrine é [Como criar e manter um tema](../../docs/tema.md).
+> **Status:** a #6 subiu a API para 1.3, com a busca (`search`, os partials `offer-card` e `pagination` e os filtros no `search-form`). A #7 subiu a API para 1.2, com a página da oferta (`offer`, `gone` e os partials `gallery` e `contact`). A #33 subiu a API para 1.1, com as páginas de conexão dos sites (`connect`, `connect-redirect`, `connect-result`) e as páginas legais do tema (`templates/legal/`). A #9 implementou a versão 1.0 da API do tema: `theme.json` validado (`src/theme/identity.ts`), conferência de `themeApi`, `/tema.css`, `/tema/*` e `/assets/*` isolados, os filtros, o tema padrão (`templates/public/` e `assets/`) e o teste que compara `page` e `home` com o catálogo. O guia para quem opera a vitrine é [Como criar e manter um tema](../../docs/tema.md).
 
 ---
 
@@ -67,6 +67,15 @@ Páginas da oferta (1.2, [ADR-004](../../docs/adr/adr-004-urls-canonica-e-indexa
 | `gone.liquid` | `page`, `gone` | Responde `410`. Mostre o link `gone.searchUrl`; `cityUrl` e `typeUrl` podem ser `null` |
 | `partials/gallery.liquid` | `photos`, `title` | Foto direto do site do corretor, com `loading="lazy"` e `width`/`height` quando existirem |
 | `partials/contact.liquid` | `offer` | Só `offer.contact` e `offer.advertiser`: nunca formulário nem número da vitrine |
+
+Busca (1.3, [ADR-004](../../docs/adr/adr-004-urls-canonica-e-indexacao.md)): o mesmo `search.liquid` atende `/busca` e `/<uf>/<municipio>[/<tipo>]`.
+
+| Template | Recebe | Cuidados |
+| --- | --- | --- |
+| `search.liquid` | `page`, `search` | Funciona sem JavaScript: os filtros são um `GET` comum. Trate `search.isEmpty` (mostre `search.suggestions`, se houver, e um caminho de volta) e `null` em `search.filters`. Respeite `page.search.textEnabled` no campo de texto |
+| `partials/search-form.liquid` | `page` e, na busca, `search` | Sem `search`, mostra só o campo de texto (início). Com `search`, os filtros de município, tipo, finalidade, preço e ordenação, com os nomes de campo `q`, `municipio`, `tipo`, `finalidade`, `preco_min`, `preco_max` e `ordem` |
+| `partials/offer-card.liquid` | `offer` (um `OfferCard`) | O link é `offer.url`; `neighborhood`, `bedrooms`, `builtArea` e `photo` podem ser `null` |
+| `partials/pagination.liquid` | `pagination` | Só `prevUrl` e `nextUrl`, já prontos e com os filtros; o cursor é opaco, não monte a URL à mão |
 
 `page.nav.connectUrl` é `/conectar` quando a conexão está disponível e `null` quando não está; o rodapé embutido só mostra o link quando ele existe.
 

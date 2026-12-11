@@ -18,7 +18,9 @@ import { healthRoutes } from "./routes/public/health.js";
 import { homeRoutes } from "./routes/public/home.js";
 import { legalRoutes } from "./routes/public/legal.js";
 import { offerRoutes } from "./routes/public/offer.js";
+import { searchRoutes } from "./routes/public/search.js";
 import { themeRoutes } from "./routes/public/theme.js";
+import { CityList } from "./search/query.js";
 import { Csrf } from "./security/csrf.js";
 import { registerSecurityHeaders } from "./security/headers.js";
 import { createPublicEngine } from "./theme/engine.js";
@@ -38,6 +40,10 @@ export interface ConnectionDependencies {
   marketplace: MarketplaceConfig;
   /** SITE_STALE_AFTER: as páginas públicas escondem as ofertas do site parado (ADR-003). */
   siteStaleAfterMs?: number;
+  /** AVAILABILITY_MAX_AGE: a regra de visibilidade esconde a oferta com disponibilidade velha (#6). */
+  availabilityMaxAgeMs?: number;
+  /** Validade da lista de municípios em memória (ms); sem ela, a lista é lida a cada pedido. */
+  cityListCacheMs?: number;
   /** Relógio (testes). */
   now?: () => Date;
 }
@@ -138,6 +144,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
   });
 
   const connections = deps.connections;
+  let cities: CityList | null = null;
   const availability = connections
     ? resolveMarketplace({
         publicUrl: connections.publicUrl,
@@ -253,7 +260,6 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     themeStatic: theme.staticDir,
     builtinAssets: BUILTIN_ASSETS,
   });
-  await app.register(homeRoutes, { engine, presentation, pageContext });
   await app.register(legalRoutes, { engine, pageContext, pages: theme.legalPages });
   if (connections && availability) {
     await app.register(connectionRoutes, {
@@ -274,16 +280,28 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
   }
   if (connections) {
     const staleAfterMs = connections.siteStaleAfterMs ?? DEFAULT_SITE_STALE_AFTER_MS;
+    const availabilityMaxAgeMs = connections.availabilityMaxAgeMs;
     const clock = connections.now;
-    await app.register(offerRoutes, {
+    // A regra única de visibilidade (src/offers/visibility.ts), com a configuração e o relógio.
+    const visibility = () => ({
+      staleAfterMs,
+      ...(availabilityMaxAgeMs !== undefined ? { availabilityMaxAgeMs } : {}),
+      ...(clock ? { now: clock() } : {}),
+    });
+    cities = new CityList(connections.db, visibility, connections.cityListCacheMs ?? 0);
+    await app.register(searchRoutes, {
       db: connections.db,
       engine,
       pageContext,
-      visibility: () => (clock ? { staleAfterMs, now: clock() } : { staleAfterMs }),
+      visibility,
+      cities,
+      searchTextEnabled: deps.config.searchTextEnabled,
     });
+    await app.register(offerRoutes, { db: connections.db, engine, pageContext, visibility });
     // O status responde mesmo sem a conexão de novos sites disponível.
     await app.register(connectionStatusRoutes, { db: connections.db });
   }
+  await app.register(homeRoutes, { engine, presentation, pageContext, cities });
   if (panel && csrf) {
     await app.register(panelRoutes, {
       db: panel.db,

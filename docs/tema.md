@@ -27,7 +27,7 @@ docker compose restart web
 
 ```json
 {
-  "themeApi": "1.2",
+  "themeApi": "1.3",
   "name": "Imóveis do Vale Fictício",
   "tagline": "Ofertas das imobiliárias do Vale Fictício num só lugar",
   "colors": {
@@ -62,7 +62,7 @@ docker compose restart web
 
 | Campo | O que é | Regras |
 | --- | --- | --- |
-| `themeApi` | Versão da API do tema para a qual o tema foi feito | Obrigatório. Hoje, `"1.2"` (um tema `"1.0"` ou `"1.1"` continua valendo) |
+| `themeApi` | Versão da API do tema para a qual o tema foi feito | Obrigatório. Hoje, `"1.3"` (um tema `"1.0"`, `"1.1"` ou `"1.2"` continua valendo) |
 | `name` | Nome da vitrine, no cabeçalho, no título das páginas e no `alt` do logo | Até 60 caracteres |
 | `tagline` | Chamada da vitrine, usada na descrição das páginas | Até 160 |
 | `colors` | `primary` (links e botões), `primaryContrast` (texto dos botões), `accent` (indicador de foco), `background` e `text` | `#rrggbb`. Pode informar só algumas |
@@ -134,4 +134,4 @@ Os templates das páginas de conexão (`connect.liquid`, `connect-redirect.liqui
 - O tema fica em `./theme`, fora da imagem: trocar a versão da vitrine não apaga nem altera nada nele. Inclua a pasta no seu backup.
 - A cada atualização, leia nas notas da versão a lista de **templates embutidos que mudaram** e compare com os que você sobrescreveu.
 - Se a vitrine subir o MAJOR da API do tema (de `1.x` para `2.0`), seus templates passam a ser ignorados e os embutidos valem no lugar deles. A identidade (`theme.json`) e os estáticos continuam valendo. O log de inicialização mostra o aviso "tema incompatível". Atualize os templates sobrescritos e o `themeApi`.
-- Um MINOR novo (`1.0` → `1.1`) só acrescenta: o tema continua funcionando sem mudança. A 1.1 acrescentou as páginas de conexão e as páginas legais; o rodapé embutido (`partials/footer.liquid`) ganhou os links de `/conectar` e do termo de adesão. A 1.2 acrescentou a página da oferta (`offer.liquid`, `gone.liquid` e os partials `gallery` e `contact`) e mudou `assets/base.css` (galeria, página da oferta e botão secundário).
+- Um MINOR novo (`1.0` → `1.1`) só acrescenta: o tema continua funcionando sem mudança. A 1.1 acrescentou as páginas de conexão e as páginas legais; o rodapé embutido (`partials/footer.liquid`) ganhou os links de `/conectar` e do termo de adesão. A 1.2 acrescentou a página da oferta (`offer.liquid`, `gone.liquid` e os partials `gallery` e `contact`) e mudou `assets/base.css` (galeria, página da oferta e botão secundário). A 1.3 acrescentou a busca (`search.liquid` e os partials `offer-card` e `pagination`); o `partials/search-form.liquid` embutido passou a mostrar os filtros na página de busca, a página inicial passou a listar os municípios com oferta e o `assets/base.css` ganhou os estilos de filtros, lista de ofertas e paginação.
