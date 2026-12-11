@@ -529,7 +529,8 @@ button:hover,
   outline-offset: 2px;
 }
 
-.city-grid {
+.city-grid,
+.type-list {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
   gap: var(--space);
@@ -538,7 +539,8 @@ button:hover,
   list-style: none;
 }
 
-.city-card {
+.city-card,
+.type-card {
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
@@ -547,20 +549,74 @@ button:hover,
   text-decoration: none;
 }
 
-.city-card:hover {
+.city-card:hover,
+.type-card:hover {
   border-color: var(--color-primary);
 }
 
-.city-card-name {
+.city-card-name,
+.type-card-name {
   font-weight: 700;
   color: var(--color-primary);
   text-decoration: underline;
   text-underline-offset: 0.15em;
 }
 
-.city-card-count {
+.city-card-count,
+.type-card-count {
   font-size: 0.9375rem;
   color: var(--color-text-muted);
+}
+
+/* Destaque do início (1.4, #61): a oferta mais recente com foto, sem imagem do tema. */
+.home-featured {
+  width: 100%;
+  max-width: 28rem;
+  justify-self: center;
+}
+
+.home-featured-title {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--color-text-muted);
+}
+
+/* Título de seção com um link ao lado ("Ver todos os imóveis"). */
+.section-heading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem var(--space);
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.section-heading a {
+  font-weight: 600;
+}
+
+/* Trilha de navegação (1.4, #61): Início › município › tipo. */
+.breadcrumbs ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  margin: 0 0 var(--space);
+  padding: 0;
+  list-style: none;
+  font-size: 0.9375rem;
+  color: var(--color-text-muted);
+}
+
+.breadcrumbs li:not(:last-child)::after {
+  content: "›";
+  margin-left: 0.5rem;
+  color: var(--color-text-muted);
+}
+
+.breadcrumbs [aria-current="page"] {
+  color: var(--color-text);
+  font-weight: 600;
 }
 
 /* ── Busca (#6, #58): filtros em cartão, chips, cartão de oferta e paginação ─ */
@@ -658,6 +714,12 @@ button:hover,
   margin-bottom: var(--space);
 }
 
+/* Total da busca (1.4, #61), à esquerda da ordenação. */
+.search-total {
+  margin: 0 auto 0 0;
+  font-weight: 600;
+}
+
 .search-toolbar label {
   font-weight: 600;
 }
@@ -732,6 +794,13 @@ button:hover,
   position: absolute;
   top: 0.5rem;
   left: 0.5rem;
+}
+
+/* Quantas fotos a oferta tem (1.4, #61), no canto da foto. */
+.offer-card-photos {
+  position: absolute;
+  right: 0.5rem;
+  bottom: 0.5rem;
 }
 
 .offer-card-body {

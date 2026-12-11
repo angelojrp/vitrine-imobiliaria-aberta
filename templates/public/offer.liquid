@@ -1,5 +1,6 @@
 {% layout "layout" %}
 {% block content %}
+{% render "partials/breadcrumbs", breadcrumbs: offer.breadcrumbs %}
 <article class="offer">
   <header class="offer-header">
     <p class="offer-kind">{{ offer.typeLabel }}{% if offer.purposeLabel %} · {{ offer.purposeLabel }}{% endif %}</p>

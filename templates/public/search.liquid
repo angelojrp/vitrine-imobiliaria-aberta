@@ -1,5 +1,6 @@
 {% layout "layout" %}
 {% block content %}
+{% render "partials/breadcrumbs", breadcrumbs: search.breadcrumbs %}
 <h1>{{ search.heading }}</h1>
 {% render "partials/search-form", page: page, search: search %}
 
@@ -33,6 +34,7 @@
 {%- endif %}
 {%- else %}
 <div class="search-toolbar">
+  <p class="search-total">{{ search.total | pluralize: "imóvel encontrado", "imóveis encontrados" }}</p>
   <label for="filtro-ordem">Ordenar por</label>
   <select id="filtro-ordem" name="ordem" form="filtros-busca">
     {%- for sort in search.options.sorts %}

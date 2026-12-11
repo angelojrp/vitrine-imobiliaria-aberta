@@ -10,7 +10,12 @@ import {
   parseSearchRequest,
   searchQuery,
 } from "../src/search/params.js";
+import { countSearchOffers, HomeOfferList, listRecentOffers } from "../src/search/query.js";
 import { changeStatus } from "../src/sites/moderation.js";
+import { loadTheme } from "../src/theme/identity.js";
+import { buildPresentation } from "../src/theme/presentation.js";
+import { buildHomeView } from "../src/views/home.js";
+import { buildOfferCards } from "../src/views/search.js";
 import { resetTestDatabase } from "./helpers/db.js";
 import { type FixtureFeed, type FixtureOffer, feedFixture, mockFeed } from "./helpers/feed.js";
 import {
@@ -68,6 +73,8 @@ interface Spec {
   checkedDaysAgo?: number | null;
   /** Dias antes de agora da publicação. */
   publishedDaysAgo?: number;
+  /** Quantas fotos (https) a oferta traz; padrão nenhuma. */
+  photos?: number;
 }
 
 const NOW = new Date("2026-12-10T12:00:00Z").getTime();
@@ -101,7 +108,12 @@ function makeOffer(origin: string, spec: Spec): FixtureOffer {
       neighborhood: spec.neighborhood === undefined ? "Centro" : spec.neighborhood,
     },
     attributes: [],
-    photos: [],
+    photos: Array.from({ length: spec.photos ?? 0 }, (_, i) => ({
+      url: `${origin}/fotos/${spec.n}-${i + 1}.jpg`,
+      position: i + 1,
+      width: 800,
+      height: 600,
+    })),
     publishedAt: ago(spec.publishedDaysAgo ?? 40),
     availabilityCheckedAt:
       checked === null ? null : typeof checked === "string" ? checked : ago(checked),
@@ -545,6 +557,8 @@ describe("paginação por chave", () => {
     await approvedSite(many);
     const pages = await walk(url);
     expect(pages.map((p) => p.length)).toEqual([24, 24, 7]);
+    // O total conta todas as páginas, não só a atual (1.4, #61).
+    expect((await get(url)).body).toContain('<p class="search-total">55 imóveis encontrados</p>');
     const all = pages.flat();
     expect(new Set(all).size).toBe(55);
 
@@ -849,6 +863,162 @@ describe("páginas por município e tipo", () => {
     const body = (await get("/busca")).body;
     expect(body).not.toContain("Bairro Secreto");
     expect(body).toContain("Bairro Aberto, Porto Seguro - BA");
+  });
+});
+
+describe("início, total e trilha (API do tema 1.4)", () => {
+  beforeEach(async () => {
+    await open();
+  });
+
+  /** O que vem dentro da seção com o id dado, até a próxima seção de mesmo nível. */
+  function section(html: string, id: string): string {
+    const start = html.indexOf(`aria-labelledby="${id}"`);
+    if (start < 0) return "";
+    const end = html.indexOf("</section>", start);
+    return html.slice(start, end);
+  }
+
+  it("o início traz as recentes, o destaque com foto e os tipos, só de conexões aprovadas", async () => {
+    await approvedSite(
+      CATALOG.map((spec) => (spec.n === 1 || spec.n === 5 ? { ...spec, photos: 3 } : spec)),
+    );
+    // Um site pendente: as ofertas ficam guardadas e fora do início.
+    const pending = await connectSite(ctx);
+    await load(pending, [{ n: 50, title: "Sítio do site pendente", type: "rural", reais: 1 }]);
+
+    const body = (await get("/")).body;
+    expect(body).not.toContain("Sítio do site pendente");
+    // Destaque: a mais recente com foto (a n.º 1, de 3 dias; a n.º 5 é de 4 dias).
+    const featured = section(body, "inicio-destaque");
+    expect(titles(featured)).toEqual(["Apartamento de 3 quartos perto da praia"]);
+    expect(featured).toContain('<span class="badge offer-card-photos">3 fotos</span>');
+    // Recentes: da mais recente para a mais antiga, sem repetir o destaque e sem a vencida.
+    expect(titles(section(body, "inicio-recentes"))).toEqual([
+      "Apartamento mobiliado",
+      "Terreno plano",
+      "Casa térrea próxima ao mercado",
+      "Casa com piscina",
+    ]);
+    expect(section(body, "inicio-recentes")).toContain('href="/busca">Ver todos os imóveis</a>');
+    // Tipos com a contagem e o link da busca, do que tem mais para o que tem menos.
+    const types = [
+      ...section(body, "inicio-tipos").matchAll(
+        /href="([^"]+)">\s*<span class="type-card-name">([^<]+)<\/span>\s*<span class="type-card-count">([^<]+)</g,
+      ),
+    ].map((m) => [m[1], m[2], m[3]]);
+    expect(types).toEqual([
+      ["/busca?tipo=apartamentos", "Apartamentos", "2 imóveis"],
+      ["/busca?tipo=casas", "Casas", "2 imóveis"],
+      ["/busca?tipo=terrenos", "Terrenos", "1 imóvel"],
+    ]);
+  });
+
+  it("sem foto nenhuma, o início não tem destaque e mostra todas as recentes", async () => {
+    await approvedSite(CATALOG);
+    const body = (await get("/")).body;
+    expect(body).not.toContain("inicio-destaque");
+    expect(titles(section(body, "inicio-recentes"))).toHaveLength(5);
+  });
+
+  it("as recentes respeitam o limite e o destaque ignora foto que não é https", async () => {
+    await approvedSite(CATALOG);
+    const rule = { now: ctx.clock.now() };
+    const recent = await listRecentOffers(ctx.database.db, rule, 2);
+    expect(buildOfferCards(recent).map((card) => card.title)).toEqual([
+      "Apartamento mobiliado",
+      "Terreno plano",
+    ]);
+    expect(await listRecentOffers(ctx.database.db, rule, 0)).toEqual([]);
+    // Foto http é descartada pelo cartão: a candidata não vira destaque.
+    await ctx.database.db
+      .update(offers)
+      .set({
+        payload: sql`jsonb_set(${offers.payload}, '{photos}', '[{"url": "http://a.test/f.jpg"}]')`,
+      })
+      .where(eq(offers.offerId, uuid(4)));
+    const list = new HomeOfferList(ctx.database.db, () => rule, 6, 0);
+    const offersOfHome = await list.list();
+    expect(offersOfHome.featured).toHaveLength(1);
+    const home = buildHomeView({
+      currentPath: "/",
+      searchTextEnabled: true,
+      site: buildPresentation(loadTheme(null)).site,
+      home: { title: "Início", intro: null },
+      offers: offersOfHome,
+    }).home;
+    expect(home.featured).toBeNull();
+    expect(home.recentOffers.find((c) => c.title === "Apartamento mobiliado")?.photoCount).toBe(0);
+  });
+
+  it("o total conta as ofertas que atendem aos filtros e ao texto, só as visíveis", async () => {
+    await approvedSite(CATALOG);
+    const rule = { now: ctx.clock.now() };
+    const criteria = {
+      cityCode: null,
+      type: null,
+      purpose: null,
+      priceMinCents: null,
+      priceMaxCents: null,
+      q: null,
+    };
+    expect(await countSearchOffers(ctx.database.db, criteria, rule)).toBe(5);
+    expect(await countSearchOffers(ctx.database.db, { ...criteria, purpose: "rent" }, rule)).toBe(
+      2,
+    );
+    expect(await countSearchOffers(ctx.database.db, { ...criteria, q: "mercado" }, rule)).toBe(2);
+    const body = (await get("/busca?finalidade=aluguel")).body;
+    expect(body).toContain('<p class="search-total">2 imóveis encontrados</p>');
+    expect((await get("/sp/campinas")).body).toContain(
+      '<p class="search-total">1 imóvel encontrado</p>',
+    );
+  });
+
+  it("a trilha da busca e da oferta leva ao início, ao município e ao tipo", async () => {
+    await approvedSite(CATALOG);
+    const crumbs = (html: string) =>
+      [
+        ...(/<nav class="breadcrumbs"[\s\S]*?<\/nav>/.exec(html)?.[0] ?? "").matchAll(
+          /<li>(?:<a href="([^"]+)">|<span aria-current="page">)([^<]+)</g,
+        ),
+      ].map((m) => [m[1] ?? null, decodeEntities(m[2] ?? "")]);
+
+    expect(crumbs((await get("/ba/salvador/apartamentos")).body)).toEqual([
+      ["/", "Início"],
+      ["/ba/salvador", "Salvador - BA"],
+      [null, "Apartamentos"],
+    ]);
+    expect(crumbs((await get("/ba/salvador")).body)).toEqual([
+      ["/", "Início"],
+      [null, "Salvador - BA"],
+    ]);
+    // Município da query: o link vai à busca, porque a página dele pode não existir.
+    expect(crumbs((await get(`/busca?municipio=${SALVADOR}&tipo=terrenos`)).body)).toEqual([
+      ["/", "Início"],
+      [`/busca?municipio=${SALVADOR}`, "Salvador - BA"],
+      [null, "Terrenos"],
+    ]);
+    expect(crumbs((await get("/busca")).body)).toEqual([
+      ["/", "Início"],
+      [null, "Buscar imóveis"],
+    ]);
+
+    const [row] = await ctx.database.db
+      .select({ slug: offers.slug })
+      .from(offers)
+      .where(eq(offers.offerId, uuid(4)));
+    const offerPage = await get(`/imovel/${row?.slug}`);
+    expect(offerPage.statusCode).toBe(200);
+    expect(crumbs(offerPage.body)).toEqual([
+      ["/", "Início"],
+      ["/ba/salvador", "Salvador - BA"],
+      ["/ba/salvador/apartamentos", "Apartamentos"],
+      [null, "Apartamento mobiliado"],
+    ]);
+    // Cada link da trilha da oferta abre uma página que existe.
+    for (const [url] of crumbs(offerPage.body)) {
+      if (url) expect((await get(url)).statusCode).toBe(200);
+    }
   });
 });
 

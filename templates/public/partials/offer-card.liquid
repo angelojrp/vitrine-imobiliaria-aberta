@@ -24,6 +24,9 @@
     {%- if offer.purposeLabel %}
     <span class="badge badge-primary offer-card-badge">{{ offer.purposeLabel }}</span>
     {%- endif %}
+    {%- if offer.photoCount > 1 %}
+    <span class="badge offer-card-photos">{{ offer.photoCount | pluralize: "foto", "fotos" }}</span>
+    {%- endif %}
   </div>
   <div class="offer-card-body">
     <p class="offer-card-price">{{ offer.priceLabel }}{% if offer.purpose == "rent" %}<span class="offer-card-period">/mês</span>{% endif %}</p>

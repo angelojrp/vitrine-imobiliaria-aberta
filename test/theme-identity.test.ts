@@ -176,7 +176,11 @@ describe("loadTheme", () => {
       logo: "logo.png",
       favicon: "favicon.ico",
       stylesheet: "tema.css",
-      home: { title: "Encontre seu imóvel", intro: "Casas e apartamentos da região." },
+      home: {
+        title: "Encontre seu imóvel",
+        intro: "Casas e apartamentos da região.",
+        recentLimit: 8,
+      },
       footer: {
         text: "Vitrine mantida pela Associação Fictícia.",
         links: [{ label: "Sobre", url: "/sobre" }],
@@ -209,7 +213,11 @@ describe("loadTheme", () => {
       logo: "logo.png",
       favicon: "favicon.ico",
       stylesheet: "tema.css",
-      home: { title: "Encontre seu imóvel", intro: "Casas e apartamentos da região." },
+      home: {
+        title: "Encontre seu imóvel",
+        intro: "Casas e apartamentos da região.",
+        recentLimit: 8,
+      },
       footer: {
         text: "Vitrine mantida pela Associação Fictícia.",
         links: [{ label: "Sobre", url: "/sobre" }],
@@ -251,6 +259,19 @@ describe("loadTheme", () => {
     ]);
     writeTheme({ themeApi: "1.1", legal: { adhesionTermsVersion: "versão com espaço" } });
     expect(loadTheme(themeDir).warnings).toContain("theme.json: campo legal inválido, ignorado");
+  });
+
+  it("home.recentLimit aceita de 0 a 24 e vale 6 sem ele (1.4)", () => {
+    writeTheme({ themeApi: "1.4", home: { title: "Início" } });
+    expect(loadTheme(themeDir).identity.home.recentLimit).toBe(6);
+    writeTheme({ themeApi: "1.4", home: { recentLimit: 0 } });
+    expect(loadTheme(themeDir).identity.home.recentLimit).toBe(0);
+    for (const recentLimit of [25, -1, 2.5, "6"]) {
+      writeTheme({ themeApi: "1.4", home: { title: "Início", recentLimit } });
+      const theme = loadTheme(themeDir);
+      expect(theme.warnings).toContain("theme.json: campo home inválido, ignorado");
+      expect(theme.identity.home.recentLimit).toBe(6);
+    }
   });
 
   it("ignora campos inválidos com aviso e mantém os válidos", () => {
