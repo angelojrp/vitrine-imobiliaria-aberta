@@ -42,10 +42,10 @@ project_structure:
     - "src/db/ — client.ts (postgres.js e Drizzle), schema.ts, migrate.ts (runMigrations, usado só pelo cli migrate)"
     - "src/queue/ — heartbeat.ts (batimento e saúde do worker) e worker-loop.ts (laço a cada 15 s, com tarefas por ciclo: hoje a limpeza dos pedidos de conexão vencidos); reivindicação dos sites, concessão e espera crescente na #5"
     - "src/places/ — normalize.ts (name_key e slug do município) e region.ts (MARKETPLACE_REGION_* conferidas contra a tabela do IBGE na inicialização do web); resolve.ts (#44): resolução do município na gravação"
-    - "src/views/ — page.ts, home.ts e connect.ts (connect, redirect e result, #33): tipos e montadores dos modelos de visão (API do tema); panel.ts e panel-engine.ts (#4) e panel-sites.ts (#34): modelos de visão e motor Liquid do painel, fora da API do tema; search, offer e gone entram na #6"
+    - "src/views/ — page.ts, home.ts, offer.ts (offer e gone, #7) e connect.ts (connect, redirect e result, #33): tipos e montadores dos modelos de visão (API do tema); panel.ts e panel-engine.ts (#4) e panel-sites.ts (#34): modelos de visão e motor Liquid do painel, fora da API do tema; search entra na #6"
     - "src/theme/ — engine.ts (motor Liquid público), identity.ts (theme.json), api.ts (versão da API do tema), filters.ts, static-files.ts, presentation.ts (/tema.css e SiteView) e contrast.ts (WCAG)"
     - "src/security/ — headers.ts (cabeçalhos e CSP por hook, PANEL_CSP) e csrf.ts (token HMAC do formulário, HKDF vitrine/csrf/v1) (#4)"
-    - "src/routes/ — public/home.ts (GET /), public/health.ts (GET /healthz), public/theme.ts (GET /tema.css, /tema/* e /assets/*), public/connections.ts (documentos do protocolo, /conectar e /conectar/retorno, #33) e public/legal.ts (/privacidade e /termo-de-adesao, #33), public/connection-status.ts (GET /api/conexoes/status, #34); panel/ (#4): index.ts (formbody e limite por IP), context.ts, auth.ts (entrar, código, sair e ativar), home.ts, accounts.ts, audit.ts e sites.ts (moderação, #34); demais rotas públicas nas issues seguintes"
+    - "src/routes/ — public/home.ts (GET /), public/health.ts (GET /healthz), public/theme.ts (GET /tema.css, /tema/* e /assets/*), public/connections.ts (documentos do protocolo, /conectar e /conectar/retorno, #33) e public/legal.ts (/privacidade e /termo-de-adesao, #33), public/offer.ts (GET /imovel/:slug, #7), public/connection-status.ts (GET /api/conexoes/status, #34); panel/ (#4): index.ts (formbody e limite por IP), context.ts, auth.ts (entrar, código, sair e ativar), home.ts, accounts.ts, audit.ts e sites.ts (moderação, #34); demais rotas públicas nas issues seguintes"
     - "src/crypto/ — keyring.ts (#33): cifragem v1 com as chaves mestras, subchave HKDF por finalidade, SHA-256, token aleatório e comparação em tempo constante; a rotação (reencrypt-keys) entra na #4 ou na #5"
     - "src/net/ — addresses.ts (endereços bloqueados, net.BlockList por família) e safe-fetch.ts (undici Agent com lookup conferido, sem redirecionamento, prazo e limite de bytes; adaptador customFetch do openid-client) (#33)"
     - "src/feed/ — contract.ts (#44): contrato v1 em TypeBox (envelope, oferta, fotos, url no domínio do site, limite por oferta, hash do payload); read.ts (#44): reivindicação, leitura de um site pelo safe_fetch, falhas e gravação; paginação, 401, 429 e espera crescente na #5"
@@ -54,7 +54,7 @@ project_structure:
     - "src/auth/ — (#4) password.ts (scrypt), totp.ts (RFC 6238 e base32), qr.ts (QR em SVG), sessions.ts, throttle.ts (espera por conta), login.ts (entrada em duas etapas) e accounts.ts (contas, ativação, bloqueio, papel e redefinição)"
     - "src/authz/ — (#4) permissions.ts (mapa de papéis e permissões) e guard.ts (hook da raiz que nega por padrão, Origin e CSRF, e a lista de rotas do painel para o teste)"
     - "src/audit/ — (#4) log.ts: gravação na transação da ação, consulta paginada e limpeza"
-    - "src/offers/ — store.ts (#44): gravação por site numa transação, marcadores e retirada de todas as ofertas; slug.ts (#44): slug e id curto; visibility.ts (#44): regra de visibilidade (oferta ativa e conexão approved; site parado na #5, disponibilidade na #6); a retenção dos marcadores entra na #5"
+    - "src/offers/ — page.ts (#7): busca da oferta pelo id curto do slug (faixa do uuid) e o veredito found, gone, hidden ou missing; store.ts (#44): gravação por site numa transação, marcadores e retirada de todas as ofertas; slug.ts (#44): slug e id curto; visibility.ts (#44): regra de visibilidade (oferta ativa e conexão approved; site parado na #5, disponibilidade na #6); a retenção dos marcadores entra na #5"
     - "src/search/ — (planned: #6) filtros, ordenação, paginação por chave e busca textual"
     - "src/seo/ — (planned: #8) metadados, canônica, JSON-LD, sitemap e robots"
     - "src/housekeeping/ — index.ts (#4): limpeza de hora em hora sob advisory lock (sessões, links e auditoria); marcadores, leituras e sites parados na #5"
@@ -444,11 +444,11 @@ search:
     - "Testes rodam com a busca textual ligada e desligada."
 
 offer_page:
-  status: planned
+  status: implemented # #7: src/routes/public/offer.ts, src/offers/page.ts e src/views/offer.ts; a regra de visibilidade completa (site parado, disponibilidade) entra com a #5 e a #6
   routes: "GET /imovel/:slug (ADR-004)"
   rules:
     - "Busca pelo id curto do slug; slug diferente do atual responde 301."
-    - "Visível: 200 com modelo de visão tipado; ativa não visível: 404; marcador: 410 com links para a busca do mesmo município e tipo; inexistente: 404."
+    - "Visível: 200 com modelo de visão tipado; ativa não visível: 404; marcador: 410 com link para a busca (os links do mesmo município e tipo chegam com a #6); inexistente: 404."
     - "Localização nunca mais precisa que location.precision; coordenadas só com precision point."
     - "Contato: whatsappUrl do responsible, ou do advertiser na falta dele, e listingUrl (url da oferta); sem formulário e sem número da vitrine. Nome e CRECI do responsável visíveis."
     - "Fotos direto da url do feed (https), com loading=lazy, width e height do feed; sem cache nem proxy (ADR-001, item 8)."

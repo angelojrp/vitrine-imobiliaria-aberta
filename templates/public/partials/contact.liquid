@@ -1,0 +1,20 @@
+<aside class="offer-contact" aria-labelledby="oferta-contato">
+  <h2 id="oferta-contato">Fale com o corretor</h2>
+  <p class="contact-note">O contato é direto com o anunciante. A vitrine não intermedeia a negociação.</p>
+  {%- if offer.responsible %}
+  <p class="contact-person">
+    <strong>{{ offer.responsible.name }}</strong>
+    {%- if offer.responsible.creci %}<br>CRECI {{ offer.responsible.creci }}{% endif %}
+  </p>
+  {%- endif %}
+  <p class="contact-advertiser">
+    Anunciante: <a href="{{ offer.advertiser.url }}" rel="noopener">{{ offer.advertiser.name }}</a>
+    {%- if offer.advertiser.creci %}<br>CRECI {{ offer.advertiser.creci }}{% endif %}
+  </p>
+  <p class="contact-actions">
+    {%- if offer.contact.whatsappUrl %}
+    <a class="button" href="{{ offer.contact.whatsappUrl }}" rel="noopener">Chamar no WhatsApp</a>
+    {%- endif %}
+    <a class="button button-secondary" href="{{ offer.contact.listingUrl }}" rel="noopener">Ver no site do anunciante</a>
+  </p>
+</aside>

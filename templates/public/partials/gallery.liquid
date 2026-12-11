@@ -1,0 +1,13 @@
+{%- if photos.size > 0 %}
+<section class="gallery" aria-label="Fotos do imóvel">
+  <ul class="gallery-list">
+    {%- for photo in photos %}
+    <li>
+      <img src="{{ photo.url }}" alt="{{ photo.alt }}"
+        {%- if photo.width and photo.height %} width="{{ photo.width }}" height="{{ photo.height }}"{% endif %}
+        loading="lazy" decoding="async" referrerpolicy="no-referrer">
+    </li>
+    {%- endfor %}
+  </ul>
+</section>
+{%- endif %}

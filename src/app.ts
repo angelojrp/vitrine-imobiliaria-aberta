@@ -16,6 +16,7 @@ import { connectionRoutes } from "./routes/public/connections.js";
 import { healthRoutes } from "./routes/public/health.js";
 import { homeRoutes } from "./routes/public/home.js";
 import { legalRoutes } from "./routes/public/legal.js";
+import { offerRoutes } from "./routes/public/offer.js";
 import { themeRoutes } from "./routes/public/theme.js";
 import { Csrf } from "./security/csrf.js";
 import { registerSecurityHeaders } from "./security/headers.js";
@@ -267,6 +268,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     });
   }
   if (connections) {
+    await app.register(offerRoutes, { db: connections.db, engine, pageContext });
     // O status responde mesmo sem a conexão de novos sites disponível.
     await app.register(connectionStatusRoutes, { db: connections.db });
   }
