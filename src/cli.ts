@@ -117,10 +117,10 @@ async function accountCommand(
 }
 
 /**
- * read-site <id|origem> (#44): lê o feed de um site uma vez, pelo cliente seguro, e
- * grava as ofertas. Respeita a concessão (não lê um site que já está sendo lido) e
- * audita o pedido com o ator cli. O stdout recebe só o resumo, sem chave nem dados
- * das ofertas.
+ * read-site <id|origem> (#44): lê o feed de um site uma vez, todas as páginas, pelo
+ * cliente seguro, e grava as ofertas. Respeita a concessão (não lê um site que já está
+ * sendo lido) e audita o pedido com o ator cli. O stdout recebe só o resumo, sem chave nem
+ * dados das ofertas.
  */
 async function readSiteCommand(target: string | undefined): Promise<number> {
   if (!target) {
@@ -151,7 +151,8 @@ async function readSiteCommand(target: string | undefined): Promise<number> {
     if (result.ok) {
       const c = result.counts;
       process.stdout.write(
-        `${result.result}: ${c.seen} no feed, ${c.inserted} novas, ${c.updated} alteradas, ` +
+        `${result.result}: ${c.seen} no feed em ${c.pages} ${c.pages === 1 ? "página" : "páginas"}, ` +
+          `${c.inserted} novas, ${c.updated} alteradas, ` +
           `${c.unchanged} sem mudança, ${c.removed} retiradas, ${c.rejected} recusadas; ` +
           `${c.active} ativas\n`,
       );
@@ -160,8 +161,12 @@ async function readSiteCommand(target: string | undefined): Promise<number> {
     }
     if (result.code === "discarded") {
       log.error(
-        "a conexão mudou durante a leitura (encerrada, reconectada ou lida por outra leitura); nada foi gravado",
+        "a conexão mudou durante a leitura (encerrada, reconectada ou lida por outra leitura), que parou sem concluir",
       );
+      return 1;
+    }
+    if (result.code === "interrupted") {
+      log.error("a leitura foi interrompida; nenhuma oferta foi retirada");
       return 1;
     }
     if (result.code === "unauthorized") {

@@ -173,13 +173,24 @@ describe("checkInstallationMetadata", () => {
     }
   }
 
+  function feedAt(path: string) {
+    return { protocol_versions: ["1"], feed_endpoint: `${INSTALLATION_ORIGIN}${path}` };
+  }
+
+  it("um caminho de feed desconhecido é aceito: quem julga é a versão da primeira leitura", () => {
+    const doc = { ...base, imobiliaria_aberta: feedAt("/outro/caminho/v3") };
+    expect(checkInstallationMetadata(doc, INSTALLATION_ORIGIN).feed_endpoint).toBe(
+      `${INSTALLATION_ORIGIN}/outro/caminho/v3`,
+    );
+  });
+
   it("aceita o documento da especificação e devolve os endpoints", () => {
     expect(checkInstallationMetadata(base, INSTALLATION_ORIGIN)).toEqual({
       issuer: INSTALLATION_ORIGIN,
       authorization_endpoint: `${INSTALLATION_ORIGIN}/oauth/authorize`,
       token_endpoint: `${INSTALLATION_ORIGIN}/oauth/token`,
       revocation_endpoint: `${INSTALLATION_ORIGIN}/oauth/revoke`,
-      feed_endpoint: `${INSTALLATION_ORIGIN}/api/marketplace/v1/offers`,
+      feed_endpoint: `${INSTALLATION_ORIGIN}/api/marketplace/v2/offers`,
     });
   });
 
@@ -195,6 +206,25 @@ describe("checkInstallationMetadata", () => {
       "protocol_versions sem 1",
       { ...base, imobiliaria_aberta: { protocol_versions: ["2"] } },
       "incompatible_protocol",
+    ],
+    [
+      "feed_endpoint do feed v1",
+      { ...base, imobiliaria_aberta: feedAt("/api/marketplace/v1/offers") },
+      "outdated_feed",
+    ],
+    [
+      "feed_endpoint do feed v1 numa subpasta, com barra no fim",
+      { ...base, imobiliaria_aberta: feedAt("/site/api/marketplace/v1/offers/") },
+      "outdated_feed",
+    ],
+    [
+      "feed v1 com o resto fora do esquema: vale o esquema",
+      {
+        ...base,
+        scopes_supported: [],
+        imobiliaria_aberta: feedAt("/api/marketplace/v1/offers"),
+      },
+      "invalid_metadata",
     ],
     ["issuer com barra", { ...base, issuer: `${INSTALLATION_ORIGIN}/` }, "invalid_metadata"],
     [

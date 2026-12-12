@@ -79,7 +79,7 @@ export class MockInstallation {
       service_documentation: "https://docs.example.com/marketplace/README.md",
       imobiliaria_aberta: {
         protocol_versions: ["1"],
-        feed_endpoint: `${o}/api/marketplace/v1/offers`,
+        feed_endpoint: `${o}/api/marketplace/v2/offers`,
       },
     };
   }

@@ -1002,7 +1002,7 @@ describe("auditoria", () => {
           authorization_endpoint: "https://imobiliaria-audit.example.com/oauth/authorize",
           token_endpoint: "https://imobiliaria-audit.example.com/oauth/token",
           revocation_endpoint: "https://imobiliaria-audit.example.com/oauth/revoke",
-          feed_endpoint: "https://imobiliaria-audit.example.com/api/marketplace/v1/offers",
+          feed_endpoint: "https://imobiliaria-audit.example.com/api/marketplace/v2/offers",
         } as never,
         key: "chave-ficticia-do-feed-0001",
         connectionToken: "token-ficticio-de-conexao",

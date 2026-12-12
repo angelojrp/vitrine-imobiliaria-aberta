@@ -173,11 +173,11 @@ const tsvector = customType<{ data: string }>({
 export const OFFER_STATUSES = ["active", "removed"] as const;
 export type OfferStatus = (typeof OFFER_STATUSES)[number];
 
-/** Tipos de imóvel do feed v1 (ADR-004: casas, apartamentos, terrenos, comerciais, rurais). */
+/** Tipos de imóvel do feed (ADR-004: casas, apartamentos, terrenos, comerciais, rurais). */
 export const PROPERTY_TYPES = ["house", "apartment", "land", "commercial", "rural"] as const;
 export type PropertyType = (typeof PROPERTY_TYPES)[number];
 
-/** Finalidade da oferta no feed v1. */
+/** Finalidade da oferta no feed. */
 export const PURPOSES = ["sale", "rent"] as const;
 export type Purpose = (typeof PURPOSES)[number];
 
@@ -202,6 +202,10 @@ export const offers = pgTable(
     removedAt: timestamp("removed_at", { withTimezone: true }),
     firstSeenAt: timestamp("first_seen_at", { withTimezone: true }).notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),
+    // Última vez que o feed trouxe a oferta válida, mesmo sem mudança: é por aqui que o
+    // fim da passada sabe o que retirar (ADR-009, item 4). Sem índice, para a gravação
+    // não mexer nos outros. null no marcador e no que foi gravado antes do feed v2.
+    confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
     // null quando o município não foi resolvido (ADR-005): a página usa o city do payload.
     cityCode: integer("city_code").references(() => municipalities.code),
     state: char("state", { length: 2 }),
@@ -257,10 +261,19 @@ export interface ReadWarning {
 }
 
 /**
- * Histórico de leituras por site (ADR-003, item 3; #5): uma linha por leitura feita
- * (a que reivindicou a conexão), guardada por READ_LOG_RETENTION_DAYS e apagada com o
- * site. `result` é ok, partial, unauthorized (401), discarded (a conexão mudou no meio)
- * ou o código da falha; `error` é o texto sem URL, cabeçalho, chave nem corpo.
+ * Tipos de leitura do histórico (ADR-009, item 8): `full` é a passada completa;
+ * `notices`, o atendimento de um grupo de avisos (#94).
+ */
+export const READ_KINDS = ["full", "notices"] as const;
+export type ReadKind = (typeof READ_KINDS)[number];
+
+/**
+ * Histórico de leituras por site (ADR-003, item 3; #5; ADR-009, item 8): uma linha por
+ * leitura feita (a que reivindicou a conexão), guardada por READ_LOG_RETENTION_DAYS e
+ * apagada com o site. `result` é ok, partial, unauthorized (401), discarded (a conexão
+ * mudou no meio), interrupted (o worker encerrou) ou o código da falha; `error` é o
+ * texto sem URL, cabeçalho, chave, cursor nem corpo. A passada interrompida registra o
+ * que fez até parar.
  */
 export const siteReads = pgTable(
   "site_reads",
@@ -269,10 +282,13 @@ export const siteReads = pgTable(
     siteId: uuid("site_id")
       .notNull()
       .references(() => siteConnections.id, { onDelete: "cascade" }),
+    kind: text("kind").$type<ReadKind>().notNull().default("full"),
     startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
     finishedAt: timestamp("finished_at", { withTimezone: true }).notNull(),
     result: text("result").notNull(),
     httpStatus: integer("http_status"),
+    // Páginas lidas e gravadas; null no histórico de antes do feed v2.
+    pages: integer("pages"),
     offersSeen: integer("offers_seen"),
     offersUpserted: integer("offers_upserted"),
     offersRemoved: integer("offers_removed"),
@@ -283,6 +299,7 @@ export const siteReads = pgTable(
   (t) => [
     index("site_reads_site_id_idx").on(t.siteId, t.startedAt),
     index("site_reads_started_at_idx").on(t.startedAt),
+    check("site_reads_kind_check", sql`${t.kind} in ('full', 'notices')`),
   ],
 );
 

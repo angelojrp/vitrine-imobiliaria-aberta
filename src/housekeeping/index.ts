@@ -1,4 +1,4 @@
-import { and, inArray, isNotNull, lt, or, sql } from "drizzle-orm";
+import { and, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { deleteOldAudit } from "../audit/log.js";
 import { deleteExpiredSessions } from "../auth/sessions.js";
 import type { Db } from "../db/client.js";
@@ -64,8 +64,9 @@ const NOTHING: Omit<HousekeepingResult, "ran"> = {
 /**
  * Retira as ofertas ativas dos sites lidos (pending, approved ou suspended) sem
  * sucesso há mais que o prazo (ADR-003, item 2). A conexão é travada com SKIP LOCKED e
- * a condição é conferida de novo na trava: um site que está gravando uma leitura
- * bem-sucedida agora fica para a próxima execução, sem perder as ofertas novas.
+ * a condição é conferida de novo na trava. Um site com concessão em vigor também fica para
+ * a próxima execução: entre duas páginas a passada não segura a trava, e retirar ali
+ * apagaria as ofertas que ela acabou de confirmar (ADR-009, item 4).
  */
 async function retireStaleSites(tx: Tx, limit: Date, now: Date) {
   const stale = await tx
@@ -75,6 +76,7 @@ async function retireStaleSites(tx: Tx, limit: Date, now: Date) {
       and(
         inArray(siteConnections.status, [...READABLE_STATUSES]),
         lt(siteConnections.lastSuccessAt, limit),
+        or(isNull(siteConnections.leaseUntil), lte(siteConnections.leaseUntil, now)),
         sql`exists (select 1 from ${offers} where ${offers.siteId} = ${siteConnections.id} and ${offers.status} = 'active')`,
       ),
     )
