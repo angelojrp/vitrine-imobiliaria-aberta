@@ -81,7 +81,7 @@ describe("criar o admin, ativar e entrar (critério 1)", () => {
     const path = `/painel/ativar/${created.activationToken}`;
     const page = await browser.get(path);
     expect(page.statusCode).toBe(200);
-    expect(page.headers["referrer-policy"]).toBe("no-referrer");
+    expect(page.headers["referrer-policy"]).toBe("same-origin");
     expect(page.headers["cache-control"]).toBe("no-store");
     expect(page.body).toContain("ana.admin");
 
@@ -349,6 +349,27 @@ describe("autorização por papel (critério 2)", () => {
     const ok = await admin.browser.post("/painel/contas", fields);
     expect(ok.statusCode).toBe(200);
     expect(ok.body).toContain(`${PUBLIC_URL}/painel/ativar/`);
+  });
+
+  it("a ativação recusa POST com Origin: null ou de outra origem (o guard não é afrouxado)", async () => {
+    const created = await createAccount(
+      ctx.database.db,
+      { username: "Ana.Admin", role: "admin", requester: { kind: "cli" } },
+      ctx.clock.now(),
+    );
+    const browser = new Browser(ctx.app);
+    const path = `/painel/ativar/${created.activationToken}`;
+    const page = await browser.get(path);
+    const fields = {
+      _csrf: csrfFrom(page.body),
+      password: PASSWORD,
+      password_confirmation: PASSWORD,
+    };
+    expect((await browser.post(path, fields, { origin: null })).statusCode).toBe(403);
+    expect((await browser.post(path, fields, { origin: "https://ataque.test" })).statusCode).toBe(
+      403,
+    );
+    expect((await browser.post(`${path}/codigo`, fields, { origin: null })).statusCode).toBe(403);
   });
 
   it("o papel é lido do banco a cada requisição: rebaixar vale na hora", async () => {
