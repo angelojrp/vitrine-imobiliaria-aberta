@@ -92,6 +92,8 @@ export const siteConnections = pgTable(
     reconnectedAt: timestamp("reconnected_at", { withTimezone: true }),
     nextReadAt: timestamp("next_read_at", { withTimezone: true }),
     leaseUntil: timestamp("lease_until", { withTimezone: true }),
+    // Espera comum do site depois de uma falha: adia a passada e os avisos (ADR-009, item 7).
+    retryAt: timestamp("retry_at", { withTimezone: true }),
     consecutiveFailures: integer("consecutive_failures").notNull().default(0),
     lastReadAt: timestamp("last_read_at", { withTimezone: true }),
     lastSuccessAt: timestamp("last_success_at", { withTimezone: true }),
@@ -289,6 +291,8 @@ export const siteReads = pgTable(
     httpStatus: integer("http_status"),
     // Páginas lidas e gravadas; null no histórico de antes do feed v2.
     pages: integer("pages"),
+    // Buscas por ids respondidas; só nas linhas `notices`.
+    lookups: integer("lookups"),
     offersSeen: integer("offers_seen"),
     offersUpserted: integer("offers_upserted"),
     offersRemoved: integer("offers_removed"),
@@ -300,6 +304,78 @@ export const siteReads = pgTable(
     index("site_reads_site_id_idx").on(t.siteId, t.startedAt),
     index("site_reads_started_at_idx").on(t.startedAt),
     check("site_reads_kind_check", sql`${t.kind} in ('full', 'notices')`),
+  ],
+);
+
+/** Tipos do aviso de mudança (protocolo de marketplace v1, fechados na versão 1). */
+export const NOTICE_TYPES = [
+  "offers.changed",
+  "advertiser.changed",
+  "catalog.reset",
+  "connection.revoked",
+] as const;
+export type NoticeType = (typeof NOTICE_TYPES)[number];
+
+/**
+ * Resultado de um aviso (ADR-009, itens 7 e 8): `done`, atendido; `covered`, coberto por
+ * uma passada que começou depois dele; `gave_up`, saiu da fila na quinta falha. Os demais
+ * são descartes: `not_confirmed` (connection.revoked com o feed respondendo),
+ * `connection_closed` e `reconnected`.
+ */
+export const NOTICE_RESULTS = [
+  "done",
+  "covered",
+  "gave_up",
+  "not_confirmed",
+  "connection_closed",
+  "reconnected",
+] as const;
+export type NoticeResult = (typeof NOTICE_RESULTS)[number];
+
+/**
+ * Avisos de mudança recebidos (ADR-009, itens 7 e 8): a fila do worker e o registro do que
+ * chegou. O aviso é só uma pista de quais ofertas buscar, sem dado delas. Único por site e
+ * `event_id`: o repetido só soma em `repeats`. Pendente é `processed_at` nulo, e um
+ * pendente nunca é apagado; os demais seguem READ_LOG_RETENTION_DAYS. Some com o site.
+ */
+export const changeNotices = pgTable(
+  "change_notices",
+  {
+    id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    siteId: uuid("site_id")
+      .notNull()
+      .references(() => siteConnections.id, { onDelete: "cascade" }),
+    eventId: uuid("event_id").notNull(),
+    // key_version da conexão no recebimento: outra significa que o site foi reconectado.
+    keyVersion: integer("key_version").notNull(),
+    type: text("type").$type<NoticeType>().notNull(),
+    offerIds: uuid("offer_ids").array().notNull().default(sql`'{}'::uuid[]`),
+    // Só para registro: não serve para descartar nem ordenar (protocolo v1).
+    occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
+    receivedAt: timestamp("received_at", { withTimezone: true }).notNull(),
+    repeats: integer("repeats").notNull().default(0),
+    attempts: integer("attempts").notNull().default(0),
+    processedAt: timestamp("processed_at", { withTimezone: true }),
+    result: text("result").$type<NoticeResult>(),
+  },
+  (t) => [
+    uniqueIndex("change_notices_site_event_key").on(t.siteId, t.eventId),
+    index("change_notices_pending_idx")
+      .on(t.siteId, t.receivedAt)
+      .where(sql`${t.processedAt} is null`),
+    index("change_notices_received_at_idx").on(t.receivedAt),
+    check(
+      "change_notices_type_check",
+      sql`${t.type} in ('offers.changed', 'advertiser.changed', 'catalog.reset', 'connection.revoked')`,
+    ),
+    check(
+      "change_notices_offer_ids_check",
+      sql`case when ${t.type} = 'offers.changed' then cardinality(${t.offerIds}) between 1 and 100 else cardinality(${t.offerIds}) = 0 end`,
+    ),
+    check(
+      "change_notices_result_check",
+      sql`(${t.processedAt} is null) = (${t.result} is null) and (${t.result} is null or ${t.result} in ('done', 'covered', 'gave_up', 'not_confirmed', 'connection_closed', 'reconnected'))`,
+    ),
   ],
 );
 

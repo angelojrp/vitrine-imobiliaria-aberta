@@ -13,6 +13,12 @@ export const FIXTURE_ORIGIN = "https://imobiliaria.example.com";
 /** Caminho do feed nas instalações simuladas (o feed_endpoint dos metadados). */
 export const FEED_PATH = "/api/marketplace/v2/offers";
 
+/** Caminho da busca por ids. */
+export const LOOKUP_PATH = `${FEED_PATH}/lookup`;
+
+/** Casa com qualquer busca por ids no MockAgent. */
+export const anyLookup = (path: string) => path.split("?")[0] === LOOKUP_PATH;
+
 /** Casa com qualquer página do feed no MockAgent, com `limit` e `cursor` na query. */
 export const anyFeedPage = (path: string) => path.split("?")[0] === FEED_PATH;
 
@@ -52,7 +58,11 @@ const OPENAPI = JSON.parse(
         responses: {
           "200": {
             content: {
-              "application/json": { schema: object; examples: Record<string, { value: unknown }> };
+              "application/json": {
+                schema: object;
+                examples: Record<string, { value: unknown }>;
+                example?: unknown;
+              };
             };
           };
         };
@@ -72,6 +82,21 @@ export const OPENAPI_EXAMPLES = Object.entries(response200.examples).map(
 
 const ajv = new Ajv2020({ allErrors: true, validateFormats: false, strict: false });
 const validateResponse = ajv.compile(response200.schema);
+
+const lookup200 = (OPENAPI.paths[LOOKUP_PATH] as (typeof OPENAPI.paths)[string]).get.responses[
+  "200"
+].content["application/json"];
+const validateLookup = ajv.compile(lookup200.schema);
+
+/** Exemplo da resposta 200 da busca por ids, do próprio OpenAPI. */
+export const OPENAPI_LOOKUP_EXAMPLE = lookup200.example;
+
+/** Erros do schema da busca por ids (lista vazia quando passa). */
+export function openapiLookupErrors(document: unknown): string[] {
+  return validateLookup(document)
+    ? []
+    : (validateLookup.errors ?? []).map((e) => `${e.instancePath || "/"} ${e.message ?? ""}`);
+}
 
 /** Erros do schema da resposta 200 do OpenAPI (lista vazia quando passa). */
 export function openapiErrors(document: unknown): string[] {
@@ -130,4 +155,48 @@ export function feedPage(
   nextCursor: string | null,
 ): FixtureFeed {
   return { ...feedFixture(origin), offers, nextCursor };
+}
+
+/** Resposta de uma busca por ids com estas ofertas: o envelope sem cursor. */
+export function feedLookup(origin: string, offers: FixtureOffer[]): Record<string, unknown> {
+  const { nextCursor: _cursor, ...envelope } = feedPage(origin, offers, null);
+  return envelope;
+}
+
+export interface LookupRequest {
+  authorization: string | undefined;
+  ids: string[];
+}
+
+/**
+ * Responde uma busca por ids no MockAgent uma vez e guarda o que foi pedido. `during` roda
+ * com o pedido em andamento.
+ */
+export function mockLookup(
+  agent: MockAgent,
+  origin: string,
+  reply: {
+    status?: number;
+    body?: unknown;
+    raw?: string;
+    headers?: Record<string, string>;
+    during?: () => Promise<unknown>;
+  },
+): LookupRequest[] {
+  const requests: LookupRequest[] = [];
+  agent
+    .get(origin)
+    .intercept({ path: anyLookup, method: "GET" })
+    .reply(async (opts) => {
+      const headers = opts.headers as Record<string, string>;
+      const ids = new URL(opts.path, origin).searchParams.get("ids") ?? "";
+      requests.push({ authorization: headers.authorization, ids: ids.split(",") });
+      await reply.during?.();
+      return {
+        statusCode: reply.status ?? 200,
+        data: reply.raw ?? JSON.stringify(reply.body ?? {}),
+        responseOptions: { headers: { "content-type": "application/json", ...reply.headers } },
+      };
+    });
+  return requests;
 }

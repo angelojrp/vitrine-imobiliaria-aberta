@@ -7,7 +7,7 @@ import type { PropertyType, Purpose } from "../db/schema.js";
  * Contrato do feed v2 da Imobiliária Aberta (OpenAPI em
  * test/fixtures/marketplace-v1/marketplace-feed-v2.openapi.json; ADR-001, item 3;
  * ADR-009). O item de oferta é o mesmo do v1.1; a leitura completa vem em páginas, com
- * o cursor da próxima em `nextCursor`.
+ * o cursor da próxima em `nextCursor`, e a busca por ids, num envelope sem cursor.
  *
  * - Confere os campos do contrato e **mantém os desconhecidos**: nenhum objeto usa
  *   `additionalProperties: false`, e o payload gravado é o que veio (só as fotos
@@ -254,11 +254,10 @@ function parseJson(body: Buffer | string): unknown {
 }
 
 /**
- * Lê o corpo de uma página da leitura completa (resposta 200). Recusa JSON inválido,
- * envelope ou cursor fora do contrato e MAJOR diferente de 2; as ofertas são conferidas
- * depois, uma a uma.
+ * Confere o envelope comum às respostas 200 do feed: JSON, versão, anunciante e a lista de
+ * ofertas. Recusa MAJOR diferente de 2; as ofertas são conferidas depois, uma a uma.
  */
-export function parseFeedPage(body: Buffer | string): FeedPage {
+function parseEnvelope(body: Buffer | string): FeedEnvelope {
   let data: unknown;
   try {
     data = parseJson(body);
@@ -271,17 +270,60 @@ export function parseFeedPage(body: Buffer | string): FeedPage {
   const version = (data as { version?: unknown }).version;
   const match = typeof version === "string" ? VERSION.exec(version) : null;
   if (match && Number(match[1]) !== SUPPORTED_MAJOR) throw new FeedError("unsupported_version");
-  if (!checkEnvelope.Check(data) || !checkPageCursor.Check(data)) {
-    throw new FeedError("invalid_envelope");
-  }
-  const envelope = data as unknown as FeedPage;
+  if (!checkEnvelope.Check(data)) throw new FeedError("invalid_envelope");
+  const envelope = data as unknown as FeedEnvelope;
   if (hasInvalidText(envelope.advertiser)) throw new FeedError("invalid_envelope");
-  return {
-    version: envelope.version,
-    advertiser: envelope.advertiser,
-    offers: envelope.offers,
-    nextCursor: envelope.nextCursor,
-  };
+  return envelope;
+}
+
+/** Lê o corpo de uma página da leitura completa. O `nextCursor` precisa vir. */
+export function parseFeedPage(body: Buffer | string): FeedPage {
+  const envelope = parseEnvelope(body);
+  if (!checkPageCursor.Check(envelope)) throw new FeedError("invalid_envelope");
+  const { version, advertiser, offers, nextCursor } = envelope as FeedPage;
+  return { version, advertiser, offers, nextCursor };
+}
+
+/** Lê o corpo de uma busca por ids (`FeedLookup`): o envelope sem cursor. */
+export function parseFeedLookup(body: Buffer | string): FeedEnvelope {
+  const { version, advertiser, offers } = parseEnvelope(body);
+  return { version, advertiser, offers };
+}
+
+/** Endereço de uma página: o feed_endpoint dos metadados, com `limit` e o cursor como veio. */
+export function pageUrl(feedEndpoint: string, limit: number, cursor: string | null = null): URL {
+  const url = new URL(feedEndpoint);
+  url.searchParams.set("limit", String(limit));
+  if (cursor !== null) url.searchParams.set("cursor", cursor);
+  return url;
+}
+
+/** Ids por busca (contrato v2). */
+export const MAX_LOOKUP_IDS = 100;
+
+/**
+ * Endereço da busca por ids: o feed_endpoint dos metadados mais `/lookup`, o caminho
+ * definido na especificação. Os ids vão separados por vírgula, sem codificá-la.
+ */
+export function lookupUrl(feedEndpoint: string, ids: readonly string[]): URL {
+  const url = new URL(feedEndpoint);
+  url.pathname = `${url.pathname.replace(/\/+$/, "")}/lookup`;
+  url.searchParams.delete("ids");
+  url.search = `${url.search ? `${url.search}&` : "?"}ids=${ids.join(",")}`;
+  return url;
+}
+
+/**
+ * Deixa na resposta de uma busca só as ofertas pedidas: a que não foi pedida é ignorada.
+ * A que vem sem um id válido fica, para aparecer como recusada.
+ */
+export function onlyRequested(envelope: FeedEnvelope, ids: readonly string[]): FeedEnvelope {
+  const requested = new Set(ids);
+  const offers = envelope.offers.filter((raw) => {
+    const id = offerIdOf(raw);
+    return id === null || requested.has(id);
+  });
+  return { ...envelope, offers };
 }
 
 /** Erros do `400` que mudam o que a vitrine faz (contrato v2, "Respostas e erros"). */
@@ -466,7 +508,7 @@ export interface CheckedFeed {
   discardedPhotos: number;
 }
 
-/** Confere todas as ofertas de uma página; ids repetidos nela ficam com a primeira. */
+/** Confere todas as ofertas de uma resposta; ids repetidos nela ficam com a primeira. */
 export function checkFeedOffers(
   envelope: FeedEnvelope,
   options: Omit<OfferCheckOptions, "version">,

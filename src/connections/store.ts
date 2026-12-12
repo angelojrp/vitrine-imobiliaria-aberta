@@ -5,6 +5,7 @@ import type { ConnectionApproval } from "../config.js";
 import { type Keyring, sha256Hex } from "../crypto/keyring.js";
 import type { Db } from "../db/client.js";
 import { type ConnectionStatus, siteConnections } from "../db/schema.js";
+import { discardPendingNotices } from "../sites/notices.js";
 import type { InstallationMetadata } from "./installation.js";
 
 /**
@@ -87,6 +88,7 @@ export async function saveConnection(
     termsAcceptedAt: grant.termsAcceptedAt,
     // Primeira leitura logo depois da conexão (a leitura do feed é da #5).
     nextReadAt: now,
+    retryAt: null,
     updatedAt: now,
   });
 
@@ -141,6 +143,8 @@ export async function saveConnection(
         ...(changed ? { status: next, statusChangedAt: now, statusMessage: null } : {}),
       })
       .where(eq(siteConnections.id, current.id));
+    // Os avisos da chave anterior não valem mais, e a passada já foi agendada (ADR-009).
+    await discardPendingNotices(tx, current.id, "reconnected", now);
     await recordAudit(tx, {
       actor: { kind: "system" },
       action: "site.reconnected",

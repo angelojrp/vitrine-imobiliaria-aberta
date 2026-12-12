@@ -13,7 +13,6 @@ import {
   siteReads,
 } from "../src/db/schema.js";
 import {
-  type Claim,
   claimDueSites,
   type FeedReadDependencies,
   type ReadResult,
@@ -21,7 +20,7 @@ import {
 } from "../src/feed/read.js";
 import { runHousekeeping } from "../src/housekeeping/index.js";
 import { visibleOffers } from "../src/offers/visibility.js";
-import { createFeedQueue, type FeedQueue } from "../src/queue/feed-queue.js";
+import { createFeedQueue, type FeedQueue, type FeedQueueOptions } from "../src/queue/feed-queue.js";
 import {
   BACKOFF_BASE_MS,
   backoffDelay,
@@ -103,7 +102,7 @@ function deps(overrides: Partial<FeedReadDependencies> = {}): FeedReadDependenci
 function queueFor(
   readDeps: FeedReadDependencies,
   concurrency = 4,
-  onRead?: (claim: Claim, result: ReadResult | { error: unknown }) => void,
+  onRead?: FeedQueueOptions["onRead"],
 ): FeedQueue {
   const push = (level: string) => (data: object, msg: string) => {
     logs.push({ level, data: data as Record<string, unknown>, msg });

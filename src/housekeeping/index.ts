@@ -2,8 +2,16 @@ import { and, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { deleteOldAudit } from "../audit/log.js";
 import { deleteExpiredSessions } from "../auth/sessions.js";
 import type { Db } from "../db/client.js";
-import { activationTokens, offers, siteConnections, siteReads, workerState } from "../db/schema.js";
+import {
+  activationTokens,
+  changeNotices,
+  offers,
+  siteConnections,
+  siteReads,
+  workerState,
+} from "../db/schema.js";
 import { retireAllSiteOffers, type Tx } from "../offers/store.js";
+import { discardNoticesOfClosedSites } from "../sites/notices.js";
 import { READABLE_STATUSES } from "../sites/states.js";
 
 /**
@@ -11,8 +19,8 @@ import { READABLE_STATUSES } from "../sites/states.js";
  * dois workers não limparem ao mesmo tempo. Cobre o painel (sessões e links vencidos,
  * auditoria além de AUDIT_RETENTION_DAYS) e as ofertas (#5): retirada das ofertas dos
  * sites sem leitura bem-sucedida há mais que SITE_STALE_RETIRE_AFTER, marcadores além
- * de TOMBSTONE_RETENTION_DAYS e histórico de leituras além de READ_LOG_RETENTION_DAYS.
- * Marcadores e histórico saem em lotes, com um teto por execução: o que sobra fica
+ * de TOMBSTONE_RETENTION_DAYS e histórico de leituras e avisos de mudança já atendidos além
+ * de READ_LOG_RETENTION_DAYS (#94). Marcadores, histórico e avisos saem em lotes, com um teto por execução: o que sobra fica
  * para a hora seguinte, sem segurar uma transação longa.
  */
 
@@ -49,6 +57,8 @@ export interface HousekeepingResult {
   staleOffersRemoved: number;
   tombstones: number;
   reads: number;
+  /** Avisos de mudança antigos apagados. */
+  notices: number;
 }
 
 const NOTHING: Omit<HousekeepingResult, "ran"> = {
@@ -59,6 +69,7 @@ const NOTHING: Omit<HousekeepingResult, "ran"> = {
   staleOffersRemoved: 0,
   tombstones: 0,
   reads: 0,
+  notices: 0,
 };
 
 /**
@@ -80,7 +91,7 @@ async function retireStaleSites(tx: Tx, limit: Date, now: Date) {
         sql`exists (select 1 from ${offers} where ${offers.siteId} = ${siteConnections.id} and ${offers.status} = 'active')`,
       ),
     )
-    .for("update", { skipLocked: true });
+    .for("no key update", { skipLocked: true });
   let removed = 0;
   for (const site of stale) removed += await retireAllSiteOffers(tx, site.id, now);
   return { sites: stale.length, removed };
@@ -89,7 +100,7 @@ async function retireStaleSites(tx: Tx, limit: Date, now: Date) {
 /** Apaga em lotes as linhas que `where` escolhe, até MAX_BATCHES lotes. */
 async function deleteInBatches(
   tx: Tx,
-  table: typeof offers | typeof siteReads,
+  table: typeof offers | typeof siteReads | typeof changeNotices,
   where: ReturnType<typeof sql>,
 ): Promise<number> {
   let total = 0;
@@ -146,6 +157,14 @@ export async function runHousekeeping(
       siteReads,
       sql`${siteReads.startedAt} < ${readsLimit.toISOString()}::timestamptz`,
     );
+    await discardNoticesOfClosedSites(tx, now);
+    // O prazo é de pelo menos 1 dia, o que cobre as 24 h de descarte dos repetidos. Um
+    // aviso pendente não é apagado, por mais antigo que seja.
+    const notices = await deleteInBatches(
+      tx,
+      changeNotices,
+      sql`${changeNotices.processedAt} is not null and ${changeNotices.receivedAt} < ${readsLimit.toISOString()}::timestamptz`,
+    );
     await tx
       .insert(workerState)
       .values({ workerId: options.workerId, heartbeatAt: now, lastHousekeepingAt: now })
@@ -159,6 +178,7 @@ export async function runHousekeeping(
       staleOffersRemoved: stale.removed,
       tombstones,
       reads,
+      notices,
     };
   });
 }

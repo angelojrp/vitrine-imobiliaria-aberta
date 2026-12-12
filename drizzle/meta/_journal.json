@@ -71,6 +71,13 @@
       "when": 1797083114013,
       "tag": "0009_feed_v2_passadas",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797084213484,
+      "tag": "0010_avisos_de_mudanca",
+      "breakpoints": true
     }
   ]
 }

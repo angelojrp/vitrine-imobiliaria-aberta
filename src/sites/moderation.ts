@@ -3,6 +3,7 @@ import { type Actor, type AuditAction, recordAudit } from "../audit/log.js";
 import type { Db } from "../db/client.js";
 import { type ConnectionStatus, siteConnections } from "../db/schema.js";
 import { retireAllSiteOffers } from "../offers/store.js";
+import { discardPendingNotices } from "./notices.js";
 import { CLOSED_STATUSES, isReadable, MAX_STATUS_MESSAGE } from "./states.js";
 
 /**
@@ -106,7 +107,8 @@ export interface StatusChange {
 /**
  * Muda o estado da conexão. Recusar e encerrar param a leitura (sem next_read_at e
  * sem concessão), retiram todas as ofertas como marcadores na mesma transação (ADR-003,
- * item 2) e marcam a revogação pendente; quem chama tenta revogar em seguida.
+ * item 2), descartam os avisos pendentes e marcam a revogação pendente; quem chama tenta
+ * revogar em seguida.
  * Suspender só esconde as ofertas. Reativar agenda leitura imediata.
  */
 export async function changeStatus(
@@ -134,16 +136,18 @@ export async function changeStatus(
         ...(closing
           ? {
               nextReadAt: null,
+              retryAt: null,
               leaseUntil: null,
               revocationPending: site.hasKey,
               revocationAttempts: 0,
               revocationFailedAt: null,
             }
           : {}),
-        ...(action === "reactivate" ? { nextReadAt: now } : {}),
+        ...(action === "reactivate" ? { nextReadAt: now, retryAt: null } : {}),
       })
       .where(eq(siteConnections.id, site.id));
     const offersRemoved = closing ? await retireAllSiteOffers(tx, site.id, now) : 0;
+    if (closing) await discardPendingNotices(tx, site.id, "connection_closed", now);
     await recordAudit(tx, {
       actor: requester,
       action: transition.audit,
@@ -168,8 +172,8 @@ export async function changeStatus(
 }
 
 /**
- * Ler agora: agenda a leitura para já (o worker a faz no próximo ciclo, #5). Respeita
- * a concessão: um site que está sendo lido não é agendado de novo.
+ * Ler agora: agenda a leitura para já (o worker a faz no próximo ciclo, #5) e limpa a
+ * espera depois de uma falha. Respeita a concessão: um site que está sendo lido não é agendado de novo.
  */
 export async function requestReadNow(
   db: Db,
@@ -186,7 +190,7 @@ export async function requestReadNow(
     }
     await tx
       .update(siteConnections)
-      .set({ nextReadAt: now, updatedAt: now })
+      .set({ nextReadAt: now, retryAt: null, updatedAt: now })
       .where(eq(siteConnections.id, site.id));
     await recordAudit(tx, {
       actor: requester,
@@ -294,6 +298,7 @@ export interface SiteDetail extends SiteSummary {
   connectedAt: Date;
   reconnectedAt: Date | null;
   nextReadAt: Date | null;
+  retryAt: Date | null;
   leaseUntil: Date | null;
   lastReadAt: Date | null;
   lastResult: string | null;
@@ -315,6 +320,7 @@ export async function getSite(db: Db, id: string): Promise<SiteDetail | null> {
       connectedAt: siteConnections.connectedAt,
       reconnectedAt: siteConnections.reconnectedAt,
       nextReadAt: siteConnections.nextReadAt,
+      retryAt: siteConnections.retryAt,
       leaseUntil: siteConnections.leaseUntil,
       lastReadAt: siteConnections.lastReadAt,
       lastResult: siteConnections.lastResult,
