@@ -19,7 +19,7 @@ Tudo é fictício: as imobiliárias, as pessoas, os municípios, os imóveis e a
 Num terminal (no Windows, o PowerShell), rode numa linha só:
 
 ```sh
-docker run --rm --name vitrine-demo -p 127.0.0.1:3000-3003:3000-3003 ghcr.io/angelojrp/vitrine-imobiliaria-aberta-demo:latest
+docker run --rm --name vitrine-demo -p 127.0.0.1:3000-3003:3000-3003 ghcr.io/angelojrp/vitrine-imobiliaria-aberta-demo:develop
 ```
 
 Não precisa de conta nem de login. Na primeira vez, o Docker baixa a imagem. Espere a mensagem **Demonstração pronta**, que traz os endereços:
@@ -84,11 +84,11 @@ Enquanto a demonstração roda, cada imobiliária também volta sozinha aos dado
 Para baixar uma versão mais nova ou apagar a imagem do disco:
 
 ```sh
-docker pull ghcr.io/angelojrp/vitrine-imobiliaria-aberta-demo:latest
-docker rmi ghcr.io/angelojrp/vitrine-imobiliaria-aberta-demo:latest
+docker pull ghcr.io/angelojrp/vitrine-imobiliaria-aberta-demo:develop
+docker rmi ghcr.io/angelojrp/vitrine-imobiliaria-aberta-demo:develop
 ```
 
-A demonstração tem as mesmas tags da imagem de produção. Troque `latest` por um número de versão para avaliar uma versão específica, ou por `develop` para ver o que ainda não foi lançado.
+A demonstração tem as mesmas tags da imagem de produção. A `develop` acompanha o desenvolvimento. Ainda não há versão lançada: quando houver, `latest` será a mais nova, e um número de versão avalia uma versão específica.
 
 ## Se não iniciar
 
@@ -97,7 +97,7 @@ A demonstração tem as mesmas tags da imagem de produção. Troque `latest` por
 | `Cannot connect to the Docker daemon` ou `error during connect` | O Docker não está rodando. Abra o Docker Desktop ou inicie o serviço do Docker e tente de novo. |
 | `port is already allocated` ou `address already in use` | Outro programa usa uma das portas 3000 a 3003. Encerre-o. Não troque as portas no comando. |
 | `The container name "/vitrine-demo" is already in use` | A demonstração já está rodando em outro terminal. Encerre com `docker stop vitrine-demo`. |
-| `manifest unknown` ou `not found` | A tag não existe. Se ainda não houver uma versão lançada, use `develop` no lugar de `latest`. |
+| `manifest unknown` ou `not found` | A tag não existe. Confira o nome no comando. Enquanto não há versão lançada, só existe a `develop`. |
 | `no matching manifest` | O processador ou o modo do Docker não é suportado. No Windows, troque o Docker Desktop para contêineres Linux. |
 | `no space left on device` | Falta disco. Libere 2 GB. |
 | `O serviço "..." parou ou não respondeu` | Veja na mensagem a linha **Limite do contêiner** ou **Máquina**. Se houver processos encerrados por falta de memória, ou menos de 2 GB livres, dê mais memória ao Docker (no Docker Desktop, em *Settings > Resources*). |
