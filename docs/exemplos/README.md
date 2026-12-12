@@ -2,6 +2,7 @@
 
 - [`tema/`](tema/theme.json): tema de exemplo, para copiar para `theme/` (veja [como criar um tema](../tema.md)).
 - [`feed-v1.json`](feed-v1.json): resposta fictícia do feed v1 (`GET /api/marketplace/v1/offers`) com três ofertas. Todos os dados são inventados (domínio `example.com`, nomes e telefones fictícios). O contrato normativo é o [guia do feed v1](https://github.com/angelojrp/imobiliaria-aberta/blob/develop/docs/api/README.md).
+- [`feed-v1-municipio.json`](feed-v1-municipio.json): variação fictícia do feed v1 com uma oferta cuja localização se limita ao município, sem bairro nem coordenadas.
 
 ## Campos do `feed-v1.json`
 
