@@ -4,6 +4,8 @@ O portal de imóveis da sua cidade ou região, que reúne as ofertas dos correto
 
 Cada site continua sendo do corretor. A vitrine lê as ofertas que ele autorizou divulgar e leva o visitante de volta ao site ou ao WhatsApp dele.
 
+Conheça o projeto em uma página: <https://angelojrp.github.io/vitrine-imobiliaria-aberta/>.
+
 > **Versão inicial, em desenvolvimento.** Já dá para [experimentar](#experimentar), mas ainda não há versão recomendada para produção. Veja [o que funciona e o que falta](#status-e-limites).
 
 **Para quem é:** para quem atende o mercado imobiliário da região e quer oferecer instalação, identidade visual, hospedagem e suporte do site Imobiliária Aberta, e ter uma vitrine própria que mostra esse trabalho. Não é um produto para o corretor instalar sozinho: ela pede alguém com conhecimento técnico para hospedar, configurar e manter.
@@ -179,4 +181,4 @@ O passo a passo, os alvos do `Makefile` e as armadilhas conhecidas estão no [gu
 
 ## Licença
 
-[Apache-2.0](LICENSE).
+[Apache-2.0](LICENSE). Os arquivos de terceiros da landing page estão no [NOTICE](NOTICE).

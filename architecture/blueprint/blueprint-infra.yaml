@@ -19,7 +19,7 @@ description: >
   descreve requisitos e não cita provedores de hospedagem pelo nome. Todas as
   seções de layout, imagem, Compose, ambiente e CI foram implementadas pelo
   esqueleto (#3), a publicação da imagem, pela #93, e a imagem de
-  demonstração, pela #108 e pela #109 (publicação); os demais artefatos da versão e a operação (#11) seguem planned.
+  demonstração, pela #108 e pela #109 (publicação), e a landing page, pela #107; os demais artefatos da versão e a operação (#11) seguem planned.
 
 # ─────────────────────────────────────────────────────────────────────────────
 # HOSPEDAGEM
@@ -54,11 +54,13 @@ root_layout:
     - ".nvmrc — versão do Node.js (24) para o host e o CI"
     - "package.json / package-lock.json — versões exatas"
     - "biome.json, tsconfig.json, tsconfig.build.json, vitest.config.ts, drizzle.config.ts"
-    - ".github/workflows/ — CI e publicação da imagem (ci.yml)"
+    - ".github/workflows/ — CI e publicação da imagem (ci.yml) e da landing page (pages.yml)"
     - "scripts/image-tags.ts — tags da imagem publicada (image_publication)"
-    - "scripts/check-docs.ts — docs-check: links relativos, âncoras e caminhos citados nos blueprints"
+    - "scripts/check-docs.ts — docs-check: links relativos, âncoras, links da landing page e caminhos citados nos blueprints"
     - "scripts/ibge-localidades.ts — atualização de data/ibge/ (ADR-005)"
     - "demo/ — receita da imagem de demonstração (demo_image); fora do contexto da imagem de produção"
+    - "site/ — landing page do projeto (landing_page); fora da imagem"
+    - "NOTICE — origem, versão e licenças dos arquivos de terceiros"
     - "docs/desenvolvimento.md — guia de desenvolvimento local"
     - "docs/avaliacao.md — roteiro de avaliação com a imagem de demonstração publicada"
     - "scripts/carga/ — (planned: #11) gerador de feeds e scripts do teste de volume; ferramentas de carga só aqui"
@@ -261,6 +263,27 @@ demo_image_publication:
     - "Uma falha na demonstração não impede nem desfaz a publicação da imagem de produção: o job publish não depende dos jobs dela."
     - "O job demo-publish roda uma execução por vez (concurrency com queue: max), no próprio grupo."
     - "O mantenedor mantém o pacote público. O tamanho, a memória e o tempo até ficar pronta saem no fim de make demo-check e ficam em docs/avaliacao.md."
+
+landing_page:
+  status: implemented # #107, .github/workflows/pages.yml
+  url: https://angelojrp.github.io/vitrine-imobiliaria-aberta/
+  audience: "desenvolvedores, agências e profissionais de TI que querem montar a vitrine da região"
+  layout:
+    - "site/index.html — a página, única"
+    - "site/tokens.css, site/landing.css — cópia fiel da landing da Imobiliária Aberta; a versão de origem está no NOTICE"
+    - "site/vitrine.css — só o que esta página acrescenta"
+    - "site/brand/, site/fonts/, site/icons/ — símbolo, fonte Inter e ícones, com as licenças ao lado"
+    - "site/img/ — capturas da demonstração, as mesmas de docs/imagens/"
+    - "test/site.test.ts — contraste AA, CSP, recursos só do próprio site, metadados, comando e capturas"
+  triggers: "push no develop que mude site/ ou o workflow publica; PR só confere; workflow_dispatch publica de novo, só a partir do develop"
+  rules:
+    - "A identidade visual é a do projeto Imobiliária Aberta e vale só para esta página: o tema padrão e o painel não mudam."
+    - "HTML e CSS estáticos, sem JavaScript, sem etapa de montagem e sem recurso de outro domínio; CSP por meta com default-src 'none'. Caminhos relativos, porque o Pages publica numa subpasta."
+    - "Cores, fonte e medidas só pelos tokens; um par novo de texto e fundo entra em test/site.test.ts."
+    - "O texto descreve só o que existe e diz o que falta. As capturas são da demonstração, com o aviso de dados fictícios e imagens geradas por IA."
+    - "pages: write e id-token: write só no job publish. Os links para arquivos deste repositório são conferidos por make docs-check; os demais, pela rede no job check, que só avisa."
+    - "site/ fica fora da imagem (.dockerignore e os COPY explícitos do Dockerfile)."
+    - "O mantenedor liga o Pages com a fonte GitHub Actions e põe o endereço na página do repositório."
 
 release:
   status: planned # épico #30; a imagem já é publicada (image_publication)

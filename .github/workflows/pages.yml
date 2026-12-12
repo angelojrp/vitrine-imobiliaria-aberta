@@ -1,0 +1,74 @@
+# Landing page (site/) no GitHub Pages: https://angelojrp.github.io/vitrine-imobiliaria-aberta/
+# Um PR que muda a pasta só confere a página. Um push no develop confere e publica.
+# Pré-requisito no repositório: Pages com a fonte "GitHub Actions".
+name: Landing page
+
+on:
+  pull_request:
+    branches: [develop, "wip/**"]
+    paths: ["site/**", ".github/workflows/pages.yml"]
+  push:
+    branches: [develop]
+    paths: ["site/**", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Confere a página
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      RUN: ""
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Links da página e do repositório, contraste, CSP e textos
+        run: make site-check
+      # Só avisa: um site fora do ar não impede o PR nem a publicação. Os links para
+      # arquivos deste repositório já foram conferidos acima, sem rede.
+      - name: Links para outros endereços
+        run: |
+          grep -oP '<a\b[^>]*href="\Khttps://[^"#]+' site/index.html | sort -u \
+            | grep -v '/vitrine-imobiliaria-aberta/blob/develop/' \
+            | while read -r url; do
+                curl -fsSL --retry 3 --max-time 20 -o /dev/null "$url" \
+                  || echo "::warning file=site/index.html::Link sem resposta: $url"
+              done
+
+  publish:
+    name: Publica no GitHub Pages
+    needs: check
+    if: >-
+      github.event_name != 'pull_request' && github.ref == 'refs/heads/develop' &&
+      github.repository == 'angelojrp/vitrine-imobiliaria-aberta'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Uma publicação por vez, sem interromper a que já começou.
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
