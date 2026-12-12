@@ -4,7 +4,7 @@
 - **Data:** 2026-12-09
 - **Deciders:** angelojrp (dono do produto)
 - **Escopo:** backend
-- **Relacionado:** [ADR-001](adr-001-hospedagem-e-stack.md) (itens 3 e 4), [ADR-002](adr-002-autenticacao-e-papeis-do-painel.md), issue [#15](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/15), issues [#5](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/5), [#7](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/7) e [#10](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/10). O item 2 foi revisto pelo [ADR-008](adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md).
+- **Relacionado:** [ADR-001](adr-001-hospedagem-e-stack.md) (itens 3 e 4), [ADR-002](adr-002-autenticacao-e-papeis-do-painel.md), issue [#15](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/15), issues [#5](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/5), [#7](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/7) e [#10](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/10). O item 2 foi revisto pelo [ADR-008](adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md). O [ADR-009](adr-009-leitura-pelo-feed-v2.md) ajusta os itens 1 a 3: retirada por marcação ou por busca, leitura bem-sucedida só com a passada completa e retenção dos avisos de mudança.
 
 ---
 

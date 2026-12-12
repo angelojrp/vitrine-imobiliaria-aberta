@@ -29,15 +29,15 @@ O modelo de cobrança é seu: instalação, mensalidade de manutenção, persona
 ## Como funciona
 
 1. O corretor tem um site feito com o Imobiliária Aberta, instalado por ele ou por você.
-2. Ele conecta o site à vitrine, pela página `/conectar` da vitrine ou pelo painel do próprio site, e **autoriza na instalação dele** (OAuth 2.0, pelo [protocolo de marketplace v1](https://github.com/angelojrp/imobiliaria-aberta/blob/v0.8.0/docs/api/marketplace/README.md)). O site emite uma chave de somente leitura, que pode ser revogada a qualquer momento. O corretor não precisa de conta na vitrine, e o operador não recebe chave nenhuma.
-3. O operador aprova a conexão no painel (o padrão é moderar), e o site passa a mostrar o status da aprovação. A vitrine lê periodicamente o [feed de ofertas](https://github.com/angelojrp/imobiliaria-aberta/blob/develop/docs/api/README.md) de cada site autorizado, guarda as ofertas e descarta as que saíram do feed.
+2. Ele conecta o site à vitrine, pela página `/conectar` da vitrine ou pelo painel do próprio site, e **autoriza na instalação dele** (OAuth 2.0, pelo [protocolo de marketplace v1](https://github.com/angelojrp/imobiliaria-aberta/blob/v0.10.0/docs/api/marketplace/README.md)). O site emite uma chave de somente leitura, que pode ser revogada a qualquer momento. O corretor não precisa de conta na vitrine, e o operador não recebe chave nenhuma.
+3. O operador aprova a conexão no painel (o padrão é moderar), e o site passa a mostrar o status da aprovação. A vitrine lê o [feed de ofertas v2](https://github.com/angelojrp/imobiliaria-aberta/blob/v0.10.0/docs/api/README.md) de cada site autorizado, guarda as ofertas e descarta as que saíram do feed. O site avisa o que mudou, e uma leitura completa periódica confere o resto ([ADR-009](docs/adr/adr-009-leitura-pelo-feed-v2.md)).
 4. O visitante busca por município, tipo e preço. O contato **sempre** vai para o site ou o WhatsApp do corretor responsável pela oferta.
 
-O corretor pode autorizar a sua vitrine e outros destinos ao mesmo tempo, como portais e marketplaces: desde a [v0.8.0](https://github.com/angelojrp/imobiliaria-aberta/releases/tag/v0.8.0) a instalação guarda uma conexão e uma chave por marketplace, e a vitrine exige essa versão ou uma mais nova. Escolher **quais ofertas** vão para cada destino é o [épico #325](https://github.com/angelojrp/imobiliaria-aberta/issues/325) do Imobiliária Aberta e não é pré-requisito: até lá, todos os destinos recebem as mesmas ofertas.
+O corretor pode autorizar a sua vitrine e outros destinos ao mesmo tempo, como portais e marketplaces: a instalação guarda uma conexão e uma chave por marketplace. A vitrine exige a Imobiliária Aberta [**v0.10.0**](https://github.com/angelojrp/imobiliaria-aberta/releases/tag/v0.10.0) ou superior, a primeira com o feed v2. Escolher **quais ofertas** vão para cada destino é o [épico #325](https://github.com/angelojrp/imobiliaria-aberta/issues/325) do Imobiliária Aberta e não é pré-requisito: até lá, todos os destinos recebem as mesmas ofertas.
 
 ## Princípios
 
-- **Depende só do contrato público do feed.** A vitrine não importa código do Imobiliária Aberta. Ela lê o feed versionado (`/api/marketplace/v1/offers`), que só ganha campos opcionais dentro da mesma versão.
+- **Depende só do contrato público do feed.** A vitrine não importa código do Imobiliária Aberta. Ela lê o feed versionado (feed v2, `/api/marketplace/v2/offers`), que só ganha campos opcionais dentro da mesma versão.
 - **O site do corretor é a fonte de verdade.** Preço, disponibilidade e detalhes vêm do feed. A vitrine não edita ofertas.
 - **Sem intermediação.** A vitrine não recebe propostas, não troca o contato do corretor e não cobra percentual de negócio.
 - **Só ofertas autorizadas.** Nada de raspar sites ou portais. Sem conexão aprovada pelo operador, a oferta não aparece.

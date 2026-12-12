@@ -7,7 +7,7 @@ Vale para contribuidores e agentes de código.
 - Use **dados fictícios** nos exemplos e nos testes: domínios `example.com` ou `.test`, nomes e telefones inventados, chaves geradas na hora. Mantenha credenciais e dados pessoais fora do repositório.
 - Não cite provedores de hospedagem pelo nome. Descreva requisitos (versões, recursos, limites).
 - Commits e títulos de PR seguem `tipo(escopo opcional): descrição` (`feat`, `fix`, `docs`...).
-- A vitrine depende só do **contrato público do feed v1**. Não importe código do Imobiliária Aberta.
+- A vitrine depende só do **contrato público do feed v2** e do protocolo de marketplace v1, da Imobiliária Aberta **v0.10.0 ou superior** ([ADR-009](docs/adr/adr-009-leitura-pelo-feed-v2.md)). Não importe código do Imobiliária Aberta.
 
 ## Contexto de arquitetura: leia o handbook antes de codificar
 
