@@ -57,6 +57,7 @@ O comando imprime um link de ativação de uso único, válido por 24 horas. Abr
 | `make check` | `lint`, `typecheck`, `test` e `docs-check`, como no CI |
 | `make build` | Compila para `dist/` |
 | `make image` | Constrói só a imagem |
+| `make demo`, `make demo-check` | Monta a [imagem de demonstração](../architecture/handbook/handbook-infra.md#9-imagem-de-demonstração), com três imobiliárias fictícias conectadas; sobe e confere |
 | `make db-generate` | Gera a migração SQL a partir do schema Drizzle |
 | `make ibge` | Atualiza `data/ibge/` e gera a migração dos municípios ([ADR-005](adr/adr-005-municipios-pela-tabela-do-ibge.md)) |
 

@@ -1,0 +1,17 @@
+{
+  "themeApi": "1.4",
+  "name": "Vitrine de demonstração",
+  "tagline": "Demonstração: as imobiliárias, os imóveis e as imagens são fictícios",
+  "home": {
+    "title": "Encontre seu imóvel no Estado Exemplo",
+    "intro": "Ofertas de três imobiliárias fictícias, lidas do site de cada uma. Nenhum imóvel existe, e as imagens foram geradas por IA."
+  },
+  "footer": {
+    "text": "Ambiente de avaliação, só nesta máquina. Nenhum imóvel existe, e as imagens foram geradas por IA.",
+    "links": [
+      { "label": "Painel do operador", "url": "/demonstracao/operador" },
+      { "label": "As três imobiliárias", "url": "/conectar" }
+    ]
+  },
+  "legal": { "adhesionTermsVersion": "demonstracao" }
+}
