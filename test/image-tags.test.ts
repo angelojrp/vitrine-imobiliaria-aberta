@@ -102,7 +102,7 @@ describe("publicação no CI", () => {
   it("a demonstração vem depois da produção, e a produção não depende dela", () => {
     expect(demoBuild.needs).toEqual(["publish"]);
     expect(demoPublish.needs).toEqual(["publish", "demo-build"]);
-    expect(demoBuild.env.VITRINE_IMAGE).toContain("@${{ needs.publish.outputs.digest }}");
+    expect(demoBuild.env.VITRINE_IMAGE).toMatch(/@\$\{\{ needs\.publish\.outputs\.digest \}\}$/);
   });
 
   it("a demonstração é conferida em cada arquitetura, em runner nativo, antes do envio", () => {
@@ -111,7 +111,7 @@ describe("publicação no CI", () => {
         { arch: "amd64", runner: "ubuntu-24.04" },
         { arch: "arm64", runner: "ubuntu-24.04-arm" },
       ]);
-      expect(job["runs-on"]).toBe("${{ matrix.runner }}");
+      expect(job["runs-on"]).toMatch(/^\$\{\{ matrix\.runner \}\}$/);
     }
     const order = steps(demoBuild);
     const check = order.findIndex((step) => step.startsWith("Sobe a demonstração"));

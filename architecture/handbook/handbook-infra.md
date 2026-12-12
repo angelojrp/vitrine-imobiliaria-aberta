@@ -1,8 +1,8 @@
 # Handbook infra
 
-Guia prático para a imagem, o Docker Compose, a configuração, o CI e a operação. Fonte normativa: [`../blueprint/blueprint-infra.yaml`](../blueprint/blueprint-infra.yaml). Leia este handbook **antes** de mexer em `Dockerfile`, `compose*.yaml`, `Caddyfile`, `Makefile`, `.github/`, `scripts/` ou `site/`.
+Guia prático para a imagem, o Docker Compose, a configuração, o CI e a operação. Fonte normativa: [`../blueprint/blueprint-infra.yaml`](../blueprint/blueprint-infra.yaml). Leia este handbook **antes** de mexer em `Dockerfile`, `compose*.yaml`, `Caddyfile`, `Makefile`, `.github/`, `scripts/`, `demo/` ou `site/`.
 
-> **Status:** o esqueleto (#3) implementou a imagem, o Compose, o ambiente local, os comandos e o CI, a #93, a publicação da imagem, a #108 e a #109, a imagem de demonstração e a publicação dela, e a #107, a landing page. Os demais artefatos da versão e a operação (#11) seguem *planned*.
+> **Status:** o esqueleto (#3) implementou a imagem, o Compose, o ambiente local, os comandos e o CI; a #93, a publicação da imagem; a #108 e a #109, a imagem de demonstração e a publicação dela; e a #107, a landing page. Os demais artefatos da versão e a operação (#11) seguem *planned*.
 
 ---
 

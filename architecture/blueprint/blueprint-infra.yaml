@@ -18,8 +18,9 @@ description: >
   atualização, CI, publicação e verificação da documentação. A documentação
   descreve requisitos e não cita provedores de hospedagem pelo nome. Todas as
   seções de layout, imagem, Compose, ambiente e CI foram implementadas pelo
-  esqueleto (#3), a publicação da imagem, pela #93, e a imagem de
-  demonstração, pela #108 e pela #109 (publicação), e a landing page, pela #107; os demais artefatos da versão e a operação (#11) seguem planned.
+  esqueleto (#3); a publicação da imagem, pela #93; a imagem de demonstração,
+  pela #108, e a publicação dela, pela #109; e a landing page, pela #107. Os
+  demais artefatos da versão e a operação (#11) seguem planned.
 
 # ─────────────────────────────────────────────────────────────────────────────
 # HOSPEDAGEM
