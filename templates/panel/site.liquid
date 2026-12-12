@@ -62,6 +62,27 @@
   <p class="hint">Nenhuma leitura nos últimos dias.</p>
   {%- endif %}
 </section>
+<section>
+  <h2>Avisos de mudança</h2>
+  {%- if notices.size > 0 %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">Recebido</th><th scope="col">Aviso</th><th scope="col">Resultado</th></tr></thead>
+    <tbody>
+    {%- for entry in notices %}
+      <tr>
+        <td>{{ entry.receivedAt }}{% if entry.repeats %} <span class="hint">({{ entry.repeats }})</span>{% endif %}</td>
+        <td>{{ entry.typeLabel }}{% if entry.offers %}: {{ entry.offers }}{% endif %}</td>
+        <td>{% if entry.failed %}<strong>{{ entry.resultLabel }}</strong>{% else %}{{ entry.resultLabel }}{% endif %}{% if entry.processedAt %} <span class="hint">em {{ entry.processedAt }}</span>{% endif %}</td>
+      </tr>
+    {%- endfor %}
+    </tbody>
+  </table>
+  </div>
+  {%- else %}
+  <p class="hint">Nenhum aviso recebido.</p>
+  {%- endif %}
+</section>
 {%- if actions.any %}
 <section>
   <h2>Ações</h2>

@@ -142,7 +142,7 @@ Metas de cobertura ([`vitest.config.ts`](../../vitest.config.ts)): 70% de linhas
 | IdP fora do ar (modo `oidc`) | `AUTH_MODE=local`, reiniciar o `web`, `reset-access <usuario>`; voltar para `oidc` depois do incidente |
 | Backup do banco | `pg_dump` em formato custom, diário, fora do servidor, mantido por no máximo 30 dias ([ADR-003](../../docs/adr/adr-003-retencao-dos-dados-das-ofertas-e-dos-sites.md)) |
 | Backup da chave mestra | Separado do banco. Sem ela, as chaves do feed e os segredos TOTP ficam ilegíveis, e os corretores autorizam a conexão de novo |
-| Conexão dos sites | `PUBLIC_URL` em `https` público; `CONNECTION_APPROVAL=manual` (padrão) para moderar; `TRUST_PROXY` correto atrás de proxy, senão o limite por IP de `/conectar` atinge todos ([ADR-008](../../docs/adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md)) |
+| Conexão dos sites | `PUBLIC_URL` em `https` público; `CONNECTION_APPROVAL=manual` (padrão) para moderar; `TRUST_PROXY` correto atrás de proxy, senão o limite por IP de `/conectar` e do aviso de mudança (`/api/conexoes/avisos`) atinge todos ([ADR-008](../../docs/adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md)) |
 | Atualização | Backup, troca da tag, `docker compose pull && docker compose up -d`, conferir o aviso de tema incompatível |
 | Rotação da chave mestra | Nova chave em `FEED_KEYS`, `FEED_KEY_ACTIVE`, reiniciar, `reencrypt-keys`, retirar a antiga, reiniciar |
 | Versão maior do PostgreSQL | Só com nota de versão, por dump e restauração |
@@ -155,7 +155,7 @@ Metas de cobertura ([`vitest.config.ts`](../../vitest.config.ts)): 70% de linhas
 Use este checklist em todo PR que toque a imagem, o Compose, o CI, a publicação ou o guia de operação.
 
 - [ ] Nenhum segredo no repositório, na imagem ou no log do CI. O `.env.example` só tem valores fictícios.
-- [ ] Nenhum arquivo de produção usa `CONNECTION_APPROVAL=auto` sem aviso no guia, e `/conectar` e `/api/conexoes/status` têm limite de pedidos no proxy ou na aplicação.
+- [ ] Nenhum arquivo de produção usa `CONNECTION_APPROVAL=auto` sem aviso no guia, e `/conectar`, `/api/conexoes/status` e `/api/conexoes/avisos` têm limite de pedidos no proxy ou na aplicação.
 - [ ] O segredo do cliente OIDC é lido por arquivo (`OIDC_CLIENT_SECRET_FILE`) nos exemplos de produção.
 - [ ] A imagem roda como usuário sem privilégios e só com dependências de execução.
 - [ ] A porta do banco não é publicada. A do `web` é publicada só em `127.0.0.1` sem o perfil `proxy`.

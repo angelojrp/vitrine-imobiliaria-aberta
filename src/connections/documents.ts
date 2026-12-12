@@ -14,14 +14,16 @@ export const DISCOVERY_PATH = "/.well-known/imobiliaria-aberta";
 export const CONNECT_PATH = "/conectar";
 export const CALLBACK_PATH = "/conectar/retorno";
 export const STATUS_PATH = "/api/conexoes/status";
+/** webhook_endpoint: onde a instalação faz o POST do aviso de mudança (ADR-009, item 3). */
+export const NOTICE_PATH = "/api/conexoes/avisos";
 
-/** Capacidades que a vitrine implementa: só a leitura do feed. */
 /** client_id da vitrine: o endereço do documento de metadados do cliente (ADR-008, item 1). */
 export function clientIdFor(publicUrl: string): string {
   return `${publicUrl}${CLIENT_METADATA_PATH}`;
 }
 
-export const CAPABILITIES = ["feed.read"];
+/** Capacidades que a vitrine implementa: a leitura do feed e o aviso de mudança. */
+export const CAPABILITIES = ["feed.read", "feed.notify"];
 
 export interface Marketplace {
   publicUrl: string;
@@ -106,6 +108,7 @@ export function buildClientMetadata(marketplace: Marketplace): Record<string, un
       protocol_versions: [PROTOCOL_VERSION],
       capabilities: CAPABILITIES,
       connection_status_endpoint: `${marketplace.publicUrl}${STATUS_PATH}`,
+      webhook_endpoint: `${marketplace.publicUrl}${NOTICE_PATH}`,
       ...(Object.keys(region).length > 0 ? { region } : {}),
     },
   };

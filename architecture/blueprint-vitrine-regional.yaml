@@ -101,7 +101,7 @@ components:
   sites_and_auth:    { issue: 4,  scopes: [backend], sections: [feed_keys, safe_fetch, auth, authorization, audit] }
   connections:       { issue: 33, scopes: [backend, tema], sections: [connections, sites], note: "ADR-008; o status e a moderação vieram com a #34" }
   feed_reading:      { issue: 5,  scopes: [backend], sections: [feed_contract, worker_queue, offers_model, places, retention] }
-  feed_v2:           { issue: 75, scopes: [backend], sections: [feed_v2], note: "ADR-009, épico #73; a busca por ids e a fila de avisos implementadas na #94; a rota e o painel na #95" }
+  feed_v2:           { issue: 75, scopes: [backend], sections: [feed_contract, worker_queue, database, connections, sites], note: "ADR-009, épico #73; a busca por ids e a fila de avisos vieram com a #94; a rota do aviso e o painel, com a #95" }
   search:            { issue: 6,  scopes: [backend, tema], sections: [visibility, search] }
   offer_page:        { issue: 7,  scopes: [backend, tema], sections: [offer_page, visibility] }
   seo:               { issue: 8,  scopes: [backend, tema], sections: [seo] }
