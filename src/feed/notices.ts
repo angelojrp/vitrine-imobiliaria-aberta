@@ -293,16 +293,17 @@ export async function readNotices(session: SiteSession): Promise<NoticesResult |
 
 /**
  * Entre duas páginas de uma passada: busca as ofertas dos avisos que chegaram depois do
- * início dela (os de antes, em `covered`, a própria passada cobre). Devolve os avisos que
- * a página seguinte responde. `catalog.reset` e ids demais esperam a passada terminar.
+ * início dela. Os de `leftToPass` ficam de fora, porque a própria passada os cobre. Devolve os
+ * avisos que a página seguinte responde. `catalog.reset` e ids demais esperam a passada
+ * terminar.
  */
 export async function readNoticesBetweenPages(
   session: SiteSession,
-  covered: readonly number[],
+  leftToPass: readonly number[],
   passStart: Date,
 ): Promise<{ stop: Stop | null; waiting: PendingNotice[] }> {
   const startedAt = session.now();
-  const notices = (await pendingOf(session, covered)).filter(
+  const notices = (await pendingOf(session, leftToPass)).filter(
     ({ type }) => type !== "catalog.reset",
   );
   const ids = offerIdsOf(notices);

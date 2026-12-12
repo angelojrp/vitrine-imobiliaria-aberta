@@ -117,6 +117,8 @@ export interface Claim {
   startedAt: Date;
   /** A passada venceu. Sem isto, o site entrou na fila só pelos avisos pendentes. */
   passDue: boolean;
+  /** A passada anterior falhou: esta não deixa as ofertas avisadas para o fim dela. */
+  afterFailure: boolean;
 }
 
 /** Por que a leitura parou antes de terminar. src/feed/stop.ts grava cada caso. */

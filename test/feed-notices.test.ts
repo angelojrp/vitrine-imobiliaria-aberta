@@ -528,6 +528,40 @@ describe("avisos e a passada", () => {
     expect(await siteRow(site.id)).toMatchObject({ consecutiveFailures: 0, retryAt: null });
   });
 
+  it("com a passada sempre falhando, o aviso que chega na espera é buscado na tentativa seguinte", async () => {
+    const site = await quietSite();
+    await makePassDue(site);
+    const [sale, rent] = fixtureOffers(site);
+    const failLater = () => mockFeed(ctx.agent, site.origin, { status: 500, raw: "" });
+    page(site, [sale], "c1");
+    failLater();
+    expect(await runQueue()).toMatchObject([{ ok: false, code: "http_status" }]);
+
+    // A oferta de aluguel sai do site durante a espera, e a segunda página continua falhando.
+    await notify(site, "offers.changed", [RENT]);
+    ctx.clock.advance(MINUTE);
+    page(site, [sale], "c1");
+    const requests = lookup(site, []);
+    failLater();
+    expect(await runQueue()).toMatchObject([{ ok: false, code: "http_status" }]);
+    expect(requests).toMatchObject([{ ids: [RENT] }]);
+    expect(await noticeResults(site.id)).toEqual(["done"]);
+    expect(await activeIds(site.id)).toEqual([SALE, LAND]);
+
+    // Um aviso cuja busca já falhou não é buscado de novo: fica para o fim da passada.
+    await notify(site, "offers.changed", [LAND]);
+    ctx.clock.advance(2 * MINUTE);
+    page(site, [sale], "c1");
+    mockLookup(ctx.agent, site.origin, { status: 503, raw: "" });
+    expect(await runQueue()).toMatchObject([{ ok: false, httpStatus: 503 }]);
+    ctx.clock.advance(4 * MINUTE);
+    page(site, [sale], "c1");
+    page(site, [rent], null);
+    expect(await runQueue()).toMatchObject([{ ok: true, counts: { pages: 2, removed: 1 } }]);
+    expect(await noticeResults(site.id)).toEqual(["done", "covered"]);
+    expect(await activeIds(site.id)).toEqual([SALE, RENT]);
+  });
+
   it("um invalid_cursor no meio passa a cobrir também os avisos que chegaram até ali", async () => {
     const site = await quietSite();
     await makePassDue(site);

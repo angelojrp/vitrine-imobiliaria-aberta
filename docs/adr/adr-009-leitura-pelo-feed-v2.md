@@ -103,7 +103,7 @@ Os avisos pendentes de um site são atendidos juntos:
 | `advertiser.changed` | Atualiza o anunciante. Serve qualquer resposta do feed pedida depois do aviso; sem nenhuma, pede uma página com `limit=1`, sem gravar a oferta |
 | `catalog.reset` | Antecipa a passada, no máximo uma vez a cada 5 minutos por site |
 
-- **Uma passada que termina atende os avisos recebidos antes do início dela** (`covered`). Por isso, com a passada vencida, a vitrine começa por ela. Com mais de 1.000 ids pendentes num site, ela antecipa a passada em vez de fazer mais de 10 buscas.
+- **Uma passada que termina atende os avisos recebidos antes do início dela** (`covered`). Por isso, com a passada vencida, a vitrine começa por ela. **Se a passada anterior falhou,** ela busca entre as páginas também os avisos que já estavam pendentes, menos os que já falharam numa busca: num site cuja passada nunca termina, uma oferta retirada não pode ficar no ar até `SITE_STALE_AFTER`. Com mais de 1.000 ids pendentes num site, ela antecipa a passada em vez de fazer mais de 10 buscas.
 - **Busca que falha** não retira nada e, se estava entre duas páginas, interrompe a passada. Os avisos continuam pendentes e são tentados de novo em 1, 2, 4 e 8 minutos. Na quinta falha, eles saem da fila (`gave_up`) e a passada é antecipada: ela cobre o que faltou, e a falha dela é a que aparece como problema do site.
 - **Conexão fechada ou reconectada** depois do recebimento: o aviso é descartado (`connection_closed` ou `reconnected`). A reconexão já agenda uma passada.
 

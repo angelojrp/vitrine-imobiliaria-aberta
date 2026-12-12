@@ -42,7 +42,8 @@ export {
  * `read-site` do CLI usa `readSite`.
  *
  * - Cada página é gravada na própria transação, e as ofertas dela ficam confirmadas.
- * - Entre duas páginas, os avisos que chegaram depois do início são atendidos (#94).
+ * - Entre duas páginas, os avisos que chegaram depois do início são atendidos (#94). Se a
+ *   passada anterior falhou, os de antes do início também.
  * - **Só depois da última página** a passada retira o que não foi confirmado desde o início,
  *   dá por atendidos os avisos de antes dele e grava o sucesso, que zera as falhas e agenda
  *   a próxima na fase do site.
@@ -90,6 +91,7 @@ const claimColumns = {
   keyCiphertext: siteConnections.keyCiphertext,
   keyVersion: siteConnections.keyVersion,
   leaseUntil: siteConnections.leaseUntil,
+  consecutiveFailures: siteConnections.consecutiveFailures,
 };
 
 /**
@@ -138,6 +140,7 @@ async function claimSite(
       leaseUntil,
       startedAt: now,
       passDue: true,
+      afterFailure: site.consecutiveFailures > 0,
     };
   });
 }
@@ -202,6 +205,7 @@ export async function claimDueSites(
       leaseUntil,
       startedAt: now,
       passDue: site.nextReadAt === null || site.nextReadAt <= now,
+      afterFailure: site.consecutiveFailures > 0,
     }));
   });
 }
@@ -279,8 +283,15 @@ async function runPass(session: SiteSession): Promise<ReadResult> {
     cursors.add(page.nextCursor);
     cursor = page.nextCursor;
 
-    const coveredIds = covered.map((notice) => notice.id);
-    const between = await readNoticesBetweenPages(session, coveredIds, start);
+    // Depois de uma falha, esta passada também pode não terminar: os avisos cobertos são
+    // buscados já, para uma oferta retirada no site não ficar no ar a cada nova tentativa. O
+    // que já falhou numa busca fica para o fim, para a busca não impedir a passada.
+    const leftToPass = covered.filter((n) => !claim.afterFailure || n.attempts > 0);
+    const between = await readNoticesBetweenPages(
+      session,
+      leftToPass.map((notice) => notice.id),
+      start,
+    );
     if (between.stop) return stop(between.stop);
     waiting = between.waiting;
   }

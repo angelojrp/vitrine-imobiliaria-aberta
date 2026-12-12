@@ -150,7 +150,7 @@ export async function pendingNotices(
 }
 
 /**
- * Todos os avisos pendentes agora, só com o tipo: o que uma passada que começa vai cobrir.
+ * Todos os avisos pendentes agora, com o tipo e as falhas: o que uma passada que começa vai cobrir.
  * A fotografia é pelos ids, não pelo horário, para não depender do relógio do web.
  */
 export async function noticesToCover(
@@ -158,10 +158,10 @@ export async function noticesToCover(
   siteId: string,
   keyVersion: number,
   now: Date,
-): Promise<{ id: number; type: NoticeType }[]> {
+): Promise<{ id: number; type: NoticeType; attempts: number }[]> {
   await discardReconnected(db, siteId, keyVersion, now);
   return db
-    .select({ id: changeNotices.id, type: changeNotices.type })
+    .select({ id: changeNotices.id, type: changeNotices.type, attempts: changeNotices.attempts })
     .from(changeNotices)
     .where(
       and(

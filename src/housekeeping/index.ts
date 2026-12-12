@@ -77,7 +77,8 @@ const NOTHING: Omit<HousekeepingResult, "ran"> = {
  * sucesso há mais que o prazo (ADR-003, item 2). A conexão é travada com SKIP LOCKED e
  * a condição é conferida de novo na trava. Um site com concessão em vigor também fica para
  * a próxima execução: entre duas páginas a passada não segura a trava, e retirar ali
- * apagaria as ofertas que ela acabou de confirmar (ADR-009, item 4).
+ * apagaria as ofertas que ela acabou de confirmar (ADR-009, item 4). Sem nenhum sucesso
+ * ainda, o prazo conta da conexão: as páginas são gravadas antes de a passada terminar.
  */
 async function retireStaleSites(tx: Tx, limit: Date, now: Date) {
   const stale = await tx
@@ -86,7 +87,7 @@ async function retireStaleSites(tx: Tx, limit: Date, now: Date) {
     .where(
       and(
         inArray(siteConnections.status, [...READABLE_STATUSES]),
-        lt(siteConnections.lastSuccessAt, limit),
+        sql`coalesce(${siteConnections.lastSuccessAt}, ${siteConnections.reconnectedAt}, ${siteConnections.connectedAt}) < ${limit.toISOString()}::timestamptz`,
         or(isNull(siteConnections.leaseUntil), lte(siteConnections.leaseUntil, now)),
         sql`exists (select 1 from ${offers} where ${offers.siteId} = ${siteConnections.id} and ${offers.status} = 'active')`,
       ),

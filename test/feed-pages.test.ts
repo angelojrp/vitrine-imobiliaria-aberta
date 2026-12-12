@@ -670,6 +670,32 @@ describe("concessão da passada", () => {
   });
 });
 
+describe("site sem nenhuma passada completa", () => {
+  it("a limpeza retira as ofertas das páginas gravadas, contando o prazo da conexão", async () => {
+    const site = await connectSite(ctx);
+    const [sale, rent] = fixtureOffers(site);
+    page(site, [sale, rent], "c1");
+    mockFeed(ctx.agent, site.origin, { status: 500, raw: "" });
+    expect(await readSite(deps(), site.id)).toMatchObject({ ok: false, code: "http_status" });
+    expect(await activeIds(site.id)).toEqual([SALE, RENT]);
+    const cleanAfter = (days: number) =>
+      runHousekeeping(
+        ctx.database.db,
+        {
+          auditRetentionDays: 365,
+          tombstoneRetentionDays: 180,
+          readLogRetentionDays: 30,
+          siteStaleRetireAfterMs: 30 * DAY,
+          workerId: "w-teste",
+        },
+        new Date(ctx.clock.now().getTime() + days * DAY),
+      );
+    expect(await cleanAfter(29)).toMatchObject({ staleSites: 0 });
+    expect(await cleanAfter(31)).toMatchObject({ staleSites: 1, staleOffersRemoved: 2 });
+    expect(await activeIds(site.id)).toEqual([]);
+  });
+});
+
 describe("encerramento do worker", () => {
   it("termina o pedido em andamento, libera o site e deixa a passada vencida, sem falha", async () => {
     const site = await connectSite(ctx);

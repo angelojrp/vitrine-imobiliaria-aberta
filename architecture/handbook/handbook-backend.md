@@ -74,7 +74,7 @@ A vitrine lê **só o feed v2**, da Imobiliária Aberta v0.10.0 ou superior ([AD
 | A conexão mudou no meio (reconectada, recusada, encerrada) ou a concessão venceu e outra leitura assumiu | Nenhuma é retirada pela passada | A passada para ali; o histórico registra `discarded` |
 | O worker encerrou no meio | Nenhuma é retirada | Termina o pedido em andamento, libera a concessão e continua vencido na fila, sem contar falha; o histórico registra `interrupted` |
 | Sem sucesso há mais de `SITE_STALE_AFTER` | Ocultadas (não apagadas) | O painel avisa; voltam na próxima leitura com sucesso |
-| Sem sucesso há mais de `SITE_STALE_RETIRE_AFTER` | Viram marcadores (limpeza de hora em hora) | — |
+| Sem sucesso há mais de `SITE_STALE_RETIRE_AFTER` (sem nenhum sucesso, conta da conexão) | Viram marcadores (limpeza de hora em hora) | — |
 
 ### Agenda *(src/queue/schedule.ts)*
 
@@ -84,7 +84,7 @@ A vitrine lê **só o feed v2**, da Imobiliária Aberta v0.10.0 ou superior ([AD
 | Arquivo | O que faz |
 | --- | --- |
 | `src/queue/feed-queue.ts` | Pool das leituras: `fill` (reivindica até completar), `idle` e `stop` (avisa as leituras em andamento, que param antes do pedido seguinte) |
-| `src/queue/schedule.ts` | `sitePhase`, `nextReadAfterSuccess`, `backoffDelay`, `parseRetryAfter`, `nextReadAfterFailure` |
+| `src/queue/schedule.ts` | `sitePhase`, `nextReadAfterSuccess`, `backoffDelay` e `parseRetryAfter` |
 | `src/sites/lease.ts` | A concessão do site: `lockLeased` (trava e confere, no começo de toda gravação), `renewLease` (antes de cada pedido) e `releaseLease` |
 | `src/sites/reads.ts` | `recordRead` (na transação do resultado, até 100 avisos) e `listReads` (painel, só as passadas) |
 | `src/sites/notices.ts` | Gravações de `change_notices`: `enqueueNotice`, os pendentes, o resultado, a falha e o descarte |
@@ -146,6 +146,7 @@ O aviso diz **quais** ofertas mudaram; a vitrine busca só essas ([ADR-009](../.
 | --- | --- |
 | Passada vencida, ou mais de 1.000 ids pendentes | A passada vem no lugar das buscas e, ao terminar, dá por atendidos (`covered`) os avisos que já estavam pendentes quando ela começou |
 | Busca com erro, `429` ou prazo vencido | Nada é retirado. Todo o trabalho do site espera (`retry_at`) 1, 2, 4 e 8 minutos, ou o `Retry-After`, se for maior |
+| Passada que vem depois de uma falha | Depois da primeira página, busca também as ofertas dos avisos que já estavam pendentes, menos os que já falharam numa busca: a passada pode falhar de novo |
 | Quinta falha | O aviso sai da fila (`gave_up`), e a passada é antecipada para cobrir o que faltou |
 | Busca que falha entre duas páginas | Interrompe a passada e conta também como falha dela |
 | Conexão recusada, encerrada ou reconectada | O aviso pendente é descartado (`connection_closed` ou `reconnected`), e a resposta em andamento não é gravada |
