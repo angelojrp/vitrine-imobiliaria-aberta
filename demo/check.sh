@@ -39,18 +39,20 @@ keys() {
 seconds_to_ready() {
   local started ready
   started="$(docker inspect -f '{{.State.StartedAt}}' "$name")"
-  ready="$(docker logs -t "$name" 2> /dev/null | awk '/Demonstração pronta/{print $1; exit}')"
+  ready="$(docker logs -t "$name" 2> /dev/null | awk '/Demonstração pronta/{print $1}')"
   # O date do contêiner, porque o do macOS não lê estes horários.
   docker exec "$name" sh -c 'echo $(($(date -d "$1" +%s) - $(date -d "$2" +%s)))' - "$ready" "$started"
 }
 
-# Memória em MB: o pico inclui o cache de disco, que o sistema devolve quando precisa.
+# Memória em MB: o pico inclui o cache de disco, que o sistema devolve quando precisa. Um
+# kernel sem memory.peak (antes do 5.19) ou sem cgroup v2 fica sem a medida, e não sem a conferência.
 memory() {
-  docker exec "$name" awk '
-    FILENAME ~ /peak$/ { peak = $1 }
-    $1 == "anon" { anon = $2 }
-    END { printf "%d MB dos processos, pico de %d MB com o cache de disco", anon / 1048576, peak / 1048576 }
-  ' /sys/fs/cgroup/memory.peak /sys/fs/cgroup/memory.stat
+  docker exec "$name" sh -c '
+    cd /sys/fs/cgroup
+    anon="$(awk "/^anon /{print int(\$2 / 1048576)}" memory.stat 2> /dev/null)"
+    peak="$(awk "{print int(\$1 / 1048576)}" memory.peak 2> /dev/null)"
+    echo "${anon:-?} MB dos processos, pico de ${peak:-?} MB com o cache de disco"
+  '
 }
 
 start
