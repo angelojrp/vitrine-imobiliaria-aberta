@@ -7,6 +7,7 @@ Cópia dos JSON Schemas (2020-12) da [especificação do protocolo de conexão a
 | `client-metadata-v1.schema.json` | Marketplace (a vitrine) | `/oauth/client.json` |
 | `marketplace-discovery-v1.schema.json` | Marketplace (a vitrine) | `/.well-known/imobiliaria-aberta` |
 | `connection-status-v1.schema.json` | Marketplace (a vitrine) | `/api/conexoes/status` (#34) |
+| `change-notice-v1.schema.json` | Instalação | corpo do `POST /api/conexoes/avisos`: os testes conferem que o schema e a validação da vitrine (`src/connections/change-notice.ts`) concordam (#95) |
 | `installation-metadata-v1.schema.json` | Instalação | instalação simulada dos testes |
 | `token-response-v1.schema.json` | Instalação | instalação simulada dos testes |
 | `marketplace-feed-v2.openapi.json` | Instalação | contrato do feed v2 (OpenAPI 3.1, `GET /api/marketplace/v2/offers`): os testes conferem o fixture `../feed-v2/feed.json` e os exemplos do próprio OpenAPI contra o schema da resposta `200` e contra a validação da vitrine (`src/feed/contract.ts`, #44 e #75) |

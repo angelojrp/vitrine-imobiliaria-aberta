@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, isNull, lt, type SQL, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, lt, type SQL, sql } from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import {
   type ConnectionStatus,
@@ -272,4 +272,33 @@ export async function discardNoticesOfClosedSites(executor: Executor, now: Date)
     .where(and(isNull(changeNotices.processedAt), inArray(changeNotices.siteId, closed)))
     .returning({ id: changeNotices.id });
   return discarded.length;
+}
+
+export interface NoticeEntry {
+  type: NoticeType;
+  offerCount: number;
+  receivedAt: Date;
+  repeats: number;
+  attempts: number;
+  /** null enquanto o aviso está pendente. */
+  processedAt: Date | null;
+  result: NoticeResult | null;
+}
+
+/** Avisos mais recentes de um site, para o painel. */
+export async function listNotices(db: Db, siteId: string, limit = 20): Promise<NoticeEntry[]> {
+  return db
+    .select({
+      type: changeNotices.type,
+      offerCount: sql<number>`cardinality(${changeNotices.offerIds})`,
+      receivedAt: changeNotices.receivedAt,
+      repeats: changeNotices.repeats,
+      attempts: changeNotices.attempts,
+      processedAt: changeNotices.processedAt,
+      result: changeNotices.result,
+    })
+    .from(changeNotices)
+    .where(eq(changeNotices.siteId, siteId))
+    .orderBy(desc(changeNotices.receivedAt), desc(changeNotices.id))
+    .limit(limit);
 }

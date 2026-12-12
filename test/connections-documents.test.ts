@@ -47,8 +47,9 @@ describe("documento de metadados do cliente (/oauth/client.json)", () => {
       token_endpoint_auth_method: "none",
       imobiliaria_aberta: {
         protocol_versions: ["1"],
-        capabilities: ["feed.read"],
+        capabilities: ["feed.read", "feed.notify"],
         connection_status_endpoint: `${PUBLIC_URL}/api/conexoes/status`,
+        webhook_endpoint: `${PUBLIC_URL}/api/conexoes/avisos`,
       },
     });
   });

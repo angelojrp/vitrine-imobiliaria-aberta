@@ -34,7 +34,7 @@ const MAX_CURSOR_LENGTH = 512;
 const UTC_DATE =
   "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?(Z|\\+00:00)$";
 
-const UUID = "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$";
+export const UUID = "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$";
 
 /** Centavos: inteiro não negativo que cabe num bigint sem perder precisão. */
 const Cents = () => Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER });

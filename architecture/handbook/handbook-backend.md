@@ -2,7 +2,7 @@
 
 Guia prático para o código em `src/`, os templates do painel, as migrações e os testes. Fonte normativa: [`../blueprint/blueprint-backend.yaml`](../blueprint/blueprint-backend.yaml). Leia este handbook **antes** de codificar.
 
-> **Status:** o esqueleto (#3) criou os três processos, a configuração, o banco com as migrações iniciais (extensões, municípios do IBGE e batimento do worker), o motor Liquid, a página inicial e o `/healthz`. A #33 trouxe a cifragem (`src/crypto/`), o cliente seguro (`src/net/`) e a conexão dos sites pelo protocolo de marketplace v1 (`src/connections/`). A #4 trouxe o painel no modo `local`: contas, sessões, papéis, auditoria e a limpeza do painel (`src/auth/`, `src/authz/`, `src/audit/`, `src/housekeeping/` e `src/routes/panel/`). A #34 trouxe o status da conexão e a moderação dos sites no painel (`src/sites/`). A #44 trouxe a tabela de ofertas, o contrato do feed (`src/feed/`), a gravação, os marcadores e a visibilidade (`src/offers/`), a resolução do município e o comando `read-site`. A #5 trouxe a fila de leitura no worker (`src/queue/`), o `401`, o `429`, a espera crescente, o histórico `site_reads`, o site parado e a limpeza das ofertas. A #75 trocou o feed v1 pelo **v2**: a leitura completa por páginas (a *passada*), com retirada por marcação. A #94 trouxe a busca por ids e a fila de avisos de mudança (`change_notices`). As seções marcadas como *planned* descrevem as regras decididas; as issues seguintes preenchem os detalhes reais e mudam o status. O layout de `src/` está em `project_structure` do [blueprint de backend](../blueprint/blueprint-backend.yaml), e os comandos no [guia de desenvolvimento](../../docs/desenvolvimento.md).
+> **Status:** o esqueleto (#3) criou os três processos, a configuração, o banco com as migrações iniciais (extensões, municípios do IBGE e batimento do worker), o motor Liquid, a página inicial e o `/healthz`. A #33 trouxe a cifragem (`src/crypto/`), o cliente seguro (`src/net/`) e a conexão dos sites pelo protocolo de marketplace v1 (`src/connections/`). A #4 trouxe o painel no modo `local`: contas, sessões, papéis, auditoria e a limpeza do painel (`src/auth/`, `src/authz/`, `src/audit/`, `src/housekeeping/` e `src/routes/panel/`). A #34 trouxe o status da conexão e a moderação dos sites no painel (`src/sites/`). A #44 trouxe a tabela de ofertas, o contrato do feed (`src/feed/`), a gravação, os marcadores e a visibilidade (`src/offers/`), a resolução do município e o comando `read-site`. A #5 trouxe a fila de leitura no worker (`src/queue/`), o `401`, o `429`, a espera crescente, o histórico `site_reads`, o site parado e a limpeza das ofertas. A #75 trocou o feed v1 pelo **v2**: a leitura completa por páginas (a *passada*), com retirada por marcação. A #94 trouxe a busca por ids e a fila de avisos de mudança (`change_notices`), e a #95, a rota que os recebe e os avisos no painel. As seções marcadas como *planned* descrevem as regras decididas; as issues seguintes preenchem os detalhes reais e mudam o status. O layout de `src/` está em `project_structure` do [blueprint de backend](../blueprint/blueprint-backend.yaml), e os comandos no [guia de desenvolvimento](../../docs/desenvolvimento.md).
 
 ---
 
@@ -51,7 +51,7 @@ A vitrine lê **só o feed v2**, da Imobiliária Aberta v0.10.0 ou superior ([AD
 ### Fluxo de uma passada
 
 1. A cada ciclo de 15 s, o worker completa o pool de leituras (`createFeedQueue`, até `FEED_CONCURRENCY`). `claimDueSites` reivindica as conexões `pending`, `approved` ou `suspended` com chave, sem espera em vigor (`retry_at`) e com `next_read_at` vencido ou aviso pendente, com `SELECT ... FOR NO KEY UPDATE SKIP LOCKED`, grava `lease_until` e **fecha a transação**.
-2. `serveClaimed` faz a passada, se ela venceu, ou atende os [avisos pendentes](#avisos-de-mudança-e-busca-por-ids-94-a-rota-entra-na-95). A passada anota o **início** (`passStart`) e os avisos já pendentes, que ela cobre ao terminar. As leituras correm fora do ciclo: uma leitura lenta não atrasa o batimento. Quando uma termina, o pool reivindica a próxima.
+2. `serveClaimed` faz a passada, se ela venceu, ou atende os [avisos pendentes](#avisos-de-mudança-e-busca-por-ids-94-95). A passada anota o **início** (`passStart`) e os avisos já pendentes, que ela cobre ao terminar. As leituras correm fora do ciclo: uma leitura lenta não atrasa o batimento. Quando uma termina, o pool reivindica a próxima.
 3. Para cada página: espera 1,2 s desde o início do pedido anterior, **renova a concessão** (`renewLease`) e pede `limit=200` com o cursor da página anterior ao `feed_endpoint` guardado, pelo **cliente seguro** (`src/net/`). Tudo isso fica em `SiteSession.get`.
 4. Valida a página e cada oferta pelo contrato, **mantendo campos desconhecidos**. Valor que o banco não grava não pode derrubar a página inteira: `cityCode` fora da faixa do IBGE é ignorado, o ano `0000` recusa a oferta, datas no futuro valem o momento da leitura nas colunas e a busca textual usa só os primeiros 100 mil caracteres da descrição e dos campos.
 5. Grava a página numa transação (`storeOffers`): as ofertas que mudaram (`payload_hash`), `confirmed_at` em **todas** as válidas e o `advertiser`.
@@ -126,11 +126,11 @@ A reivindicação (`claimSite` para o CLI, `claimDueSites` para a fila) é separ
 **Faça:** chame `readSite` ou `claimDueSites` + `readClaimed` (com a reivindicação) em vez de ler o feed por conta própria; use `retireAllSiteOffers` dentro da transação que fecha a conexão; acrescente condições de visibilidade em `visibleOfferCondition`.
 **Não faça:** gravar oferta fora de `storeOffers`; retirar por ausência fora de `finishPass` ou de uma busca por ids (`requestedIds`); mudar o `id` de uma oferta existente; guardar a oferta recusada; registrar o payload, a chave ou o corpo da resposta no log.
 
-### Avisos de mudança e busca por ids *(#94; a rota entra na #95)*
+### Avisos de mudança e busca por ids *(#94, #95)*
 
-O aviso diz **quais** ofertas mudaram; a vitrine busca só essas ([ADR-009](../../docs/adr/adr-009-leitura-pelo-feed-v2.md), itens 6 a 8). As regras normativas estão em `worker_queue` do [blueprint de backend](../blueprint/blueprint-backend.yaml), e as da rota, em `feed_v2`.
+O aviso diz **quais** ofertas mudaram; a vitrine busca só essas ([ADR-009](../../docs/adr/adr-009-leitura-pelo-feed-v2.md), itens 6 a 8). As regras normativas estão em `worker_queue` do [blueprint de backend](../blueprint/blueprint-backend.yaml), e as da rota, em `connections`.
 
-1. *(planned: #95)* `POST /api/conexoes/avisos` confere o `connection_token`, valida o corpo, chama `enqueueNotice` e responde `202`. Nada mais.
+1. `POST /api/conexoes/avisos` confere o `connection_token`, valida o corpo, chama `enqueueNotice` e responde `202`. Nada mais.
 2. `enqueueNotice` grava em `change_notices`. O `eventId` repetido no mesmo site só soma em `repeats`.
 3. O worker reivindica o site e atende os pendentes juntos, com a mesma concessão da passada. Se uma passada estiver em andamento, quem a faz os atende entre duas páginas.
 4. Cada grupo atendido deixa uma linha `kind = notices` em `site_reads`, com as buscas.
@@ -154,7 +154,23 @@ O aviso diz **quais** ofertas mudaram; a vitrine busca só essas ([ADR-009](../.
 **Por que a passada anota os ids dos avisos pendentes, e não a hora:** `received_at` vem do relógio do `web`, e o início da passada, do relógio do `worker`. A lista de ids não depende de os dois estarem iguais.
 
 **Faça:** use `SiteSession` também nas buscas; grave o que voltou com `storeOffers`, passando os ids pedidos e o início da passada em andamento; trave a conexão com `FOR NO KEY UPDATE` ao gravar (`lockLeased`), para a rota do aviso não esperar; grave o resultado do aviso na mesma transação da resposta que o atendeu; descarte os pendentes (`discardPendingNotices`) na transação que fechar ou reconectar a conexão.
-**Não faça:** publicar, retirar ou encerrar com base no conteúdo do aviso; usar `occurred_at` para ordenar ou descartar; deixar um aviso pendente sem `retry_at` depois de uma falha (o site voltaria na hora para a fila); chamar um site dentro da rota do aviso; gravar o aviso recusado (`400`, `401` ou `429`) no banco; pôr o token ou o corpo do aviso no log; declarar `feed.notify` antes de a rota existir.
+**Não faça:** publicar, retirar ou encerrar com base no conteúdo do aviso; usar `occurred_at` para ordenar ou descartar; deixar um aviso pendente sem `retry_at` depois de uma falha (o site voltaria na hora para a fila); chamar um site dentro da rota do aviso; gravar o aviso recusado (`400`, `401`, `413` ou `429`) no banco; pôr o token ou o corpo do aviso no log.
+
+#### Rota do aviso *(#95)*
+
+A instalação manda `Authorization: Bearer <connection_token>` e um corpo no esquema `change-notice-v1`. As recusas seguem esta ordem, e nenhuma grava nada:
+
+| Conferência | Resposta |
+| --- | --- |
+| Mais de 120 pedidos por minuto do IP | `429` com `Retry-After` |
+| Token ausente, fora do formato ou desconhecido | `401`, o mesmo do status |
+| Mais de 30 avisos por minuto da conexão | `429` com `Retry-After` |
+| Corpo acima de 16 KiB | `413` |
+| Corpo fora do esquema | `400` |
+
+Aceito, responde `202` sem corpo: o aviso entra na fila, soma uma repetição (`eventId` já recebido) ou entra descartado (conexão `rejected` ou `ended`). O token e o limite por conexão são conferidos **antes de ler o corpo** (`preParsing`). Os formatos `uuid` e `date-time` são conferidos em `change-notice.ts`, porque o JSON Schema só os anota.
+
+O detalhe do site no painel mostra os 20 últimos avisos, com o resultado ou o motivo do descarte. Eles não entram na auditoria.
 
 ### Conexão dos sites *(#33; status e moderação: #34)*
 
@@ -163,7 +179,7 @@ Os sites se conectam pelo **protocolo de marketplace v1** da Imobiliária Aberta
 | Quem | Faz |
 | --- | --- |
 | Corretor | Abre `/conectar` (ou chega por `connect_uri?site=` do painel da instalação), aceita o termo, consente **na instalação** |
-| Vitrine | Publica `/oauth/client.json` e `/.well-known/imobiliaria-aberta`, recebe o retorno em `/conectar/retorno`, troca o código pela chave e responde `/api/conexoes/status` |
+| Vitrine | Publica `/oauth/client.json` e `/.well-known/imobiliaria-aberta`, recebe o retorno em `/conectar/retorno`, troca o código pela chave, responde `/api/conexoes/status` e recebe o aviso de mudança em `/api/conexoes/avisos` |
 | Operador | Aprova, recusa, suspende, reativa, encerra e (admin) remove, no painel |
 
 #### Estados da conexão
@@ -199,9 +215,11 @@ Os sites se conectam pelo **protocolo de marketplace v1** da Imobiliária Aberta
 | `src/connections/flow.ts` | Início (`startConnection`) e retorno (`completeConnection`), sem HTTP |
 | `src/connections/requests.ts` e `store.ts` | Pedidos de conexão (cookie de uso único, 10 minutos) e gravação da conexão com as regras de reconexão |
 | `src/connections/messages.ts` | Textos ao corretor: motivo e o que fazer |
-| `src/connections/status.ts` | Status informado à instalação: token do `Authorization`, busca pelo hash com `timingSafeEqual` e limite por token |
+| `src/connections/status.ts` | Token do `Authorization`, busca da conexão pelo hash com `timingSafeEqual`, status informado à instalação e limite por token |
+| `src/connections/change-notice.ts` | Corpo do aviso de mudança no esquema `change-notice-v1` |
 | `src/routes/public/connections.ts` | HTTP: cookie, `Origin`, limites, página de passagem e renderização |
 | `src/routes/public/connection-status.ts` | HTTP de `GET /api/conexoes/status`: `401` único, `no-store` e limite por IP |
+| `src/routes/public/connection-notices.ts` | HTTP de `POST /api/conexoes/avisos`: limites, `401`, `400`, `413` e enfileiramento |
 | `src/sites/states.ts` | Estados lidos (`READABLE_STATUSES`), fechados (`CLOSED_STATUSES`), `offersVisible` (só `approved`), rótulos e textos padrão do status |
 | `src/sites/moderation.ts` | Ações do operador (transições, ler agora, remover) e consultas do painel |
 | `src/sites/revocation.ts` | Revogação na instalação ao recusar ou encerrar e as retentativas do worker |
@@ -352,7 +370,7 @@ O `AUTH_MODE` só muda **como** a pessoa entra e **de onde** vem o papel. Permis
 ## 9. Testes *(planned)*
 
 - Rotas com `fastify.inject()`, sobre `buildApp()`.
-- Feed simulado com o `MockAgent` do undici (`test/helpers/feed.ts`, sobre o fixture fictício `test/fixtures/feed-v2/feed.json`): campos desconhecidos, campos `null`, oferta acima do limite, `url` fora do domínio, `401`, `429`, `5xx` e página inválida. A passada por páginas fica em `test/feed-pages.test.ts`, e a busca por ids e os avisos, em `test/feed-notices.test.ts` (`mockLookup`): passe `sleep` nas dependências da leitura para adiantar o relógio do teste em vez de esperar. O fixture e os exemplos do OpenAPI do feed (`test/fixtures/marketplace-v1/marketplace-feed-v2.openapi.json`) passam no schema da resposta `200` e na validação da vitrine.
+- Feed simulado com o `MockAgent` do undici (`test/helpers/feed.ts`, sobre o fixture fictício `test/fixtures/feed-v2/feed.json`): campos desconhecidos, campos `null`, oferta acima do limite, `url` fora do domínio, `401`, `429`, `5xx` e página inválida. A passada por páginas fica em `test/feed-pages.test.ts`, e a busca por ids e os avisos, em `test/feed-notices.test.ts` (`mockLookup`): passe `sleep` nas dependências da leitura para adiantar o relógio do teste em vez de esperar. A rota do aviso e os avisos no painel ficam em `test/connection-notices.test.ts`. O fixture e os exemplos do OpenAPI do feed (`test/fixtures/marketplace-v1/marketplace-feed-v2.openapi.json`) passam no schema da resposta `200` e na validação da vitrine.
 - Conexão contra uma instalação simulada que segue a especificação v1 (`test/helpers/mock-installation.ts`, sobre o `MockAgent`): fluxo completo, reconexão com troca de chave, `state` ou `iss` errados, `issuer` diferente da origem, endpoint fora da origem, `invalid_grant` e `access_denied`. Os documentos publicados passam nos JSON Schemas da especificação (`test/fixtures/marketplace-v1/`), e o teste do fluxo confere que a chave e o `connection_token` não aparecem no log, nas respostas nem no banco em claro.
 - SSRF: IP literal privado e nome que resolve para IP privado (o `Agent` real com `resolve` simulado, que falha no `lookup` antes de conectar).
 - PostgreSQL real para as consultas, a busca (ligada e desligada), a fila (dois workers simultâneos) e a visibilidade.

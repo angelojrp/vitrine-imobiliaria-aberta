@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Aviso de mudança · protocolo de conexão a marketplaces 1",
+  "description": "Aviso de mudança enviado pela instalação ao webhook_endpoint do marketplace, com Authorization: Bearer <connection_token>. É só uma pista: busque os dados no feed e descarte avisos repetidos pelo eventId. Campos desconhecidos são ignorados. Publicado em <webhook_endpoint> (corpo do POST da instalação). Gerado por npm run marketplace:schema a partir de src/marketplace/protocol.ts.",
+  "anyOf": [
+    {
+      "type": "object",
+      "required": ["version", "eventId", "type", "offerIds", "occurredAt"],
+      "properties": {
+        "version": {
+          "type": "string",
+          "const": "1",
+          "description": "Versão do protocolo de conexão em que o aviso foi escrito."
+        },
+        "eventId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Identificador do aviso. Um reenvio do mesmo conteúdo repete o eventId."
+        },
+        "type": {
+          "type": "string",
+          "const": "offers.changed",
+          "description": "Estas ofertas mudaram: criadas, editadas, retiradas, despublicadas, desmarcadas ou apagadas. Busque-as por ids; a que não voltar sai do marketplace."
+        },
+        "offerIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "minItems": 1,
+          "maxItems": 100,
+          "uniqueItems": true,
+          "description": "Ids das ofertas que mudaram, até 100; cabem num pedido da busca por ids."
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Momento da mudança mais recente que o aviso cobre (RFC 3339)."
+        }
+      },
+      "description": "Aviso offers.changed."
+    },
+    {
+      "type": "object",
+      "required": ["version", "eventId", "type", "occurredAt"],
+      "properties": {
+        "version": {
+          "type": "string",
+          "const": "1",
+          "description": "Versão do protocolo de conexão em que o aviso foi escrito."
+        },
+        "eventId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Identificador do aviso. Um reenvio do mesmo conteúdo repete o eventId."
+        },
+        "type": {
+          "enum": ["advertiser.changed", "connection.revoked", "catalog.reset"],
+          "description": "advertiser.changed: o bloco advertiser mudou; leia uma página do feed. connection.revoked: o dono desligou a conexão; confirme com 401 no feed antes de retirar as ofertas. catalog.reset: muita coisa mudou de uma vez (importação, restauração); faça a leitura completa."
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Momento da mudança mais recente que o aviso cobre (RFC 3339)."
+        }
+      },
+      "description": "Aviso sem ids: advertiser.changed, connection.revoked ou catalog.reset."
+    }
+  ]
+}

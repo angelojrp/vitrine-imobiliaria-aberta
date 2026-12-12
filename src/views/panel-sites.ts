@@ -1,6 +1,7 @@
 import { hasPermission } from "../authz/permissions.js";
-import type { ConnectionStatus, Role } from "../db/schema.js";
+import type { ConnectionStatus, NoticeResult, NoticeType, Role } from "../db/schema.js";
 import type { SiteDetail, SiteSummary } from "../sites/moderation.js";
+import { MAX_NOTICE_ATTEMPTS, type NoticeEntry } from "../sites/notices.js";
 import type { ReadEntry } from "../sites/reads.js";
 import { MAX_REVOCATION_ATTEMPTS } from "../sites/revocation.js";
 import {
@@ -271,5 +272,54 @@ export function readEntryView(entry: ReadEntry): ReadEntryView {
     warnings: warnings.slice(0, WARNINGS_SHOWN),
     moreWarnings: Math.max(0, warnings.length - WARNINGS_SHOWN),
     error: entry.error,
+  };
+}
+
+/** Avisos de mudança mostrados no detalhe do site (ADR-009, item 8). */
+export const RECENT_NOTICES = 20;
+
+const NOTICE_TYPE_LABELS: Readonly<Record<NoticeType, string>> = {
+  "offers.changed": "Ofertas mudaram",
+  "advertiser.changed": "Anunciante mudou",
+  "catalog.reset": "Catálogo mudou muito",
+  "connection.revoked": "Conexão desligada no site",
+};
+
+const NOTICE_RESULT_LABELS: Readonly<Record<NoticeResult, string>> = {
+  done: "Atendido",
+  covered: "Coberto pela leitura completa",
+  gave_up: `Sem sucesso depois de ${MAX_NOTICE_ATTEMPTS} tentativas; fica para a leitura completa`,
+  not_confirmed: "Descartado: o feed não confirmou o desligamento",
+  connection_closed: "Descartado: conexão recusada ou encerrada",
+  reconnected: "Descartado: o site foi conectado de novo",
+};
+
+export interface NoticeEntryView {
+  receivedAt: string | null;
+  typeLabel: string;
+  /** Só em "Ofertas mudaram" (ex.: "3 ofertas"). */
+  offers: string | null;
+  resultLabel: string;
+  processedAt: string | null;
+  /** A vitrine desistiu de buscar o que o aviso pedia. */
+  failed: boolean;
+  repeats: string | null;
+}
+
+export function noticeEntryView(entry: NoticeEntry): NoticeEntryView {
+  const times = (n: number) => `${n} ${n === 1 ? "vez" : "vezes"}`;
+  const pending =
+    entry.attempts > 0 ? `Aguardando nova tentativa (falhou ${times(entry.attempts)})` : "Na fila";
+  return {
+    receivedAt: formatDate(entry.receivedAt),
+    typeLabel: NOTICE_TYPE_LABELS[entry.type],
+    offers:
+      entry.offerCount > 0
+        ? `${entry.offerCount} ${entry.offerCount === 1 ? "oferta" : "ofertas"}`
+        : null,
+    resultLabel: entry.result === null ? pending : NOTICE_RESULT_LABELS[entry.result],
+    processedAt: formatDate(entry.processedAt),
+    failed: entry.result === "gave_up",
+    repeats: entry.repeats > 0 ? `recebido de novo ${times(entry.repeats)}` : null,
   };
 }

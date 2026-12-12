@@ -34,23 +34,32 @@ export function bearerToken(header: string | undefined): string | null {
 
 /**
  * Busca a conexão pelo SHA-256 do token e confere o hash em tempo constante. Token
- * desconhecido responde null, sem distinguir o motivo.
+ * desconhecido responde null, sem distinguir o motivo. Usado pelo status e pelo aviso de
+ * mudança.
  */
-export async function connectionStatusFor(
-  db: Db,
-  token: string,
-): Promise<ConnectionStatusDocument | null> {
+export async function connectionByToken(db: Db, token: string) {
   const hash = sha256Hex(token);
   const [row] = await db
     .select({
+      id: siteConnections.id,
       tokenHash: siteConnections.connectionTokenHash,
       status: siteConnections.status,
       statusChangedAt: siteConnections.statusChangedAt,
       statusMessage: siteConnections.statusMessage,
+      keyVersion: siteConnections.keyVersion,
     })
     .from(siteConnections)
     .where(eq(siteConnections.connectionTokenHash, hash));
-  if (!row || !constantTimeEqual(row.tokenHash, hash)) return null;
+  return row && constantTimeEqual(row.tokenHash, hash) ? row : null;
+}
+
+/** O status da conexão dona do token; null para um token desconhecido. */
+export async function connectionStatusFor(
+  db: Db,
+  token: string,
+): Promise<ConnectionStatusDocument | null> {
+  const row = await connectionByToken(db, token);
+  if (!row) return null;
   return {
     status: row.status,
     updated_at: row.statusChangedAt.toISOString(),

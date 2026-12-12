@@ -15,6 +15,7 @@ import {
 } from "./offers/visibility.js";
 import { panelCookieNames } from "./routes/panel/context.js";
 import { panelRoutes } from "./routes/panel/index.js";
+import { connectionNoticeRoutes } from "./routes/public/connection-notices.js";
 import { connectionStatusRoutes } from "./routes/public/connection-status.js";
 import { connectionRoutes } from "./routes/public/connections.js";
 import { healthRoutes } from "./routes/public/health.js";
@@ -323,8 +324,12 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
       searchTextEnabled: deps.config.searchTextEnabled,
     });
     await app.register(offerRoutes, { db: connections.db, engine, pageContext, visibility });
-    // O status responde mesmo sem a conexão de novos sites disponível.
+    // O status e o aviso respondem mesmo sem a conexão de novos sites disponível.
     await app.register(connectionStatusRoutes, { db: connections.db });
+    await app.register(connectionNoticeRoutes, {
+      db: connections.db,
+      ...(clock ? { now: clock } : {}),
+    });
   }
   let sitemap: Sitemap | null = null;
   if (connections && publicUrl) {
