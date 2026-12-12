@@ -196,7 +196,7 @@ export async function authRoutes(app: FastifyInstance, ctx: PanelContext) {
     });
 
   /** O link de ativação não vai para outro site nem fica em cache. */
-  const activationHeaders = (reply: FastifyReply) => reply.header("Referrer-Policy", "no-referrer");
+  const activationHeaders = (reply: FastifyReply) => reply.header("Referrer-Policy", "same-origin");
 
   app.get<{ Params: { token: string } }>(
     "/painel/ativar/:token",

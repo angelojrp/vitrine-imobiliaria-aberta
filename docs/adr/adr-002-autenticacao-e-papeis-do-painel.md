@@ -136,5 +136,5 @@ Dois papéis iniciais. O identificador fica em inglês no código e no banco, e 
 ## Riscos
 
 - **Implementação própria do TOTP.** É pequena, mas sensível. Os testes usam os vetores do apêndice B da RFC 6238 e cobrem a recusa de código repetido.
-- **Link de ativação vazado** dentro do prazo. Ele é de uso único, vale 24 horas, não aparece em log (a rota é redigida) e a página usa `Referrer-Policy: no-referrer`. Quem ativa precisa cadastrar o TOTP, e a ativação entra na auditoria.
+- **Link de ativação vazado** dentro do prazo. Ele é de uso único, vale 24 horas, não aparece em log (a rota é redigida) e a página usa `Referrer-Policy: same-origin` (o link não vai no `Referer` a outros sites, e o envio à própria vitrine leva o `Origin` correto; com `no-referrer` o navegador mandaria `Origin: null` e o guard recusaria a ativação). Quem ativa precisa cadastrar o TOTP, e a ativação entra na auditoria.
 - **Painel exposto na internet.** Quem quiser pode restringir `/painel` por IP no proxy reverso. O guia de operação (#11) mostra como.
