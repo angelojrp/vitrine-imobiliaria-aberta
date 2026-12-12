@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import Type, { type TSchema } from "typebox";
 import { Compile } from "typebox/compile";
 import type { PropertyType, Purpose } from "../db/schema.js";
+import { parseSiteUrl } from "../net/site-url.js";
 
 /**
  * Contrato do feed v2 da Imobiliária Aberta (OpenAPI em
@@ -347,27 +348,17 @@ function bareHost(hostname: string): string {
   return host.startsWith("www.") ? host.slice(4) : host;
 }
 
-/** URL https, sem credenciais; null se não for. */
-function httpsUrl(raw: string): URL | null {
-  let url: URL;
-  try {
-    url = new URL(raw);
-  } catch {
-    return null;
-  }
-  if (url.protocol !== "https:" || url.username || url.password || !url.hostname) return null;
-  return url;
-}
-
 /**
- * A `url` da oferta é a canônica da página na vitrine (ADR-004): precisa ser https e
- * estar no domínio do site conectado (o mesmo host, com ou sem "www.").
+ * A `url` da oferta é a canônica da página na vitrine (ADR-004): precisa ser https (no
+ * modo local, também http de um host local: src/net/site-url.ts) e estar no domínio do
+ * site conectado (o mesmo host, com ou sem "www.").
  */
 export function checkOfferUrl(
   raw: string,
   siteBaseUrl: string,
+  localMode = false,
 ): "ok" | "url_not_https" | "url_other_domain" {
-  const url = httpsUrl(raw);
+  const url = parseSiteUrl(raw, localMode);
   if (!url) return "url_not_https";
   const site = new URL(siteBaseUrl);
   if (bareHost(url.hostname) !== bareHost(site.hostname) || url.port !== site.port) {
@@ -406,6 +397,8 @@ export interface OfferCheckOptions {
    * disponibilidade com datas no futuro. O payload fica como veio.
    */
   now?: Date;
+  /** Modo local (FEED_ALLOW_PRIVATE): aceita `http:` de hosts locais (ADR-010). */
+  localMode?: boolean;
 }
 
 /** Faixa dos códigos do IBGE de município (7 dígitos). Fora dela, o código é ignorado. */
@@ -449,7 +442,7 @@ export function checkFeedOffer(raw: unknown, options: OfferCheckOptions): OfferC
     availabilityCheckedAt?: string | null;
     updatedAt: string;
   };
-  const urlCheck = checkOfferUrl(source.url, options.siteBaseUrl);
+  const urlCheck = checkOfferUrl(source.url, options.siteBaseUrl, options.localMode);
   if (urlCheck !== "ok") return { ok: false, reason: urlCheck, offerId };
 
   const dates = [source.publishedAt, source.updatedAt, source.availabilityCheckedAt ?? null]
@@ -467,7 +460,9 @@ export function checkFeedOffer(raw: unknown, options: OfferCheckOptions): OfferC
   let discardedPhotos = 0;
   if (Array.isArray(source.photos)) {
     const kept = source.photos.filter(
-      (photo) => checkPhoto.Check(photo) && httpsUrl((photo as { url: string }).url) !== null,
+      (photo) =>
+        checkPhoto.Check(photo) &&
+        parseSiteUrl((photo as { url: string }).url, options.localMode ?? false) !== null,
     );
     discardedPhotos = source.photos.length - kept.length;
     if (discardedPhotos > 0) payload = { ...source, photos: kept };

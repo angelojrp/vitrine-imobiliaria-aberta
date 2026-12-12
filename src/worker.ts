@@ -24,7 +24,8 @@ async function main() {
   const workerId = `${hostname()}:${process.pid}`;
   const keyring = new Keyring(config.masterKeys, config.masterKeyActive);
   const safeFetch = createSafeFetch({ allowPrivate: config.feedAllowPrivate });
-  if (config.feedAllowPrivate) log.warn("FEED_ALLOW_PRIVATE=true: endereços privados liberados");
+  if (config.feedAllowPrivate)
+    log.warn("FEED_ALLOW_PRIVATE=true: endereços privados e sites locais por http liberados");
   const queue = createFeedQueue({
     deps: {
       db: database.db,
@@ -32,6 +33,7 @@ async function main() {
       safeFetch,
       limits: config.feed,
       readIntervalMs: config.queue.readIntervalMs,
+      localMode: config.feedAllowPrivate,
       log,
     },
     concurrency: config.queue.concurrency,
@@ -62,6 +64,7 @@ async function main() {
           keyring,
           safeFetch,
           clientId: clientIdFor(config.publicUrl),
+          localMode: config.feedAllowPrivate,
         },
         log,
       ),

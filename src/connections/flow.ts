@@ -28,6 +28,8 @@ export interface ConnectionFlowDependencies {
   safeFetch: SafeFetch;
   approval: ConnectionApproval;
   marketplace: Marketplace;
+  /** Modo local (FEED_ALLOW_PRIVATE): aceita sites locais por `http:` (ADR-010). */
+  localMode?: boolean;
   /** Avisos sem segredo (revogação que falhou). */
   warn: (details: Record<string, unknown>, message: string) => void;
   now?: () => Date;
@@ -82,7 +84,7 @@ export async function startConnection(
   input: StartInput,
 ): Promise<StartResult> {
   const now = deps.now?.() ?? new Date();
-  const site = normalizeSiteOrigin(input.site);
+  const site = normalizeSiteOrigin(input.site, deps.localMode);
   if (typeof site === "string") return { ok: false, failure: site, site: input.site ?? null };
   const fail = (failure: StartFailure): StartResult => ({ ok: false, failure, site: site.origin });
 
@@ -96,7 +98,7 @@ export async function startConnection(
 
   let metadata: Awaited<ReturnType<typeof discoverInstallation>>;
   try {
-    metadata = await discoverInstallation(deps.safeFetch, site.origin);
+    metadata = await discoverInstallation(deps.safeFetch, site.origin, deps.localMode);
   } catch (err) {
     if (err instanceof DiscoveryError) return fail(err.kind);
     throw err;

@@ -42,6 +42,9 @@ function configuration(
   };
   const config = new oauth.Configuration(server, clientId, undefined, oauth.None());
   config[oauth.customFetch] = toFetchFunction(safeFetch, PROTOCOL_LIMITS);
+  // A biblioteca recusa http: por conta própria. Um issuer http: só chega aqui aceito pelo
+  // modo local (src/net/site-url.ts), e o cliente seguro confere de novo cada pedido.
+  if (new URL(metadata.issuer).protocol === "http:") oauth.allowInsecureRequests(config);
   return config;
 }
 
@@ -214,10 +217,11 @@ export async function revokeKeyAtOrigin(
   clientId: string,
   key: string,
   safeFetch: SafeFetch,
+  localMode = false,
 ): Promise<void> {
   let metadata: InstallationMetadata;
   try {
-    metadata = await discoverInstallation(safeFetch, origin);
+    metadata = await discoverInstallation(safeFetch, origin, localMode);
   } catch (err) {
     if (err instanceof DiscoveryError) throw new RevocationError("unreachable");
     throw err;

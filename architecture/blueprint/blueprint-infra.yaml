@@ -165,7 +165,7 @@ local_environment:
     - "Um único comando documentado sobe o ambiente e a página inicial responde."
     - "Portas publicadas só em 127.0.0.1."
     - "Nada roda no host além de docker, make e git."
-    - "FEED_ALLOW_PRIVATE=true só no ambiente local e nos testes, para ler um Imobiliária Aberta local e conectar a uma instalação simulada."
+    - "FEED_ALLOW_PRIVATE=true (modo local, ADR-010) só no ambiente local, na avaliação e nos testes: lê sites em endereços privados e conecta sites locais por http (localhost, 127.0.0.1, *.localhost e *.test)."
     - "Teste de ponta a ponta com uma instalação real: os dois lados precisam de https público (túnel), porque a instalação só aceita endereço privado nos dublês de teste dela e busca o client.json da vitrine pela internet (ADR-008, item 9); o roteiro vai para o guia de desenvolvimento (#33)."
     - "Banco de testes separado do banco de desenvolvimento."
 

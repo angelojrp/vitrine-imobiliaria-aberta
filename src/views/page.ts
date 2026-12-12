@@ -67,6 +67,11 @@ export interface PageContext {
   site: SiteView;
   /** Origem pública (PUBLIC_URL, sem barra final), base das canônicas; null sem ela. */
   publicUrl?: string | null;
+  /**
+   * Modo local (FEED_ALLOW_PRIVATE): links e fotos `http:` de hosts locais aparecem. Só os
+   * montadores dos modelos o usam; não vai para os templates.
+   */
+  localMode?: boolean;
 }
 
 export { escapeHtml };

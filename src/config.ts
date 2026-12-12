@@ -3,6 +3,7 @@ import { isIP } from "node:net";
 import Type, { type Static } from "typebox";
 import Value from "typebox/value";
 import { CryptoError, type MasterKey, parseMasterKeys } from "./crypto/keyring.js";
+import { isLocalPublicHost } from "./net/site-url.js";
 import { DEFAULT_AVAILABILITY_MAX_AGE_MS } from "./offers/visibility.js";
 
 /**
@@ -140,13 +141,7 @@ export class ConfigError extends Error {
   }
 }
 
-const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
-
 /** http: só é aceito para hosts locais ou de teste; o resto exige https:. */
-function isLocalHost(hostname: string): boolean {
-  return LOCAL_HOSTS.has(hostname) || hostname.endsWith(".localhost") || hostname.endsWith(".test");
-}
-
 function checkPublicUrl(raw: string, problems: string[]): URL | null {
   let url: URL;
   try {
@@ -159,7 +154,7 @@ function checkPublicUrl(raw: string, problems: string[]): URL | null {
     problems.push("PUBLIC_URL: use https://");
     return null;
   }
-  if (url.protocol === "http:" && !isLocalHost(url.hostname)) {
+  if (url.protocol === "http:" && !isLocalPublicHost(url.hostname)) {
     problems.push("PUBLIC_URL: use https:// (http:// só para localhost ou domínios .test)");
     return null;
   }
@@ -413,7 +408,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const masterKeys = readMasterKeys(parsed, problems);
   const region = readRegion(parsed, problems);
   const feedAllowPrivate = parsed.FEED_ALLOW_PRIVATE === "true";
-  if (feedAllowPrivate && publicUrl !== null && !isLocalHost(publicUrl.hostname)) {
+  if (feedAllowPrivate && publicUrl !== null && !isLocalPublicHost(publicUrl.hostname)) {
     problems.push(
       "FEED_ALLOW_PRIVATE: só em desenvolvimento e testes (PUBLIC_URL em localhost ou .test)",
     );

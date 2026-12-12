@@ -48,7 +48,9 @@ async function main() {
   app.addHook("onClose", async () => database.close());
   app.log.info({ authMode: config.authMode }, "modo de entrada no painel");
   if (config.feedAllowPrivate) {
-    app.log.warn("FEED_ALLOW_PRIVATE=true: endereços privados liberados (só desenvolvimento)");
+    app.log.warn(
+      "FEED_ALLOW_PRIVATE=true: endereços privados e sites locais por http liberados (só avaliação e desenvolvimento)",
+    );
   }
   if (config.connectionApproval === "auto") {
     app.log.warn("CONNECTION_APPROVAL=auto: sites conectados aparecem sem moderação");

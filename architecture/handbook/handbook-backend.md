@@ -111,7 +111,7 @@ A reivindicação (`claimSite` para o CLI, `claimDueSites` para a fila) é separ
 
 **Validação ([ADR-001](../../docs/adr/adr-001-hospedagem-e-stack.md), item 3):**
 
-- O schema confere os campos do contrato e **mantém os desconhecidos**. Não ponha `additionalProperties: false` e não remova campos do payload. A única exceção são as fotos inválidas (sem `https:` ou fora do contrato), que saem do payload gravado.
+- O schema confere os campos do contrato e **mantém os desconhecidos**. Não ponha `additionalProperties: false` e não remova campos do payload. A única exceção são as fotos inválidas (com esquema recusado ou fora do contrato), que saem do payload gravado.
 - `null` é ausência: o campo anulável pode faltar, e a lista `null` é lista vazia. Obrigatório com `null` é campo faltando. O `nextCursor` é a exceção: precisa vir, porque uma página sem ele pareceria a última.
 - Centavos inteiros e datas ISO 8601 em UTC (`Z` ou `+00:00`).
 - A oferta acima de `FEED_MAX_OFFER_BYTES`, fora do contrato, com texto que o PostgreSQL não guarda (`\u0000` ou Unicode malformado), com id repetido na página ou com `url` que não é `https:` no domínio do site (o mesmo host, com ou sem `www.`) é **recusada sozinha** e não é confirmada. Se estava gravada, vira marcador no fim da passada.
@@ -206,10 +206,23 @@ Os sites se conectam pelo **protocolo de marketplace v1** da Imobiliária Aberta
 
 **Não faça:** montar o endereço do feed; buscar a instalação no `GET /conectar`; guardar a chave em claro ou o `connection_token` cifrado; seguir redirecionamento; mostrar a chave ou o token na tela, no log ou na resposta; criar rota de cadastro de chave.
 
+#### Modo local: sites por `http` *(#103)*
+
+`FEED_ALLOW_PRIVATE=true` liga o **modo local** ([ADR-010](../../docs/adr/adr-010-sites-locais-por-http.md)), para avaliar a vitrine na própria máquina. Ele libera endereços privados e o `http` de sites em `localhost`, `127.0.0.1`, `*.localhost` e `*.test`. A aplicação não inicia com ele e uma `PUBLIC_URL` pública.
+
+**Faça:**
+
+- confira todo endereço que vem de um site com `parseSiteUrl` ou `acceptsSiteScheme`, de `src/net/site-url.ts`;
+- receba o modo como parâmetro (`localMode`), desligado por padrão, e passe o `config.feedAllowPrivate` até o ponto de uso;
+- num ponto novo, acrescente a recusa a `test/local-mode.test.ts`: `http` local com o modo desligado e `http` de outro host com o modo ligado.
+
+**Não faça:** comparar `protocol` com `"https:"` por conta própria; ler a variável de ambiente fora de `src/config.ts`; acrescentar host à lista sem conferir se a CSP consegue liberá-lo; pôr `http:` inteiro na CSP.
+
 #### Onde está no código
 
 | Arquivo | O que faz |
 | --- | --- |
+| `src/net/site-url.ts` | Regra única do esquema dos endereços de site e fontes da CSP no modo local |
 | `src/connections/documents.ts` | `/oauth/client.json`, `/.well-known/imobiliaria-aberta` e a disponibilidade (política, termo e versão do termo no `theme.json`) |
 | `src/connections/installation.ts` | Busca e confere os metadados da instalação; classifica a recusa (`no_metadata`, `incompatible_protocol`, `outdated_feed`, `invalid_metadata`, `unreachable`) |
 | `src/connections/oauth.ts` | `openid-client` em modo oauth2: pedido de autorização, troca do código (com o `connection_token`), `revokeKey` e `revokeKeyAtOrigin` (usada por `src/sites/revocation.ts`) |
@@ -397,6 +410,7 @@ Use este checklist em todo PR que toque **autenticação, painel, chaves do feed
 - [ ] Toda chamada a um site passa pelo cliente de `src/net/`.
 - [ ] Os testes cobrem: HTTP recusado, redirecionamento recusado, IP privado recusado (também por DNS), resposta acima do limite.
 - [ ] As URLs que vêm do feed (oferta e fotos) são `https:`, e a da oferta está no domínio do site.
+- [ ] O `http` só passa pela regra de `src/net/site-url.ts`, no modo local e em host local ([ADR-010](../../docs/adr/adr-010-sites-locais-por-http.md)). Todo ponto que confere um endereço de site tem teste da recusa fora do modo e de host que não é local.
 
 **Feed v2 e aviso de mudança ([ADR-009](../../docs/adr/adr-009-leitura-pelo-feed-v2.md), a partir da #75)**
 

@@ -76,7 +76,7 @@ export interface PanelDependencies {
 
 export interface AppDependencies {
   config: Pick<Config, "logLevel" | "themeDir" | "searchTextEnabled" | "publicUrlIsHttps"> &
-    Partial<Pick<Config, "trustProxy" | "publicUrl" | "robotsDisallowAll">>;
+    Partial<Pick<Config, "trustProxy" | "publicUrl" | "robotsDisallowAll" | "feedAllowPrivate">>;
   /** Confere se o banco responde (usado pelo /healthz). */
   checkDatabase: () => Promise<boolean>;
   /** Tema já carregado (testes); por padrão, lido de config.themeDir. */
@@ -102,6 +102,8 @@ export const LOG_REDACT_PATHS = [
  */
 export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> {
   const trustProxy = deps.config.trustProxy ?? [];
+  // Modo local (ADR-010): sites locais por http:. A configuração só o aceita com PUBLIC_URL local.
+  const localMode = deps.config.feedAllowPrivate ?? false;
   const app = Fastify({
     logger: {
       level: deps.config.logLevel,
@@ -179,6 +181,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     searchTextEnabled: deps.config.searchTextEnabled,
     site: presentation.site,
     connectUrl,
+    localMode,
   });
 
   /** Página de status (404, 500) pelo tema; texto puro se o template falhar. */
@@ -236,7 +239,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     return reply.code(404).type("text/plain; charset=utf-8").send("Página não encontrada.");
   });
 
-  registerSecurityHeaders(app, { hsts: deps.config.publicUrlIsHttps });
+  registerSecurityHeaders(app, { hsts: deps.config.publicUrlIsHttps, localMode });
   await app.register(cookie);
 
   // Painel: o hook da raiz nega por padrão toda rota sob /painel sem declaração de
@@ -250,6 +253,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     siteName: theme.identity.name,
     cssUrl: BUILTIN_ASSETS.url(BUILTIN_ASSETS_PREFIX, "painel.css") ?? "/assets/painel.css",
     faviconUrl: BUILTIN_ASSETS.url(BUILTIN_ASSETS_PREFIX, "favicon.svg") ?? "/assets/favicon.svg",
+    localMode,
   };
   registerPanelGuard(app, {
     publicUrl: panel?.publicUrl ?? "",
@@ -293,6 +297,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
         keyring: connections.keyring,
         safeFetch: connections.safeFetch,
         approval: connections.approval,
+        localMode,
         warn: (details, message) => app.log.warn(details, message),
         ...(connections.now ? { now: connections.now } : {}),
       },
@@ -381,6 +386,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
             keyring: panel.keyring,
             safeFetch: panel.safeFetch,
             clientId: clientIdFor(panel.publicUrl),
+            localMode,
           }
         : null,
     });

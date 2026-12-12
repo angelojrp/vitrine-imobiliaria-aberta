@@ -152,7 +152,7 @@ export async function connectionRoutes(app: FastifyInstance, options: Connection
     const raw = typeof request.query.site === "string" ? request.query.site : undefined;
     if (raw === undefined) return renderForm(reply, 200, {});
     // Vindo da instalação (connect_uri?site=): só preenche e pede confirmação.
-    const site = normalizeSiteOrigin(raw);
+    const site = normalizeSiteOrigin(raw, options.flow.localMode);
     if (typeof site === "string") {
       return renderForm(reply, 200, {
         site: raw,
@@ -178,7 +178,7 @@ export async function connectionRoutes(app: FastifyInstance, options: Connection
     });
 
     if (!result.ok) {
-      const normalized = normalizeSiteOrigin(result.site ?? undefined);
+      const normalized = normalizeSiteOrigin(result.site ?? undefined, options.flow.localMode);
       const keepConfirm = confirm && typeof normalized !== "string";
       return renderForm(reply, statusOf(result.failure), {
         site: result.site,

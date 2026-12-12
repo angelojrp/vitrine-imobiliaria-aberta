@@ -1,6 +1,9 @@
+import { acceptsSiteScheme } from "../net/site-url.js";
+
 /**
- * Reduz o endereço informado pelo corretor (ou vindo de `?site=`) à origem `https`
- * do site: esquema, host e porta (especificação v1, "Início").
+ * Reduz o endereço informado pelo corretor (ou vindo de `?site=`) à origem do site:
+ * esquema, host e porta (especificação v1, "Início"). O esquema é `https`; no modo local,
+ * também o `http` de um host local (src/net/site-url.ts).
  */
 
 export type SiteInputError = "site_empty" | "site_invalid" | "site_not_https";
@@ -14,7 +17,10 @@ export interface SiteOrigin {
 
 const MAX_INPUT = 2000;
 
-export function normalizeSiteOrigin(input: string | undefined): SiteOrigin | SiteInputError {
+export function normalizeSiteOrigin(
+  input: string | undefined,
+  localMode = false,
+): SiteOrigin | SiteInputError {
   const text = (input ?? "").trim();
   if (text === "") return "site_empty";
   if (text.length > MAX_INPUT || /[\s\0]/.test(text)) return "site_invalid";
@@ -26,8 +32,9 @@ export function normalizeSiteOrigin(input: string | undefined): SiteOrigin | Sit
   } catch {
     return "site_invalid";
   }
-  if (url.protocol === "http:") return "site_not_https";
-  if (url.protocol !== "https:") return "site_invalid";
+  if (!acceptsSiteScheme(url, localMode)) {
+    return url.protocol === "http:" ? "site_not_https" : "site_invalid";
+  }
   if (url.username || url.password || !url.hostname) return "site_invalid";
   return { origin: url.origin, host: url.host };
 }
