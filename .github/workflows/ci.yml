@@ -1,5 +1,6 @@
-# CI dos PRs: lint, tipos, docs-check, testes com PostgreSQL real e build da imagem
-# com o teste de fumaça do Compose. Os jobs chamam os mesmos alvos do Makefile que o
+# CI: lint, tipos, docs-check, testes com PostgreSQL real e build da imagem com o teste
+# de fumaça do Compose. Em push no develop e nas tags v*, depois de tudo passar, o job
+# `publish` publica a imagem no GHCR. Os jobs chamam os mesmos alvos do Makefile que o
 # desenvolvedor usa; `RUN=` roda os comandos direto no Node.js do job.
 name: CI
 
@@ -8,12 +9,15 @@ on:
     branches: [develop, "wip/**"]
   push:
     branches: [develop]
+    tags: ["v*"]
 
 permissions:
   contents: read
 
+# Só a execução anterior do mesmo PR é cancelada: cada push no develop publica a sua
+# imagem, então as execuções de push não se cancelam.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
 env:
@@ -90,3 +94,74 @@ jobs:
       - name: Derruba o ambiente
         if: always()
         run: make clean
+
+  publish:
+    name: Publica a imagem no GHCR
+    needs: [checks, test, image]
+    # Nunca a partir de PR, nem nos forks (que não escrevem neste pacote).
+    if: github.event_name == 'push' && github.repository == 'angelojrp/vitrine-imobiliaria-aberta'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Uma publicação por vez, sem descartar as que esperam: a conferência das refs e a
+    # troca das tags móveis não se misturam com as de outra execução.
+    concurrency:
+      group: publish-image
+      queue: max
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/angelojrp/vitrine-imobiliaria-aberta
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - name: Tag fixa desta publicação (sha-<commit> ou a versão)
+        id: fixed
+        run: |
+          tag="$(node scripts/image-tags.ts fixed)"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          platforms: arm64
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build e push para amd64 e arm64
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: runtime
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ env.IMAGE }}:${{ steps.fixed.outputs.tag }}
+          labels: |
+            org.opencontainers.image.title=Vitrine Imobiliária Aberta
+            org.opencontainers.image.source=https://github.com/angelojrp/vitrine-imobiliaria-aberta
+            org.opencontainers.image.licenses=Apache-2.0
+            org.opencontainers.image.version=${{ steps.fixed.outputs.tag }}
+            org.opencontainers.image.revision=${{ github.sha }}
+      - name: A imagem publicada inicia nas duas arquiteturas
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          for platform in linux/amd64 linux/arm64; do
+            docker run --rm --pull always --platform "$platform" "$IMAGE@$DIGEST" \
+              node dist/cli.js generate-key > /dev/null
+          done
+      # Por último: develop, latest, 1.2 e 1 só mudam para uma imagem que iniciou.
+      - name: Move as tags móveis
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          tags="$(node scripts/image-tags.ts moving)"
+          for tag in $tags; do
+            docker buildx imagetools create --tag "$IMAGE:$tag" "$IMAGE@$DIGEST"
+          done
