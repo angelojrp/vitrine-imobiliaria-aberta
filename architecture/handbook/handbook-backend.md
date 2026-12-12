@@ -53,7 +53,7 @@ A mesma imagem roda três processos ([ADR-001](../../docs/adr/adr-001-hospedagem
 3. Valida o envelope e cada oferta pelo contrato v1, **mantendo campos desconhecidos**. Valor que o banco não grava não pode derrubar o site inteiro: `cityCode` fora da faixa do IBGE é ignorado, o ano `0000` recusa a oferta, datas no futuro valem o momento da leitura nas colunas e a busca textual usa só os primeiros 100 mil caracteres da descrição e dos campos.
 4. Numa transação: grava as ofertas que mudaram (`payload_hash`), transforma em marcador as que saíram, atualiza o `advertiser`, o registro da leitura, o próximo `next_read_at` e o histórico `site_reads`.
 
-O feed v1 entrega tudo numa resposta só e não define paginação. Se um MINOR do contrato passar a paginar, leia as páginas em sequência no `readClaimed`, na mesma concessão.
+O feed v1 entrega tudo numa resposta só. A leitura paginada do v2, que substitui esta, está em [Leitura pelo feed v2](#leitura-pelo-feed-v2-planned-75-94-e-95).
 
 ### Respostas
 
@@ -110,9 +110,38 @@ A #44 implementou a leitura completa de um site e a gravação. A #5 separou a r
 **Faça:** chame `readSite` ou `claimDueSites` + `readClaimed` (com a reivindicação) em vez de ler o feed por conta própria; use `retireAllSiteOffers` dentro da transação que fecha a conexão; acrescente condições de visibilidade em `visibleOfferCondition`.
 **Não faça:** gravar oferta fora de `storeFeed`; mudar o `id` de uma oferta existente; guardar a oferta recusada; registrar o payload, a chave ou o corpo da resposta no log.
 
+### Leitura pelo feed v2 *(planned: #75, #94 e #95)*
+
+O código acima lê o feed **v1**. O [ADR-009](../../docs/adr/adr-009-leitura-pelo-feed-v2.md) decidiu ler **só o v2**, da Imobiliária Aberta v0.10.0 ou superior. As regras normativas estão em `feed_v2` do [blueprint de backend](../blueprint/blueprint-backend.yaml) e valem para todo código novo de leitura.
+
+**Passada completa (#75):**
+
+1. Anote o início. Peça `limit=200` e siga o `nextCursor` até `null`, com 1,2 s entre o início de um pedido e o do seguinte.
+2. Antes de cada pedido, renove a concessão com um `UPDATE` condicional. Se nenhuma linha mudar, pare.
+3. Grave cada página numa transação, com `confirmed_at` em **toda** oferta válida, inclusive a que não mudou.
+4. Só depois da última página, retire as ofertas com `confirmed_at` nulo ou anterior ao início e grave `last_success_at`.
+
+| Situação na passada | Retira? | O que fazer |
+| --- | --- | --- |
+| Última página lida | Sim, por marcação | Sucesso do site |
+| Rede, prazo, `4xx`, `5xx`, `429`, página inválida | Não | Falha, com espera crescente (teto de 1 h) ou o `Retry-After`; a próxima recomeça do início |
+| `invalid_cursor` | Não | Recomeça na hora, com novo início, uma vez |
+| 100 páginas, 10 minutos ou cursor repetido | Não | Falha do site |
+| `401` | Todas | Encerra a conexão, como hoje |
+
+**Avisos e buscas (#94 e #95):**
+
+1. `POST /api/conexoes/avisos` confere o `connection_token`, valida o corpo, grava em `change_notices` e responde `202`. Nada mais.
+2. O worker atende os avisos pendentes do site, com a mesma concessão da passada. Se uma passada estiver em andamento, quem a faz os atende entre duas páginas.
+3. `offers.changed` vira uma busca por ids: grava o que voltou e retira só os ids **pedidos** que não voltaram.
+4. `connection.revoked` só encerra a conexão com `401` do feed.
+
+**Faça:** use uma concessão por site para qualquer pedido ao feed; trave a conexão com `FOR NO KEY UPDATE` ao gravar, para a rota do aviso não esperar; registre a passada e as buscas em `site_reads`.
+**Não faça:** retirar oferta antes da última página; publicar, retirar ou encerrar com base no conteúdo do aviso; chamar um site dentro da rota do aviso; gravar o aviso recusado (`400`, `401` ou `429`) no banco; pôr o cursor, o token ou o corpo do aviso no log; declarar `feed.notify` antes de a rota existir.
+
 ### Conexão dos sites *(#33; status e moderação: #34)*
 
-Os sites se conectam pelo **protocolo de marketplace v1** da Imobiliária Aberta ([ADR-008](../../docs/adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md)). A vitrine é cliente OAuth público; o operador **não cadastra** sites nem cola chaves.
+Os sites se conectam pelo **protocolo de marketplace v1** da Imobiliária Aberta ([ADR-008](../../docs/adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md)), na versão v0.10.0 ou superior ([ADR-009](../../docs/adr/adr-009-leitura-pelo-feed-v2.md)). A vitrine é cliente OAuth público; o operador **não cadastra** sites nem cola chaves.
 
 | Quem | Faz |
 | --- | --- |
@@ -332,6 +361,13 @@ Use este checklist em todo PR que toque **autenticação, painel, chaves do feed
 - [ ] Toda chamada a um site passa pelo cliente de `src/net/`.
 - [ ] Os testes cobrem: HTTP recusado, redirecionamento recusado, IP privado recusado (também por DNS), resposta acima do limite.
 - [ ] As URLs que vêm do feed (oferta e fotos) são `https:`, e a da oferta está no domínio do site.
+
+**Feed v2 e aviso de mudança ([ADR-009](../../docs/adr/adr-009-leitura-pelo-feed-v2.md), a partir da #75)**
+
+- [ ] Uma passada interrompida em qualquer ponto não retira ofertas (há teste).
+- [ ] A rota do aviso confere o `connection_token` pelo hash em tempo constante, responde `401` sem distinguir o motivo e tem limite por conexão e por IP.
+- [ ] O aviso só provoca pedidos ao feed: nenhum dado dele é publicado, e `connection.revoked` só encerra com `401`.
+- [ ] O token, o corpo do aviso e o cursor não aparecem no log.
 
 **Conexão dos sites ([ADR-008](../../docs/adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md))**
 

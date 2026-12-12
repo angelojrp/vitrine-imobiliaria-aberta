@@ -12,6 +12,7 @@ decisions:
   - ../../docs/adr/adr-006-contrato-do-tema.md
   - ../../docs/adr/adr-007-autenticacao-local-ou-oidc.md
   - ../../docs/adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md
+  - ../../docs/adr/adr-009-leitura-pelo-feed-v2.md
 
 description: >
   Escopo backend: código em src/ dos três processos (web, worker e cli),
@@ -84,7 +85,7 @@ config:
     FEED_KEY_ACTIVE: "obrigatória; id da chave usada nas novas cifragens"
     THEME_DIR: "opcional; sem ela, só o tema embutido"
     SEARCH_TEXT_ENABLED: "padrão true (ADR-001, item 7)"
-    FEED_READ_INTERVAL: "padrão 30m; ms, s, m, h ou d, de 1m a 24h"
+    FEED_READ_INTERVAL: "padrão 30m; ms, s, m, h ou d, de 1m a 24h (planned: #75, padrão 4h, de 1m a 6h, ADR-009)"
     FEED_CONCURRENCY: "padrão 4; de 1 a 32 leituras simultâneas por worker"
     FEED_TIMEOUT: "padrão 30s, conexão e resposta; ms, s, m ou h, de 1s a 10m"
     FEED_MAX_RESPONSE_BYTES: "padrão 20MB; B, KB ou MB (base 1024), de 1KB a 512MB"
@@ -246,7 +247,7 @@ safe_fetch:
     - "Erros só com o código (invalid_url, not_https, blocked_address, redirect, timeout, too_large, network), nunca com a URL, cabeçalhos ou corpo."
 
 feed_contract:
-  status: implemented # #44 (contract.ts e read.ts); 401, 429, espera crescente e o histórico site_reads, #5
+  status: implemented # feed v1; a #75 troca pelo v2 (feed_v2, ADR-009). #44 (contract.ts e read.ts); 401, 429, espera crescente e o histórico site_reads, #5
   module: src/feed/
   rules:
     - "Schema TypeBox (compilado) do feed v1 que confere os campos do contrato e mantém os desconhecidos (sem additionalProperties: false, sem remover campos). O OpenAPI da Imobiliária Aberta v0.8.0 fica em test/fixtures/marketplace-v1/marketplace-feed-v1.openapi.json, e os testes conferem o fixture e o exemplo do OpenAPI contra ele e contra a validação da vitrine."
@@ -258,14 +259,14 @@ feed_contract:
     - "Versão MAJOR diferente de 1 é recusada como erro do site (unsupported_version), sem retirar ofertas."
     - "url da oferta e url das fotos: só https:, sem credenciais; a url da oferta precisa estar no domínio da base_url do site (o mesmo host, com ou sem www., e a mesma porta) (ADR-004). Foto inválida (sem https ou fora do contrato) é descartada do payload gravado; oferta com url inválida é recusada."
     - "Leitura (read.ts): reivindica a conexão (estado legível, com chave, sem concessão em vigor) gravando lease_until = agora + FEED_TIMEOUT + 60 s, decifra a chave (AAD site:<id>), chama o feed_endpoint pelo safe_fetch com a chave só no Authorization, e grava. Falha (rede, prazo, tamanho, redirecionamento, endereço bloqueado, HTTP diferente de 200 e 401, JSON ou envelope inválido, chave que não decifra) grava last_read_at, last_result (o código), last_error (texto sem URL, cabeçalho, chave nem corpo), soma consecutive_failures, agenda next_read_at com a espera crescente e libera a concessão, sem mexer nas ofertas (regras em worker_queue)."
-    - "O feed v1 entrega tudo numa resposta só e não define paginação: a vitrine faz uma chamada por leitura. Se um MINOR do contrato passar a paginar, as páginas são lidas em sequência no mesmo site e na mesma concessão, dentro do limite de consultas."
+    - "O feed v1 entrega tudo numa resposta só e não define paginação: a vitrine faz uma chamada por leitura. A leitura paginada do v2 está em feed_v2 (ADR-009, #75)."
 
 # ─────────────────────────────────────────────────────────────────────────────
 # WORKER E FILA
 # ─────────────────────────────────────────────────────────────────────────────
 
 worker_queue:
-  status: implemented # #5 (src/queue/feed-queue.ts, schedule.ts e src/feed/read.ts)
+  status: implemented # feed v1; mudanças planejadas em feed_v2 (ADR-009). #5 (src/queue/feed-queue.ts, schedule.ts e src/feed/read.ts)
   module: src/queue/
   rules:
     - "A fila é a tabela site_connections (ADR-001, item 4): claimDueSites reivindica conexões pending, approved ou suspended, com chave, next_read_at vencido (ou nulo) e sem concessão válida, as mais atrasadas primeiro, com SELECT ... FOR UPDATE SKIP LOCKED; grava lease_until = agora + FEED_TIMEOUT + 60 s e fecha a transação antes da leitura. Uma concessão vencida (worker que caiu) volta para a fila."
@@ -281,6 +282,53 @@ worker_queue:
     - "Um site sem sucesso há mais que SITE_STALE_AFTER tem as ofertas ocultadas pela regra de visibilidade; depois de SITE_STALE_RETIRE_AFTER, retiradas pela limpeza (ADR-003)."
     - "O worker grava um batimento em worker_state a cada ciclo; o painel e o healthcheck usam esse batimento."
     - "read-site <id> no CLI usa readSite (reivindicação por id, com auditoria cli) e o mesmo readClaimed da fila; Ler agora no painel agenda next_read_at = agora para a fila. Os dois respeitam a concessão."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# LEITURA PELO FEED V2 (ADR-009, épico #73)
+# ─────────────────────────────────────────────────────────────────────────────
+
+feed_v2:
+  status: planned # #75 (passada completa), #94 (busca por ids e fila de avisos), #95 (rota do aviso e painel)
+  note: >-
+    Regras decididas no ADR-009, ainda sem código. As seções feed_contract,
+    worker_queue, offers_model e connections descrevem o código atual, que lê o
+    feed v1. Onde houver diferença, vale esta seção para código novo. Cada issue
+    leva as regras que implementar para aquelas seções e as tira daqui; a #95
+    remove a seção.
+  versions: # #75
+    - "Só o feed v2 (version com MAJOR 2; campos desconhecidos mantidos); a leitura do v1 sai do código. Outro MAJOR é unsupported_version, sem retirar ofertas."
+    - "Mínimo: Imobiliária Aberta v0.10.0, ou software com o protocolo de marketplace v1 e o feed v2. /conectar recusa, depois de conferir o resto dos metadados, o feed_endpoint terminado em /api/marketplace/v1/offers (outdated_feed), com a mensagem do ADR-009, item 1. Outro caminho é aceito e julgado pelo version da primeira leitura."
+    - "feed_endpoint só muda na reconexão: sem migração e sem reler metadados no 404. O texto do erro de 404 e de unsupported_version diz que o site precisa ser atualizado, se for o caso, e conectado de novo."
+  full_read: # #75
+    - "GET {feed_endpoint}?limit=200&cursor= até nextCursor null; cursor opaco, até 512 caracteres, fora do log. FEED_TIMEOUT e FEED_MAX_RESPONSE_BYTES valem por pedido."
+    - "Uma transação por página: upsert das ofertas, advertiser da página e confirmed_at em toda oferta válida recebida, inclusive a de payload_hash igual. Oferta recusada não é confirmada."
+    - "Retirada por marcação: depois da última página, numa transação, vira marcador a oferta ativa do site com confirmed_at nulo ou anterior ao início da passada. Durante a passada, confirmed_at nunca é gravado com valor menor que o início. confirmed_at não tem índice."
+    - "Interrupção (rede, prazo, 4xx, 5xx, 429, página inválida, encerramento do worker) não retira nada, mantém o que foi gravado e recomeça do início na próxima passada. 401 encerra a conexão em qualquer ponto."
+    - "invalid_cursor recomeça na hora, com novo início, uma vez por passada; a segunda é falha."
+    - "Limites: 100 páginas e 10 minutos por passada, conferidos antes de pedir cada página; cursor repetido é falha. Nenhum deles retira ofertas."
+  reconciliation: # #75
+    - "FEED_READ_INTERVAL passa a ser o intervalo entre passadas completas: padrão 4h, de 1m a 6h. SITE_STALE_AFTER continua em 72h e pelo menos o dobro dele."
+    - "Só a passada completa grava last_success_at, last_result e last_error e zera consecutive_failures."
+    - "Espera crescente da passada com teto de 1 h (ou do intervalo, se menor)."
+  lease: # #75; os avisos entre páginas, #94
+    - "Uma concessão por site para qualquer pedido ao feed, passada ou busca. Dura FEED_TIMEOUT + 60 s e é renovada antes de cada pedido por UPDATE condicional (mesma concessão, mesma key_version, estado legível); sem linha alterada, a leitura para. Cada gravação confere as três coisas."
+    - "Quem tem a concessão atende os avisos pendentes entre duas páginas da passada."
+    - "No encerramento do worker, termina o pedido em andamento, libera a concessão e deixa a passada vencida, sem contar falha."
+  requests_and_notices:
+    - "(#75) Espaçamento de 1,2 s entre o início de um pedido e o do seguinte ao mesmo site, na mesma concessão (até 50 por minuto; o limite da chave é 60). O primeiro não espera."
+    - "(#94) Fila: o site é reivindicado com next_read_at vencido ou com aviso pendente, o mais antigo primeiro, no mesmo pool. site_connections.retry_at adia todo o trabalho do site depois de uma falha (espera crescente ou Retry-After, o maior); Ler agora, reativação e reconexão o limpam."
+    - "(#94) change_notices: id, site_id (cascade), event_id (único por site), key_version, type, offer_ids, occurred_at, received_at, repeats, attempts, processed_at, result (done, covered, gave_up ou descartado com o motivo: not_confirmed, connection_closed, reconnected). Retenção de READ_LOG_RETENTION_DAYS; aviso pendente não é apagado."
+    - "(#94) As transações de gravação do worker travam site_connections com FOR NO KEY UPDATE, para a inclusão do aviso (chave estrangeira) não esperar."
+    - "(#94) connection.revoked: pede limit=1 e só encerra com 401; é o primeiro a ser atendido. offers.changed: ids juntados sem repetição, 100 por busca em {feed_endpoint}/lookup; numa transação, grava o que voltou e retira só os pedidos que não voltaram ou foram recusados. advertiser.changed: vale qualquer resposta do feed pedida depois do aviso; senão, limit=1. catalog.reset: antecipa a passada, no máximo a cada 5 minutos por site."
+    - "(#94) A passada concluída dá por atendidos (covered) os avisos recebidos antes do início dela e, se vencida, vem antes das buscas. Com mais de 1.000 ids pendentes, antecipa a passada."
+    - "(#94) Busca com falha não retira nada, interrompe a passada em andamento e é tentada de novo em 1, 2, 4 e 8 minutos; na quinta falha, gave_up e passada antecipada."
+  webhook: # #95
+    - "client.json declara capabilities [feed.read, feed.notify] e webhook_endpoint = PUBLIC_URL + /api/conexoes/avisos, no mesmo PR da rota."
+    - "POST /api/conexoes/avisos: Bearer connection_token como no endpoint de status; corpo até 16 KiB no esquema change-notice-v1, ignorando campos desconhecidos; grava em change_notices e responde 202, sem chamar nenhum site. eventId repetido: 202 e repeats + 1. Token inválido: 401; corpo inválido: 400; mais de 30 por minuto por conexão ou 120 por IP: 429 com Retry-After. Conexão rejected ou ended: 202 e aviso descartado."
+    - "O que a rota recusa (400, 401, 429) vai só para o log, sem o token nem o corpo. Avisos não entram na auditoria."
+  records:
+    - "(#75) site_reads ganha kind (full | notices) e pages; (#94) lookups. Uma linha por passada e uma por grupo de avisos atendido; a passada interrompida registra o que fez."
+    - "(#75) O painel mostra as 20 últimas passadas com as páginas; (#95) os 20 últimos avisos com o resultado ou o motivo do descarte."
 
 # ─────────────────────────────────────────────────────────────────────────────
 # MODELO DAS OFERTAS, MUNICÍPIOS, VISIBILIDADE E RETENÇÃO
@@ -339,7 +387,7 @@ connections:
   module: src/connections/
   routes: "GET /oauth/client.json, GET /.well-known/imobiliaria-aberta, GET e POST /conectar, GET /conectar/retorno e GET /api/conexoes/status; todas públicas e anônimas (config.public: true), sem sessão do painel"
   rules:
-    - "Protocolo de marketplace v1 da Imobiliária Aberta (v0.8.0 ou superior): a vitrine é cliente público, sem segredo, com PKCE S256, state e conferência de iss (RFC 9207). Quem conecta é o corretor, sem conta na vitrine; o operador não cadastra sites nem cola chaves."
+    - "Protocolo de marketplace v1 da Imobiliária Aberta (v0.10.0 ou superior, ADR-009; a recusa das versões 0.8 e 0.9 entra com a #75): a vitrine é cliente público, sem segredo, com PKCE S256, state e conferência de iss (RFC 9207). Quem conecta é o corretor, sem conta na vitrine; o operador não cadastra sites nem cola chaves."
     - "client_id = PUBLIC_URL + /oauth/client.json; redirect_uris = [PUBLIC_URL + /conectar/retorno]; scope feed.read; token_endpoint_auth_method none; imobiliaria_aberta com protocol_versions [\"1\"], capabilities [\"feed.read\"], connection_status_endpoint e region (MARKETPLACE_REGION_*). policy_uri vem de legal.privacyUrl do tema; sem ela, aviso na inicialização e /conectar indisponível."
     - "Descoberta em /.well-known/imobiliaria-aberta: client_id, connect_uri (PUBLIC_URL + /conectar) e protocol_versions. Os dois documentos são validados nos testes contra os JSON Schemas da especificação, copiados para test/fixtures/marketplace-v1/."
     - "GET /conectar não busca nem grava nada: com ?site=, só preenche o endereço e pede confirmação. O POST confere Origin contra PUBLIC_URL, tem limite por IP e teto de pedidos abertos, e exige o aceite do termo de adesão."

@@ -4,7 +4,7 @@ kind: index
 
 description: >
   Índice do blueprint vitrine-regional da Vitrine Imobiliária Aberta. A vitrine
-  lê o feed v1 público dos sites Imobiliária Aberta autorizados, guarda as
+  lê o feed v2 público dos sites Imobiliária Aberta autorizados, guarda as
   ofertas no PostgreSQL e as mostra por município, tipo e preço, levando o
   visitante ao site ou ao WhatsApp do corretor. Roda em contêineres Docker numa
   VPS: um serviço web (páginas públicas e painel), um worker (leitura dos feeds
@@ -29,14 +29,14 @@ variables:
   database: "PostgreSQL >= 17 (Compose oficial: 18, versão fixada)"
   orm: "drizzle-orm com o driver postgres (postgres.js)"
   moduleSystem: "ESM (NodeNext)"
-  feedContract: "feed v1 do Imobiliária Aberta, GET /api/marketplace/v1/offers"
-  feedContractRef: "https://github.com/angelojrp/imobiliaria-aberta/blob/develop/docs/api/marketplace-feed-v1.openapi.json"
+  feedContract: "feed v2 da Imobiliária Aberta (v0.10.0 ou superior), GET /api/marketplace/v2/offers e /lookup — ADR-009 (o código lê o v1 até a #75)"
+  feedContractRef: "https://github.com/angelojrp/imobiliaria-aberta/blob/v0.10.0/docs/api/marketplace-feed-v2.openapi.json"
   themeApiVersion: "1.0 (ADR-006)"
   services: [web, worker, migrate, db, "caddy (perfil proxy, opcional)"]
   roles: [admin, operator]
   authModes: "local (padrão) | oidc (ADR-007)"
   connectionProtocol: "protocolo de marketplace v1 da Imobiliária Aberta (OAuth 2.0, cliente público) — ADR-008"
-  connectionProtocolRef: "https://github.com/angelojrp/imobiliaria-aberta/blob/v0.8.0/docs/api/marketplace/README.md"
+  connectionProtocolRef: "https://github.com/angelojrp/imobiliaria-aberta/blob/v0.10.0/docs/api/marketplace/README.md"
   language:
     docs: "português do Brasil"
     identifiers: "inglês (código, banco, contratos, campos dos modelos de visão)"
@@ -51,6 +51,7 @@ decisions:
   - ../docs/adr/adr-006-contrato-do-tema.md
   - ../docs/adr/adr-007-autenticacao-local-ou-oidc.md
   - ../docs/adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md
+  - ../docs/adr/adr-009-leitura-pelo-feed-v2.md
 
 # ─────────────────────────────────────────────────────────────────────────────
 # DOCUMENTOS DE ESCOPO (fonte da verdade normativa)
@@ -100,6 +101,7 @@ components:
   sites_and_auth:    { issue: 4,  scopes: [backend], sections: [feed_keys, safe_fetch, auth, authorization, audit] }
   connections:       { issue: 33, scopes: [backend, tema], sections: [connections, sites], note: "ADR-008; o status e a moderação vieram com a #34" }
   feed_reading:      { issue: 5,  scopes: [backend], sections: [feed_contract, worker_queue, offers_model, places, retention] }
+  feed_v2:           { issue: 75, scopes: [backend], sections: [feed_v2], note: "ADR-009, épico #73; a busca por ids e os avisos na #94, a rota e o painel na #95" }
   search:            { issue: 6,  scopes: [backend, tema], sections: [visibility, search] }
   offer_page:        { issue: 7,  scopes: [backend, tema], sections: [offer_page, visibility] }
   seo:               { issue: 8,  scopes: [backend, tema], sections: [seo] }
