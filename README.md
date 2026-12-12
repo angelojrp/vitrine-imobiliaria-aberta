@@ -93,6 +93,23 @@ make check     # lint, tipos, testes com PostgreSQL e docs-check, como no CI
 
 O passo a passo, os alvos do `Makefile` e as armadilhas conhecidas estão no [guia de desenvolvimento](docs/desenvolvimento.md).
 
+## Dúvidas
+
+Travou na instalação ou na operação? Pergunte no [GitHub Discussions](https://github.com/angelojrp/vitrine-imobiliaria-aberta/discussions), na categoria **Dúvidas de instalação e operação**. Se a sua vitrine já está no ar, conte na categoria **Mostre a sua vitrine**.
+
+A ajuda é da comunidade, **sem prazo** nem garantia de resposta.
+
+Para pedir ajuda, informe:
+
+- o que você tentou fazer, o que esperava e o que aconteceu;
+- os passos para reproduzir;
+- a versão da imagem ou o commit;
+- o sistema operacional e as versões do Docker Engine e do Docker Compose;
+- se usa o Caddy do projeto ou outro proxy reverso;
+- os trechos de log relevantes.
+
+As mensagens são públicas. Antes de enviar, **remova chaves, senhas, tokens, o conteúdo do `.env` e dados pessoais**, também dos logs e das capturas de tela. Vulnerabilidades não vão para o Discussions: siga o [SECURITY.md](SECURITY.md).
+
 ## Manutenção
 
 Este é um projeto **mantido pela comunidade**. O mantenedor do Imobiliária Aberta cuida do contrato do feed, mas não garante suporte, prazos nem evolução desta vitrine. Contribuições são bem-vindas: leia o [guia de contribuição](CONTRIBUTING.md), abra uma issue para propor mudanças, ou procure as marcadas como `good first issue`. Vulnerabilidades seguem o [SECURITY.md](SECURITY.md).

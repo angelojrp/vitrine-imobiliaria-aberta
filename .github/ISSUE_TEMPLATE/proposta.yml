@@ -2,6 +2,10 @@ name: Propor uma melhoria
 description: Sugira uma funcionalidade ou mudança. Para mudanças grandes, abra a issue antes do código.
 labels: [enhancement]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        Dúvida de instalação ou operação? Pergunte no [GitHub Discussions](https://github.com/angelojrp/vitrine-imobiliaria-aberta/discussions).
   - type: textarea
     id: problem
     attributes:
