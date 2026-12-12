@@ -2,7 +2,7 @@
 
 Guia prático para a imagem, o Docker Compose, a configuração, o CI e a operação. Fonte normativa: [`../blueprint/blueprint-infra.yaml`](../blueprint/blueprint-infra.yaml). Leia este handbook **antes** de mexer em `Dockerfile`, `compose*.yaml`, `Caddyfile`, `Makefile`, `.github/` ou `scripts/`.
 
-> **Status:** o esqueleto (#3) implementou a imagem, o Compose, o ambiente local, os comandos e o CI. A publicação das versões e a operação seguem *planned* e são detalhadas na #11 e na #12.
+> **Status:** o esqueleto (#3) implementou a imagem, o Compose, o ambiente local, os comandos e o CI, e a #93, a publicação da imagem. Os demais artefatos da versão e a operação (#11) seguem *planned*.
 
 ---
 
@@ -109,13 +109,14 @@ O [`Makefile`](../../Makefile) é a fonte única dos comandos. A variável `RUN`
 
 ## 5. CI
 
-O workflow [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) roda em PR para `develop` e para `wip/**` (branches de épico) e em push para `develop`. O `GITHUB_TOKEN` só tem `contents: read`, e as ações são fixadas por SHA.
+O workflow [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) roda em PR para `develop` e para `wip/**` (branches de épico) em push para `develop` e nas tags `v*`. O `GITHUB_TOKEN` só tem `contents: read`, menos no job `publish`, e as ações são fixadas por SHA.
 
 | Job | Passos |
 | --- | --- |
 | `checks` | `npm ci`, `make lint`, `make typecheck`, `make docs-check` |
 | `test` | Serviço `postgres:18`, `npm ci`, `make test` (cobertura com metas) |
 | `image` | `make up` (build da imagem, migrações, web e worker saudáveis), `curl` em `/` e `/healthz`, `make clean` |
+| `publish` | Só em push, depois dos outros três: publica a imagem ([seção 6](#6-publicação-de-versões)) |
 
 Metas de cobertura ([`vitest.config.ts`](../../vitest.config.ts)): 70% de linhas, funções, instruções e ramos no geral; 90% (85% de ramos) em `src/crypto/`, `src/net/`, `src/feed/`, `src/auth/` e `src/authz/`. Os arquivos de entrada (`web.ts`, `worker.ts`, `cli.ts`) ficam fora da conta e são exercitados pelo job `image`.
 
@@ -124,9 +125,43 @@ Metas de cobertura ([`vitest.config.ts`](../../vitest.config.ts)): 70% de linhas
 
 ---
 
-## 6. Publicação de versões *(planned)*
+## 6. Publicação de versões
 
-- A imagem multiarquitetura vai para o GitHub Container Registry com as tags `1.2.3`, `1.2` e `1`.
+### Imagem
+
+O job `publish` do CI publica `ghcr.io/angelojrp/vitrine-imobiliaria-aberta` para `linux/amd64` e `linux/arm64`, só depois de `checks`, `test` e `image` passarem. Um PR, inclusive de fork, nunca publica.
+
+| Quando | Tag fixa | Tags móveis |
+| --- | --- | --- |
+| Push no `develop` | `sha-<commit completo>` | `develop` |
+| Tag `v1.2.3` do git | `1.2.3` | `1.2`, `1` e `latest` |
+| Tag de pré-lançamento, como `v1.2.3-rc.1` | `1.2.3-rc.1` | Nenhuma |
+
+- As tags saem de [`scripts/image-tags.ts`](../../scripts/image-tags.ts). Uma tag móvel não volta para trás: publicar a `1.2.4` depois da `1.3.0` só move a `1.2`.
+- Antes da `1.0.0` não existe a tag `0`, porque uma versão menor ainda pode ser incompatível.
+- As tags móveis só mudam depois de a imagem iniciar nas duas arquiteturas.
+
+**Para publicar uma versão** (mantenedor), com o CI do `develop` verde:
+
+```sh
+git fetch origin
+git tag -a v0.1.0 -m "v0.1.0" origin/develop
+git push origin v0.1.0
+```
+
+Na primeira publicação, confira nas configurações do pacote no GitHub se ele está **público**. Enquanto for privado, o `docker pull` sem login falha. Para conferir, sem login no registro:
+
+```sh
+docker logout ghcr.io
+docker pull --platform linux/amd64 ghcr.io/angelojrp/vitrine-imobiliaria-aberta:latest
+docker pull --platform linux/arm64 ghcr.io/angelojrp/vitrine-imobiliaria-aberta:latest
+```
+
+**Faça:** em produção, fixe a versão em `VITRINE_IMAGE`; use `develop` e `sha-<commit>` só para testes.
+**Não faça:** mover ou reaproveitar uma tag `v*` já publicada (corrija com uma versão nova); dar `packages: write` a outro job.
+
+### Demais artefatos *(planned)*
+
 - Cada versão publica o `compose.yaml` e o `.env.example`, com notas que têm as seções de segurança, migrações, configuração e **templates do tema que mudaram** ([ADR-006](../../docs/adr/adr-006-contrato-do-tema.md)).
 - Uma mudança incompatível da API do tema exige versão maior da vitrine.
 

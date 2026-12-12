@@ -4,7 +4,7 @@ Vitrine regional de imóveis para **desenvolvedores** que instalam, personalizam
 
 Com ela, você monta o portal imobiliário da sua cidade ou região, reunindo as ofertas dos corretores e imobiliárias que já usam o Imobiliária Aberta. Cada site continua sendo do corretor. A vitrine lê as ofertas que ele autorizou divulgar e leva o visitante de volta ao site ou ao WhatsApp dele.
 
-> **Status:** em desenvolvimento. O esqueleto da aplicação existe (página inicial, worker, migrações e CI), o painel já tem contas, papéis e auditoria, os corretores conectam os sites pelo protocolo de marketplace com a moderação do operador, e o worker lê os feeds periodicamente: as ofertas aparecem na busca por texto, município, tipo e preço, cada uma com a sua página e o contato direto ao corretor, com metadados, sitemap e robots para os buscadores. O tema padrão e o painel seguem a identidade visual do Imobiliária Aberta, com paletas prontas para quem opera a vitrine. Ainda não há versão para instalar: o guia de operação e a publicação das versões estão no épico de operação e lançamento. A hospedagem e a stack estão definidas no [ADR-001](docs/adr/adr-001-hospedagem-e-stack.md): VPS com Docker Compose, Node.js com TypeScript, Fastify, PostgreSQL (também na busca) e um worker para a leitura dos feeds. Acompanhe as [issues](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues) e veja abaixo como contribuir.
+> **Status:** em desenvolvimento. O esqueleto da aplicação existe (página inicial, worker, migrações e CI), o painel já tem contas, papéis e auditoria, os corretores conectam os sites pelo protocolo de marketplace com a moderação do operador, e o worker lê os feeds periodicamente: as ofertas aparecem na busca por texto, município, tipo e preço, cada uma com a sua página e o contato direto ao corretor, com metadados, sitemap e robots para os buscadores. O tema padrão e o painel seguem a identidade visual do Imobiliária Aberta, com paletas prontas para quem opera a vitrine. O CI publica a imagem da aplicação no GitHub Container Registry, mas ainda não há uma versão recomendada para produção: o guia de operação está no épico de operação e lançamento. A hospedagem e a stack estão definidas no [ADR-001](docs/adr/adr-001-hospedagem-e-stack.md): VPS com Docker Compose, Node.js com TypeScript, Fastify, PostgreSQL (também na busca) e um worker para a leitura dos feeds. Acompanhe as [issues](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues) e veja abaixo como contribuir.
 
 ## Para quem é
 
@@ -56,6 +56,8 @@ A vitrine roda em **contêineres Docker num servidor Linux com processo persiste
 | Rede | IPv4 público, portas 80 e 443 e domínio próprio | IPv6 também |
 
 A instalação oficial usa o Docker Compose, com a aplicação, o worker de leitura dos feeds, o PostgreSQL e, opcionalmente, o Caddy para o HTTPS automático. Quem já tem um proxy reverso (Nginx, Traefik) pode usá-lo no lugar do Caddy.
+
+A imagem fica em `ghcr.io/angelojrp/vitrine-imobiliaria-aberta`, para `linux/amd64` e `linux/arm64`. O `compose.yaml` usa a tag `latest`, que é a versão estável mais nova; em produção, fixe a versão com `VITRINE_IMAGE` no `.env`. A tag `develop` acompanha o desenvolvimento e serve só para testes. As tags estão no [handbook de infra](architecture/handbook/handbook-infra.md#6-publicação-de-versões).
 
 **Fora do suporte:** hospedagem compartilhada, plataformas serverless e funções sob demanda. Plataformas de contêiner que mantêm processos persistentes podem funcionar, mas não são testadas pelo projeto.
 

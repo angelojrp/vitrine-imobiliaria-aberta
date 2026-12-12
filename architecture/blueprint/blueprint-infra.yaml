@@ -17,7 +17,8 @@ description: >
   atualização, CI, publicação e verificação da documentação. A documentação
   descreve requisitos e não cita provedores de hospedagem pelo nome. Todas as
   seções de layout, imagem, Compose, ambiente e CI foram implementadas pelo
-  esqueleto (#3); publicação e operação seguem planned (#11, #12).
+  esqueleto (#3), e a publicação da imagem, pela #93; os demais artefatos da
+  versão e a operação (#11) seguem planned.
 
 # ─────────────────────────────────────────────────────────────────────────────
 # HOSPEDAGEM
@@ -52,7 +53,8 @@ root_layout:
     - ".nvmrc — versão do Node.js (24) para o host e o CI"
     - "package.json / package-lock.json — versões exatas"
     - "biome.json, tsconfig.json, tsconfig.build.json, vitest.config.ts, drizzle.config.ts"
-    - ".github/workflows/ — CI dos PRs (ci.yml); publicação das versões (planned: #12)"
+    - ".github/workflows/ — CI e publicação da imagem (ci.yml)"
+    - "scripts/image-tags.ts — tags da imagem publicada (image_publication)"
     - "scripts/check-docs.ts — docs-check: links relativos, âncoras e caminhos citados nos blueprints"
     - "scripts/ibge-localidades.ts — atualização de data/ibge/ (ADR-005)"
     - "docs/desenvolvimento.md — guia de desenvolvimento local"
@@ -65,9 +67,10 @@ root_layout:
 # ─────────────────────────────────────────────────────────────────────────────
 
 image:
-  status: implemented # build pela #3; publicação multiarquitetura na #12
+  status: implemented # build pela #3; publicação pela #93 (image_publication)
   rules:
-    - "Imagem OCI única, multiarquitetura (amd64 e arm64), publicada no GitHub Container Registry com tags 1.2.3, 1.2 e 1 (ADR-001, item 9). A publicação entra na #12; o CI da #3 só constrói."
+    - "Imagem OCI única, multiarquitetura (amd64 e arm64), publicada no GitHub Container Registry (ADR-001, item 9); as tags estão em image_publication."
+    - "No build multiarquitetura, os estágios deps e build rodam na arquitetura de quem constrói (o dist/ vale para as duas); prod-deps e runtime, na arquitetura de destino."
     - "Base Node.js 24 LTS slim (node:24.24.0-bookworm-slim); usuário node; só dependências de execução; sem ferramentas de build na imagem final."
     - "Mesma imagem para web (node dist/web.js), worker (node dist/worker.js) e migrate (node dist/cli.js migrate)."
     - "Sem curl na imagem: o HEALTHCHECK usa node dist/cli.js healthcheck web|worker."
@@ -172,11 +175,12 @@ local_environment:
 
 ci:
   status: implemented # #3, .github/workflows/ci.yml
-  triggers: "pull_request para develop e wip/** (branches de épico); push para develop"
+  triggers: "pull_request para develop e wip/** (branches de épico); push para develop e tags v*"
   jobs:
     checks: "npm ci, make lint, make typecheck, make docs-check"
     test: "serviço postgres:18, npm ci, make test"
     image: "make up, curl em / e /healthz, make clean"
+    publish: "só em push, depois de checks, test e image; ver image_publication"
   coverage: "70% global (linhas, funções, instruções, ramos); 90% (ramos 85%) em src/crypto/, src/net/, src/feed/, src/auth/ e src/authz/; entradas web.ts, worker.ts e cli.ts fora da conta"
   on_pull_request_to_develop:
     - "lint e formatação (Biome)"
@@ -190,8 +194,24 @@ ci:
     - "Ações do GitHub fixadas por SHA; permissões do GITHUB_TOKEN mínimas por job."
     - "Dependências atualizadas por PR automático, com o CI verde."
 
+image_publication:
+  status: implemented # #93, job publish do .github/workflows/ci.yml
+  repository: ghcr.io/angelojrp/vitrine-imobiliaria-aberta
+  platforms: [linux/amd64, linux/arm64]
+  tags:
+    push_develop: "sha-<commit completo> (fixa) e develop (móvel)"
+    git_tag_vX_Y_Z: "X.Y.Z (fixa), X.Y, X e latest (móveis); sem a tag 0 antes da 1.0.0"
+    git_tag_prerelease: "vX.Y.Z-rc.1 publica só X.Y.Z-rc.1"
+  rules:
+    - "Publica só em push no develop e nas tags v*, depois de checks, test e image passarem. PR, inclusive de fork, nunca publica."
+    - "Só o job publish tem packages: write; os demais ficam com contents: read."
+    - "As tags são calculadas por scripts/image-tags.ts. Uma tag móvel não volta para trás: develop só aponta para o último commit da branch, e X.Y, X e latest, para a maior versão de cada faixa."
+    - "A tag fixa é publicada primeiro; as móveis só mudam depois de a imagem iniciar nas duas arquiteturas."
+    - "Uma tag do git fora de vX.Y.Z (ou vX.Y.Z-sufixo) falha o job e não publica nada."
+    - "O mantenedor cria a tag da versão e mantém o pacote público, para o docker pull funcionar sem login."
+
 release:
-  status: planned # ferramenta definida na #12
+  status: planned # épico #30; a imagem já é publicada (image_publication)
   rules:
     - "Commits e títulos de PR no padrão tipo(escopo): descrição, como já usado no repositório."
     - "Cada versão publica a imagem multiarquitetura, o compose.yaml e o .env.example, e notas com as seções de segurança, migrações, configuração e templates do tema que mudaram (ADR-006)."
