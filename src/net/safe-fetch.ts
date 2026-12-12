@@ -3,13 +3,15 @@ import { lookup as dnsLookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { Agent, type Dispatcher, request } from "undici";
 import { isBlockedAddress, stripBrackets } from "./addresses.js";
+import { acceptsSiteScheme } from "./site-url.js";
 
 /**
  * Cliente HTTP seguro (ADR-001, item 6; ADR-008, item 9): o único caminho para falar
  * com um site de terceiros (metadados da instalação, troca do código, revogação e
  * leitura do feed).
  *
- * - Só `https:`, sem credenciais na URL e sem seguir redirecionamentos.
+ * - Só `https:` (no modo local, também `http:` de um host local: site-url.ts), sem
+ *   credenciais na URL e sem seguir redirecionamentos.
  * - O `lookup` do Agent resolve o nome, recusa endereços bloqueados e entrega ao
  *   socket só os endereços conferidos: validar e conectar no mesmo passo evita a
  *   troca de DNS entre a conferência e a conexão. IP literal na URL é conferido antes
@@ -71,7 +73,10 @@ export type SafeFetch = (request: SafeRequest) => Promise<SafeResponse>;
 export type Resolver = (hostname: string) => Promise<LookupAddress[]>;
 
 export interface SafeFetchOptions {
-  /** Libera endereços privados: só desenvolvimento e testes (FEED_ALLOW_PRIVATE). */
+  /**
+   * Modo local (FEED_ALLOW_PRIVATE): libera endereços privados e `http:` de hosts locais.
+   * Só desenvolvimento, testes e avaliação (ADR-010).
+   */
   allowPrivate?: boolean;
   /** Dispatcher do undici; por padrão, um Agent com o lookup conferido. Testes passam um MockAgent. */
   dispatcher?: Dispatcher;
@@ -160,14 +165,14 @@ function toSafeError(err: unknown, signal: AbortSignal): SafeFetchError {
   return new SafeFetchError("network");
 }
 
-function parseTarget(raw: string | URL): URL {
+function parseTarget(raw: string | URL, localMode: boolean): URL {
   let url: URL;
   try {
     url = new URL(raw);
   } catch {
     throw new SafeFetchError("invalid_url");
   }
-  if (url.protocol !== "https:") throw new SafeFetchError("not_https");
+  if (!acceptsSiteScheme(url, localMode)) throw new SafeFetchError("not_https");
   if (url.username || url.password || !url.hostname) throw new SafeFetchError("invalid_url");
   return url;
 }
@@ -214,7 +219,7 @@ export function createSafeFetch(options: SafeFetchOptions = {}): SafeFetch {
     });
 
   return async (req) => {
-    const url = parseTarget(req.url);
+    const url = parseTarget(req.url, allowPrivate);
     const host = stripBrackets(url.hostname);
     if (isIP(host) !== 0 && !allowPrivate && isBlockedAddress(host)) {
       throw new SafeFetchError("blocked_address");

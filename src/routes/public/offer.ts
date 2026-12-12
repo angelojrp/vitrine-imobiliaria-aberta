@@ -53,6 +53,7 @@ export async function offerRoutes(app: FastifyInstance, options: OfferRouteOptio
     if (row.slug !== request.params.slug) {
       return reply.redirect(`/imovel/${encodeURIComponent(row.slug)}`, 301);
     }
+    const context = pageContext(path);
     const offer = buildOfferView({
       payload: row.payload,
       advertiser: row.advertiser,
@@ -60,12 +61,13 @@ export async function offerRoutes(app: FastifyInstance, options: OfferRouteOptio
       sourceUpdatedAt: row.sourceUpdatedAt,
       type: row.type,
       city: row.city,
+      localMode: context.localMode ?? false,
     });
     // Payload sem o mínimo para exibir: tratado como oferta que não existe.
     if (!offer) return reply.callNotFound();
     const html = await engine.renderFile(
       "offer",
-      buildOfferPage(pageContext(path), offer, row.sourceUpdatedAt),
+      buildOfferPage(context, offer, row.sourceUpdatedAt),
     );
     return reply.type("text/html; charset=utf-8").send(html);
   });

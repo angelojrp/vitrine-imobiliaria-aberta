@@ -96,6 +96,7 @@ async function lookUp(
       siteBaseUrl: claim.baseUrl,
       maxOfferBytes: deps.limits.maxOfferBytes,
       now,
+      localMode: deps.localMode ?? false,
     });
     for (const { offerId, reason } of checked.rejected) {
       deps.log.warn({ siteId: claim.id, offerId, reason }, "oferta do feed recusada");

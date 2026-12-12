@@ -240,6 +240,24 @@ describe("loadConfig", () => {
       FEED_ALLOW_PRIVATE: "true",
     });
     expect(local.feedAllowPrivate).toBe(true);
+    expect(
+      loadConfig({ ...base, PUBLIC_URL: "http://[::1]:3000", FEED_ALLOW_PRIVATE: "true" })
+        .feedAllowPrivate,
+    ).toBe(true);
+  });
+
+  it.each([
+    "https://vitrine.example.com",
+    "https://localhost.example.com",
+    "https://vitrine.test.example.com",
+    "https://meulocalhost",
+    "https://192.168.0.10",
+    "https://203.0.113.7",
+  ])("com PUBLIC_URL pública (%s), o modo local não inicia", (publicUrl) => {
+    expect(loadConfig({ ...base, PUBLIC_URL: publicUrl }).feedAllowPrivate).toBe(false);
+    expect(problemsOf({ ...base, PUBLIC_URL: publicUrl, FEED_ALLOW_PRIVATE: "true" })).toEqual([
+      "FEED_ALLOW_PRIVATE: só em desenvolvimento e testes (PUBLIC_URL em localhost ou .test)",
+    ]);
   });
 
   it("lê os limites do feed com unidade e recusa fora da faixa sem ecoar o valor", () => {

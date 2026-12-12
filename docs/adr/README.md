@@ -13,6 +13,7 @@ Cada ADR registra uma decisão com contexto, decisão, alternativas consideradas
 | [ADR-007](adr-007-autenticacao-local-ou-oidc.md) | Autenticação do painel: local ou OIDC (substitui a alternativa F do ADR-002) | Aceito |
 | [ADR-008](adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md) | Conexão dos sites pelo protocolo de marketplace v1 (ajusta os itens 4 a 6 do ADR-001, as permissões do ADR-002 e os itens 1 e 2 do ADR-003) | Aceito |
 | [ADR-009](adr-009-leitura-pelo-feed-v2.md) | Leitura dos sites pelo feed v2 (ajusta os itens 3 e 4 do ADR-001, os itens 1 a 3 do ADR-003 e os itens 1 e 3 do ADR-008) | Aceito |
+| [ADR-010](adr-010-sites-locais-por-http.md) | Sites locais por http num ambiente de avaliação (ajusta o item 6 do ADR-001, o item 1 do ADR-004 e os itens 1 e 9 do ADR-008) | Aceito |
 
 Para propor uma decisão, copie o [modelo](_ADR-TEMPLATE.md), use o próximo número livre e abra um PR.
 

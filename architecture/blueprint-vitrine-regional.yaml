@@ -52,6 +52,7 @@ decisions:
   - ../docs/adr/adr-007-autenticacao-local-ou-oidc.md
   - ../docs/adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md
   - ../docs/adr/adr-009-leitura-pelo-feed-v2.md
+  - ../docs/adr/adr-010-sites-locais-por-http.md
 
 # ─────────────────────────────────────────────────────────────────────────────
 # DOCUMENTOS DE ESCOPO (fonte da verdade normativa)

@@ -55,8 +55,9 @@ export function buildHomeView(context: HomeContext): HomeTemplateData {
   const page = buildPageView(context, context.home.title, context.home.intro);
   const offers = context.offers ?? { types: [], recent: [], featured: [] };
   const featured =
-    offers.featured.map(buildOfferCard).find((card) => card !== null && card.photo !== null) ??
-    null;
+    offers.featured
+      .map((row) => buildOfferCard(row, context.localMode))
+      .find((card) => card !== null && card.photo !== null) ?? null;
   return {
     page,
     home: {
@@ -75,7 +76,7 @@ export function buildHomeView(context: HomeContext): HomeTemplateData {
         url: `/busca?tipo=${typeSlug(entry.type)}`,
         offerCount: entry.offerCount,
       })),
-      recentOffers: buildOfferCards(offers.recent),
+      recentOffers: buildOfferCards(offers.recent, context.localMode),
       featured,
     },
   };

@@ -128,7 +128,8 @@ async function readSiteCommand(target: string | undefined): Promise<number> {
     return 2;
   }
   const config = loadConfig();
-  if (config.feedAllowPrivate) log.warn("FEED_ALLOW_PRIVATE=true: endereços privados liberados");
+  if (config.feedAllowPrivate)
+    log.warn("FEED_ALLOW_PRIVATE=true: endereços privados e sites locais por http liberados");
   const database = createDatabase(config.databaseUrl, { max: 2 });
   try {
     const siteId = await findSiteId(database.db, target);
@@ -143,6 +144,7 @@ async function readSiteCommand(target: string | undefined): Promise<number> {
         safeFetch: createSafeFetch({ allowPrivate: config.feedAllowPrivate }),
         limits: config.feed,
         readIntervalMs: config.queue.readIntervalMs,
+        localMode: config.feedAllowPrivate,
         log,
       },
       siteId,

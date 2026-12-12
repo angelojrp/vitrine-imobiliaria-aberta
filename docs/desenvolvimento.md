@@ -90,6 +90,12 @@ make up
 
 Sem eles, `/conectar` diz que a conexão está indisponível e o log do `web` lista o que falta.
 
+### Sites locais por `http`
+
+Com `FEED_ALLOW_PRIVATE=true` no `.env`, a vitrine aceita sites da própria máquina por `http`, sem certificado ([ADR-010](adr/adr-010-sites-locais-por-http.md)). Vale para `localhost`, `127.0.0.1`, `*.localhost` e `*.test`, em qualquer porta. Escreva o `http://` no endereço: sem ele, `/conectar` supõe `https`. Enquanto o modo estiver ligado, o painel mostra um aviso.
+
+O nome precisa levar ao site tanto no navegador quanto nos contêineres `web` e `worker`. Dentro do contêiner, `localhost` é o próprio contêiner. Para um site que roda em outro contêiner, use um nome `.test` como apelido de rede no Compose e o mesmo nome no `/etc/hosts` da máquina, com a mesma porta nos dois lados.
+
 ### Teste manual com uma instalação real
 
 Uma instalação real da Imobiliária Aberta (v0.10.0 ou superior, com o feed v2; `/conectar` recusa as anteriores) só conversa com a vitrine por `https` público, nos dois sentidos: ela busca o documento do cliente da vitrine (`/oauth/client.json`) pela internet e recusa endereços privados fora dos dublês de teste dela. Por isso o teste de ponta a ponta usa um **túnel `https`**, qualquer serviço que publique um endereço `https` público para uma porta local.
