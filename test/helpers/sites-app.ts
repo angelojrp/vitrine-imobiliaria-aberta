@@ -141,7 +141,7 @@ export async function connectSite(
         authorization_endpoint: `${origin}/oauth/authorize`,
         token_endpoint: `${origin}/oauth/token`,
         revocation_endpoint: `${origin}/oauth/revoke`,
-        feed_endpoint: `${origin}/api/marketplace/v1/offers`,
+        feed_endpoint: `${origin}/api/marketplace/v2/offers`,
       } as InstallationMetadata,
       key,
       connectionToken,

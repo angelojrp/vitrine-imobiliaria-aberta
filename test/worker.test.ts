@@ -74,7 +74,7 @@ describe("worker", () => {
       authorization_endpoint: "https://imobiliaria.test/oauth/authorize",
       token_endpoint: "https://imobiliaria.test/oauth/token",
       revocation_endpoint: "https://imobiliaria.test/oauth/revoke",
-      feed_endpoint: "https://imobiliaria.test/api/marketplace/v1/offers",
+      feed_endpoint: "https://imobiliaria.test/api/marketplace/v2/offers",
     };
     const request = (sessionToken: string) => ({
       sessionToken,

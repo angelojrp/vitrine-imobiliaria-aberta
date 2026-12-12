@@ -29,7 +29,7 @@ variables:
   database: "PostgreSQL >= 17 (Compose oficial: 18, versão fixada)"
   orm: "drizzle-orm com o driver postgres (postgres.js)"
   moduleSystem: "ESM (NodeNext)"
-  feedContract: "feed v2 da Imobiliária Aberta (v0.10.0 ou superior), GET /api/marketplace/v2/offers e /lookup — ADR-009 (o código lê o v1 até a #75)"
+  feedContract: "feed v2 da Imobiliária Aberta (v0.10.0 ou superior), GET /api/marketplace/v2/offers e /lookup — ADR-009"
   feedContractRef: "https://github.com/angelojrp/imobiliaria-aberta/blob/v0.10.0/docs/api/marketplace-feed-v2.openapi.json"
   themeApiVersion: "1.0 (ADR-006)"
   services: [web, worker, migrate, db, "caddy (perfil proxy, opcional)"]

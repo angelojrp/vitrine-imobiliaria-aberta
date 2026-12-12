@@ -117,13 +117,19 @@
           "contains": {
             "const": "feed.read"
           },
-          "description": "O que o marketplace implementa. Na versão 1, precisa conter \"feed.read\"; capacidades desconhecidas são ignoradas."
+          "description": "O que o marketplace implementa. Na versão 1, precisa conter \"feed.read\"; \"feed.notify\" pede o aviso de mudança no webhook_endpoint. Capacidades desconhecidas são ignoradas."
         },
         "connection_status_endpoint": {
           "type": "string",
           "pattern": "^https://[^\\s]+$",
           "maxLength": 2000,
           "description": "Endpoint de status da conexão (GET com Authorization: Bearer <connection_token>), na origem do client_id."
+        },
+        "webhook_endpoint": {
+          "type": "string",
+          "pattern": "^https://[^\\s]+$",
+          "maxLength": 2000,
+          "description": "Endereço que recebe o aviso de mudança (POST com Authorization: Bearer <connection_token>), na origem do client_id. A instalação só avisa se capabilities também contiver \"feed.notify\"."
         },
         "region": {
           "type": "object",

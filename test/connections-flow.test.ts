@@ -124,7 +124,7 @@ describe("conexão pelo protocolo v1 (instalação simulada)", () => {
       keyLast4: key.slice(-4),
       keyVersion: 1,
       connectionTokenHash: sha256Hex(connectionToken),
-      feedEndpoint: `${INSTALLATION_ORIGIN}/api/marketplace/v1/offers`,
+      feedEndpoint: `${INSTALLATION_ORIGIN}/api/marketplace/v2/offers`,
       revocationEndpoint: `${INSTALLATION_ORIGIN}/oauth/revoke`,
       termsVersion: TERMS_VERSION,
       reconnectedAt: null,
@@ -406,7 +406,9 @@ describe("recusas de /conectar", () => {
   });
 
   const NO_METADATA =
-    "Este site não usa a Imobiliária Aberta, ou usa uma versão anterior à 0.8.0, que ainda não conecta a marketplaces. Peça ao responsável pelo site para atualizar.";
+    "Este site não usa a Imobiliária Aberta, ou usa uma versão antiga, que ainda não conecta a marketplaces. Peça ao responsável pelo site para atualizar para a versão 0.10.0 ou mais nova.";
+  const OUTDATED_FEED =
+    "Este site usa uma versão da Imobiliária Aberta anterior à 0.10.0, com um formato de ofertas que a vitrine não lê. Peça ao responsável pelo site para atualizar e conecte de novo.";
   const INCOMPATIBLE = "A versão do protocolo deste site não é compatível com a vitrine.";
   const INVALID = "O site respondeu com dados de conexão inválidos.";
   const UNREACHABLE = "Não foi possível acessar o site com segurança.";
@@ -429,6 +431,20 @@ describe("recusas de /conectar", () => {
         data: { ...m, imobiliaria_aberta: undefined },
       }),
       NO_METADATA,
+    ],
+    [
+      "feed_endpoint do feed v1 (Imobiliária Aberta 0.8 e 0.9)",
+      (m: Record<string, unknown>) => ({
+        statusCode: 200,
+        data: {
+          ...m,
+          imobiliaria_aberta: {
+            protocol_versions: ["1"],
+            feed_endpoint: `${INSTALLATION_ORIGIN}/api/marketplace/v1/offers`,
+          },
+        },
+      }),
+      OUTDATED_FEED,
     ],
     [
       'protocol_versions sem "1"',

@@ -120,7 +120,7 @@ export const PURPOSE_LABELS: Readonly<Record<string, string>> = {
   rent: "Aluguel",
 };
 
-/** Condições do feed v1; uma condição de MINOR novo que não está aqui não aparece. */
+/** Condições do feed; uma condição de MINOR novo que não está aqui não aparece. */
 const CONDITION_LABELS: Readonly<Record<string, string>> = {
   acceptsFinancing: "Aceita financiamento",
   acceptsFgts: "Aceita FGTS",

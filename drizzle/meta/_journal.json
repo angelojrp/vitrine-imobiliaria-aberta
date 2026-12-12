@@ -64,6 +64,13 @@
       "when": 1796955943220,
       "tag": "0008_leituras",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797083114013,
+      "tag": "0009_feed_v2_passadas",
+      "breakpoints": true
     }
   ]
 }

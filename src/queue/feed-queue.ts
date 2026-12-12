@@ -10,11 +10,14 @@ import {
  * Fila de leitura dos feeds no worker (ADR-001, item 4; #5). A fila é a própria tabela
  * site_connections: o pool reivindica as conexões vencidas (`claimDueSites`, com
  * `FOR UPDATE SKIP LOCKED` e concessão) e lê até `concurrency` sites ao mesmo tempo,
- * cada um por uma só leitura.
+ * cada um por uma só leitura, que pede as páginas do feed em sequência (ADR-009).
  *
  * A tarefa do ciclo do worker só chama `fill()`: as leituras correm fora do ciclo,
- * para uma leitura lenta (até FEED_TIMEOUT) não atrasar o batimento, a limpeza nem as
+ * para uma leitura lenta (até 10 minutos) não atrasar o batimento, a limpeza nem as
  * revogações. Quando uma leitura termina, o pool reivindica a próxima na hora.
+ *
+ * No encerramento, cada leitura termina o pedido em andamento e para antes do seguinte:
+ * libera a concessão e continua vencida na fila, sem contar falha.
  */
 
 export interface FeedQueueLog {
@@ -24,7 +27,7 @@ export interface FeedQueueLog {
 }
 
 export interface FeedQueueOptions {
-  deps: FeedReadDependencies;
+  deps: Omit<FeedReadDependencies, "signal">;
   /** Leituras simultâneas (FEED_CONCURRENCY). */
   concurrency: number;
   log: FeedQueueLog;
@@ -39,12 +42,14 @@ export interface FeedQueue {
   inFlight: () => number;
   /** Espera as leituras em andamento e as que elas puxarem, até a fila esvaziar. */
   idle: () => Promise<void>;
-  /** Para de reivindicar e espera as leituras em andamento. */
+  /** Para de reivindicar, avisa as leituras em andamento e espera cada uma parar. */
   stop: () => Promise<void>;
 }
 
 export function createFeedQueue(options: FeedQueueOptions): FeedQueue {
-  const { deps, concurrency, log } = options;
+  const { concurrency, log } = options;
+  const shutdown = new AbortController();
+  const deps: FeedReadDependencies = { ...options.deps, signal: shutdown.signal };
   const running = new Set<Promise<void>>();
   let stopping = false;
   let filling: Promise<void> | null = null;
@@ -105,6 +110,7 @@ export function createFeedQueue(options: FeedQueueOptions): FeedQueue {
     idle,
     stop: async () => {
       stopping = true;
+      shutdown.abort();
       await idle();
     },
   };

@@ -44,7 +44,7 @@ export function statusFromSlug(slug: unknown): ConnectionStatus | null {
   return STATUS_ORDER.find((status) => STATUS_SLUGS[status] === slug) ?? null;
 }
 
-/** Nome do anunciante, se o feed já o trouxe (o advertiser é validado pelo contrato v1 na leitura, #44). */
+/** Nome do anunciante, se o feed já o trouxe (o advertiser é validado pelo contrato do feed na leitura, #44). */
 function advertiserName(advertiser: unknown): string | null {
   if (!advertiser || typeof advertiser !== "object") return null;
   const name = (advertiser as { name?: unknown }).name;
@@ -152,6 +152,11 @@ export interface SiteDetailView extends SiteRowView {
   offersShown: boolean;
   /** Aprovada, mas sem leitura bem-sucedida há mais que SITE_STALE_AFTER: ofertas escondidas. */
   stale: boolean;
+  /**
+   * Aprovada e com ofertas já gravadas, mas sem nenhuma passada completa ainda: as páginas
+   * são gravadas uma a uma, e as ofertas só aparecem depois da última (ADR-009, item 4).
+   */
+  awaitingFirstRead: boolean;
   keyHint: string | null;
   keyState: "active" | "revocation_pending" | "revoked" | "revocation_failed";
   revocationAttempts: number;
@@ -179,13 +184,16 @@ export function siteDetail(site: SiteDetail, now: Date, staleAfterMs: number): S
   const leased = site.leaseUntil !== null && site.leaseUntil.getTime() > now.getTime();
   const fresh =
     site.lastSuccessAt !== null && site.lastSuccessAt.getTime() > now.getTime() - staleAfterMs;
-  const stale = offersVisible(site.status) && site.offerCount > 0 && !fresh;
+  const hidden = offersVisible(site.status) && site.offerCount > 0 && !fresh;
+  const awaitingFirstRead = hidden && site.lastSuccessAt === null;
+  const stale = hidden && !awaitingFirstRead;
   return {
     ...siteRow(site, now),
     origin: site.baseUrl,
     statusMessage: site.statusMessage,
-    offersShown: offersVisible(site.status) && !stale,
+    offersShown: offersVisible(site.status) && !hidden,
     stale,
+    awaitingFirstRead,
     keyHint: site.hasKey && site.keyLast4 ? `…${site.keyLast4}` : null,
     keyState,
     revocationAttempts: site.revocationAttempts,
@@ -211,6 +219,7 @@ const READ_RESULT_LABELS: Readonly<Record<string, string>> = {
   partial: "Sucesso com ofertas recusadas",
   unauthorized: "Chave recusada (conexão encerrada)",
   discarded: "Descartada",
+  interrupted: "Interrompida pelo encerramento do worker",
 };
 
 export interface ReadEntryView {
@@ -220,6 +229,8 @@ export interface ReadEntryView {
   resultLabel: string;
   success: boolean;
   httpStatus: number | null;
+  /** Páginas lidas (ex.: "3 páginas"); null no histórico de antes do feed v2. */
+  pages: string | null;
   offersSeen: number | null;
   offersUpserted: number | null;
   offersRemoved: number | null;
@@ -246,6 +257,8 @@ export function readEntryView(entry: ReadEntry): ReadEntryView {
     resultLabel: READ_RESULT_LABELS[entry.result] ?? "Falha",
     success: entry.result === "ok" || entry.result === "partial",
     httpStatus: entry.httpStatus,
+    pages:
+      entry.pages === null ? null : `${entry.pages} ${entry.pages === 1 ? "página" : "páginas"}`,
     offersSeen: entry.offersSeen,
     offersUpserted: entry.offersUpserted,
     offersRemoved: entry.offersRemoved,

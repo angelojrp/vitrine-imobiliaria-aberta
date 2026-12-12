@@ -38,7 +38,7 @@ describe("loadConfig", () => {
       masterKeyActive: "k1",
       feedAllowPrivate: false,
       feed: { timeoutMs: 30_000, maxResponseBytes: 20 * 1024 * 1024, maxOfferBytes: 256 * 1024 },
-      queue: { readIntervalMs: 30 * 60_000, concurrency: 4 },
+      queue: { readIntervalMs: 4 * 3_600_000, concurrency: 4 },
       retention: {
         siteStaleAfterMs: 72 * 3_600_000,
         siteStaleRetireAfterMs: 30 * 24 * 3_600_000,
@@ -52,6 +52,24 @@ describe("loadConfig", () => {
       authMode: "local",
       auditRetentionDays: 365,
     });
+  });
+
+  it("FEED_READ_INTERVAL vai de 1 minuto a 6 horas", () => {
+    for (const [value, ms] of [
+      ["1m", 60_000],
+      ["30m", 30 * 60_000],
+      ["6h", 6 * 3_600_000],
+    ] as const) {
+      expect(loadConfig({ ...base, FEED_READ_INTERVAL: value }).queue.readIntervalMs).toBe(ms);
+    }
+    for (const value of ["59s", "361m", "24h", "4"]) {
+      expect(problemsOf({ ...base, FEED_READ_INTERVAL: value })).toContain(
+        "FEED_READ_INTERVAL: use de 1m a 6h (ex.: 4h)",
+      );
+    }
+    expect(problemsOf({ ...base, FEED_READ_INTERVAL: "6h", SITE_STALE_AFTER: "11h" })).toContain(
+      "SITE_STALE_AFTER: use pelo menos o dobro de FEED_READ_INTERVAL",
+    );
   });
 
   it("AUTH_MODE aceita só local; oidc entra na #32", () => {

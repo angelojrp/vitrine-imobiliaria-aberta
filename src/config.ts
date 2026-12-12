@@ -95,16 +95,16 @@ export interface Config {
 export type AuthMode = "local";
 
 export interface FeedLimits {
-  /** Prazo da leitura (conexão e resposta), em milissegundos (FEED_TIMEOUT, padrão 30s). */
+  /** Prazo de cada pedido ao feed (conexão e resposta), em milissegundos (FEED_TIMEOUT, padrão 30s). */
   timeoutMs: number;
-  /** Tamanho máximo da resposta do feed, em bytes (FEED_MAX_RESPONSE_BYTES, padrão 20MB). */
+  /** Tamanho máximo de cada resposta do feed, em bytes (FEED_MAX_RESPONSE_BYTES, padrão 20MB). */
   maxResponseBytes: number;
   /** Tamanho máximo de uma oferta, em bytes (FEED_MAX_OFFER_BYTES, padrão 256KB). */
   maxOfferBytes: number;
 }
 
 export interface QueueConfig {
-  /** Intervalo entre leituras de cada site (FEED_READ_INTERVAL, padrão 30m). */
+  /** Intervalo entre leituras completas de cada site (FEED_READ_INTERVAL, padrão 4h). */
   readIntervalMs: number;
   /** Leituras simultâneas por worker (FEED_CONCURRENCY, padrão 4). */
   concurrency: number;
@@ -336,7 +336,7 @@ function readQueue(env: Env, problems: string[]): QueueConfig {
       "FEED_READ_INTERVAL",
       env.FEED_READ_INTERVAL,
       parseDuration,
-      { fallback: 30 * 60_000, min: 60_000, max: DAY_MS, hint: "use de 1m a 24h (ex.: 30m)" },
+      { fallback: 4 * HOUR_MS, min: 60_000, max: 6 * HOUR_MS, hint: "use de 1m a 6h (ex.: 4h)" },
       problems,
     ),
     concurrency: env.FEED_CONCURRENCY ?? 4,
