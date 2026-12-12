@@ -1,6 +1,8 @@
 # CI: lint, tipos, docs-check, testes com PostgreSQL real e build da imagem com o teste
-# de fumaça do Compose. Em PR, monta e confere a imagem de demonstração, sem publicar. Em push no develop e nas tags v*, depois de tudo passar, o job
-# `publish` publica a imagem no GHCR. Os jobs chamam os mesmos alvos do Makefile que o
+# de fumaça do Compose. Em PR, monta e confere a imagem de demonstração em amd64 e arm64,
+# sem publicar. Em push no develop e nas tags v*, depois de tudo passar, o job `publish`
+# publica a imagem no GHCR; em seguida, `demo-build` e `demo-publish` publicam a de
+# demonstração, com as mesmas tags. Os jobs chamam os mesmos alvos do Makefile que o
 # desenvolvedor usa; `RUN=` roda os comandos direto no Node.js do job.
 name: CI
 
@@ -96,15 +98,22 @@ jobs:
         run: make clean
 
   demo:
-    name: Imagem de demonstração
+    name: Imagem de demonstração (${{ matrix.arch }})
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
+    # Cada arquitetura no próprio runner: a montagem inicia o MariaDB, que falha sob QEMU.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Monta a imagem (amd64), com as três imobiliárias conectadas
+      - name: Monta a imagem, com as três imobiliárias conectadas
         run: make demo
       - name: Sobe a demonstração e confere as ofertas dos três anunciantes
         run: make demo-check
@@ -124,6 +133,9 @@ jobs:
     permissions:
       contents: read
       packages: write
+    outputs:
+      tag: ${{ steps.fixed.outputs.tag }}
+      digest: ${{ steps.build.outputs.digest }}
     env:
       IMAGE: ghcr.io/angelojrp/vitrine-imobiliaria-aberta
     steps:
@@ -178,4 +190,111 @@ jobs:
           tags="$(node scripts/image-tags.ts moving)"
           for tag in $tags; do
             docker buildx imagetools create --tag "$IMAGE:$tag" "$IMAGE@$DIGEST"
+          done
+
+  # A demonstração vem depois da imagem de produção e parte dela, pelo digest. Uma falha
+  # daqui em diante não desfaz nada do que o job `publish` já publicou.
+  demo-build:
+    name: Monta, confere e envia a demonstração (${{ matrix.arch }})
+    needs: [publish]
+    if: github.event_name == 'push' && github.repository == 'angelojrp/vitrine-imobiliaria-aberta'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    # Cada arquitetura preenche só a sua saída.
+    outputs:
+      amd64: ${{ steps.digest.outputs.amd64 }}
+      arm64: ${{ steps.digest.outputs.arm64 }}
+    env:
+      IMAGE: ghcr.io/angelojrp/vitrine-imobiliaria-aberta-demo
+      VITRINE_IMAGE: ghcr.io/angelojrp/vitrine-imobiliaria-aberta@${{ needs.publish.outputs.digest }}
+      DEMO_IMAGE: vitrine-imobiliaria-aberta-demo:ci
+      LABELS: |
+        org.opencontainers.image.title=Vitrine Imobiliária Aberta - demonstração
+        org.opencontainers.image.source=https://github.com/angelojrp/vitrine-imobiliaria-aberta
+        org.opencontainers.image.version=${{ needs.publish.outputs.tag }}
+        org.opencontainers.image.revision=${{ github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Monta a imagem, com as três imobiliárias conectadas
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: demo
+          load: true
+          tags: ${{ env.DEMO_IMAGE }}
+          build-args: VITRINE_IMAGE=${{ env.VITRINE_IMAGE }}
+          labels: ${{ env.LABELS }}
+      - name: Sobe a demonstração e confere as ofertas dos três anunciantes
+        run: make demo-check
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # As camadas são as que acabaram de ser conferidas: saem do cache deste builder. Vai
+      # sem tag; quem dá as tags é o `demo-publish`, com as duas arquiteturas prontas.
+      - name: Envia a imagem conferida, sem tag
+        id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: demo
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          build-args: VITRINE_IMAGE=${{ env.VITRINE_IMAGE }}
+          labels: ${{ env.LABELS }}
+      - name: Digest desta arquitetura
+        id: digest
+        env:
+          ARCH: ${{ matrix.arch }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: echo "$ARCH=$DIGEST" >> "$GITHUB_OUTPUT"
+
+  demo-publish:
+    name: Publica as tags da demonstração
+    needs: [publish, demo-build]
+    if: github.event_name == 'push' && github.repository == 'angelojrp/vitrine-imobiliaria-aberta'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Uma por vez, como no job publish, para as tags móveis não voltarem.
+    concurrency:
+      group: publish-demo-image
+      queue: max
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/angelojrp/vitrine-imobiliaria-aberta-demo
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Tag fixa e, por último, as tags móveis
+        env:
+          TAG: ${{ needs.publish.outputs.tag }}
+          AMD64: ${{ needs.demo-build.outputs.amd64 }}
+          ARM64: ${{ needs.demo-build.outputs.arm64 }}
+        run: |
+          moving="$(node scripts/image-tags.ts moving)"
+          for tag in "$TAG" $moving; do
+            docker buildx imagetools create --tag "$IMAGE:$tag" \
+              "$IMAGE@${AMD64:?sem digest}" "$IMAGE@${ARM64:?sem digest}"
           done

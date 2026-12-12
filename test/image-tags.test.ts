@@ -60,30 +60,66 @@ it("lê a saída do git ls-remote", () => {
   ]);
 });
 
-describe("job publish do CI", () => {
+describe("publicação no CI", () => {
   const workflow = parse(
     readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8"),
   );
 
+  const { checks, test, image, demo, publish, ...demoJobs } = workflow.jobs;
+  const demoBuild = demoJobs["demo-build"];
+  const demoPublish = demoJobs["demo-publish"];
+  const steps = (job: { steps: { name?: string; uses?: string; run?: string }[] }) =>
+    job.steps.map(({ name, uses, run }) => name ?? uses ?? run ?? "");
+
   it("só roda em push e depois de todos os outros jobs que rodam em push", () => {
-    const { publish, demo, ...others } = workflow.jobs;
+    expect(checks && test && image).toBeTruthy();
+    expect(Object.keys(demoJobs).sort()).toEqual(["demo-build", "demo-publish"]);
     expect(demo.if).toBe("github.event_name == 'pull_request'");
     expect(publish.if).toContain("github.event_name == 'push' &&");
-    expect([...publish.needs].sort()).toEqual(Object.keys(others).sort());
+    expect([...publish.needs].sort()).toEqual(["checks", "image", "test"]);
     expect(workflow.on.push).toEqual({ branches: ["develop"], tags: ["v*"] });
     expect(Object.keys(workflow.on).sort()).toEqual(["pull_request", "push"]);
   });
 
   it("publica uma execução por vez, sem descartar as que esperam", () => {
-    expect(workflow.jobs.publish.concurrency).toEqual({ group: "publish-image", queue: "max" });
+    expect(publish.concurrency).toEqual({ group: "publish-image", queue: "max" });
+    expect(demoPublish.concurrency).toEqual({ group: "publish-demo-image", queue: "max" });
   });
 
-  it("é o único com permissão de escrita", () => {
+  it("só os jobs de publicação, que nunca rodam em PR, têm permissão de escrita", () => {
     expect(workflow.permissions).toEqual({ contents: "read" });
-    for (const [name, job] of Object.entries<{ permissions?: object }>(workflow.jobs)) {
+    const publishing = ["publish", "demo-build", "demo-publish"];
+    for (const [name, job] of Object.entries<{ if?: string; permissions?: object }>(
+      workflow.jobs,
+    )) {
       expect(job.permissions, name).toEqual(
-        name === "publish" ? { contents: "read", packages: "write" } : undefined,
+        publishing.includes(name) ? { contents: "read", packages: "write" } : undefined,
       );
+      if (publishing.includes(name)) expect(job.if, name).toBe(publish.if);
     }
+  });
+
+  it("a demonstração vem depois da produção, e a produção não depende dela", () => {
+    expect(demoBuild.needs).toEqual(["publish"]);
+    expect(demoPublish.needs).toEqual(["publish", "demo-build"]);
+    expect(demoBuild.env.VITRINE_IMAGE).toContain("@${{ needs.publish.outputs.digest }}");
+  });
+
+  it("a demonstração é conferida em cada arquitetura, em runner nativo, antes do envio", () => {
+    for (const job of [demo, demoBuild]) {
+      expect(job.strategy.matrix.include).toEqual([
+        { arch: "amd64", runner: "ubuntu-24.04" },
+        { arch: "arm64", runner: "ubuntu-24.04-arm" },
+      ]);
+      expect(job["runs-on"]).toBe("${{ matrix.runner }}");
+    }
+    const order = steps(demoBuild);
+    const check = order.findIndex((step) => step.startsWith("Sobe a demonstração"));
+    expect(demoBuild.steps[check].run).toBe("make demo-check");
+    expect(check).toBeGreaterThan(0);
+    expect(order.findIndex((step) => step.startsWith("docker/login-action"))).toBeGreaterThan(
+      check,
+    );
+    expect(order.findIndex((step) => step.startsWith("Envia"))).toBeGreaterThan(check);
   });
 });

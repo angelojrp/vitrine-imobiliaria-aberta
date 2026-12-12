@@ -5,6 +5,7 @@
 #
 # O contexto é esta pasta, e a base é a imagem de produção, sem mudanças:
 #   make demo
+# O CI monta cada arquitetura num runner dela, porque a montagem inicia os bancos.
 ARG VITRINE_IMAGE=vitrine-imobiliaria-aberta:dev
 # A imagem publicada e os dados de demonstração dela (que não vão na imagem), na mesma
 # versão. Ao trocar, mude os três: a tag, o digest e o commit da tag.

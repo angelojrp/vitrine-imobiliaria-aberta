@@ -2,7 +2,7 @@
 
 Guia prático para a imagem, o Docker Compose, a configuração, o CI e a operação. Fonte normativa: [`../blueprint/blueprint-infra.yaml`](../blueprint/blueprint-infra.yaml). Leia este handbook **antes** de mexer em `Dockerfile`, `compose*.yaml`, `Caddyfile`, `Makefile`, `.github/` ou `scripts/`.
 
-> **Status:** o esqueleto (#3) implementou a imagem, o Compose, o ambiente local, os comandos e o CI, a #93, a publicação da imagem, e a #108, a imagem de demonstração. Os demais artefatos da versão e a operação (#11) seguem *planned*.
+> **Status:** o esqueleto (#3) implementou a imagem, o Compose, o ambiente local, os comandos e o CI, a #93, a publicação da imagem, e a #108 e a #109, a imagem de demonstração e a publicação dela. Os demais artefatos da versão e a operação (#11) seguem *planned*.
 
 ---
 
@@ -110,15 +110,17 @@ O [`Makefile`](../../Makefile) é a fonte única dos comandos. A variável `RUN`
 
 ## 5. CI
 
-O workflow [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) roda em PR para `develop` e para `wip/**` (branches de épico) em push para `develop` e nas tags `v*`. O `GITHUB_TOKEN` só tem `contents: read`, menos no job `publish`, e as ações são fixadas por SHA.
+O workflow [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) roda em PR para `develop` e para `wip/**` (branches de épico) em push para `develop` e nas tags `v*`. O `GITHUB_TOKEN` só tem `contents: read`, menos nos jobs de publicação (`publish`, `demo-build` e `demo-publish`), e as ações são fixadas por SHA.
 
 | Job | Passos |
 | --- | --- |
 | `checks` | `npm ci`, `make lint`, `make typecheck`, `make docs-check` |
 | `test` | Serviço `postgres:18`, `npm ci`, `make test` (cobertura com metas) |
 | `image` | `make up` (build da imagem, migrações, web e worker saudáveis), `curl` em `/` e `/healthz`, `make clean` |
-| `demo` | Só em PR: `make demo` e `make demo-check`, em amd64, sem publicar ([seção 9](#9-imagem-de-demonstração)) |
+| `demo` | Só em PR: `make demo` e `make demo-check`, em amd64 e arm64, cada um no próprio runner, sem publicar ([seção 9](#9-imagem-de-demonstração)) |
 | `publish` | Só em push, depois de `checks`, `test` e `image`: publica a imagem ([seção 6](#6-publicação-de-versões)) |
+| `demo-build` | Só em push, depois de `publish`, em amd64 e arm64: monta a demonstração, confere e a envia sem tag |
+| `demo-publish` | Só em push, depois de `demo-build`: junta as duas arquiteturas e aplica as tags |
 
 Metas de cobertura ([`vitest.config.ts`](../../vitest.config.ts)): 70% de linhas, funções, instruções e ramos no geral; 90% (85% de ramos) em `src/crypto/`, `src/net/`, `src/feed/`, `src/auth/` e `src/authz/`. Os arquivos de entrada (`web.ts`, `worker.ts`, `cli.ts`) ficam fora da conta e são exercitados pelo job `image`.
 
@@ -160,7 +162,19 @@ docker pull --platform linux/arm64 ghcr.io/angelojrp/vitrine-imobiliaria-aberta:
 ```
 
 **Faça:** em produção, fixe a versão em `VITRINE_IMAGE`; use `develop` e `sha-<commit>` só para testes.
-**Não faça:** mover ou reaproveitar uma tag `v*` já publicada (corrija com uma versão nova); dar `packages: write` a outro job.
+**Não faça:** mover ou reaproveitar uma tag `v*` já publicada (corrija com uma versão nova); dar `packages: write` a um job que não publica.
+
+### Imagem de demonstração
+
+Nos mesmos pushes, depois do `publish`, o CI publica `ghcr.io/angelojrp/vitrine-imobiliaria-aberta-demo` com **as mesmas tags** da tabela acima, fixas e móveis.
+
+1. O `demo-build` monta a demonstração a partir do digest que o `publish` acabou de publicar, num runner de cada arquitetura. A montagem inicia o MariaDB, que falha sob QEMU.
+2. `make demo-check` sobe a imagem e confere as ofertas dos três anunciantes. Só depois as camadas conferidas vão para o registro, ainda sem tag.
+3. O `demo-publish` espera as duas arquiteturas e aplica a tag fixa e, por último, as móveis.
+
+Se algo falhar, a execução fica vermelha, as tags da demonstração continuam na versão anterior e a imagem de produção já está publicada. Corrija e use *Re-run failed jobs*; uma falha na própria receita pede um commit novo.
+
+Na primeira publicação, torne este pacote **público** também e confira, sem login no registro, o comando do [roteiro de avaliação](../../docs/avaliacao.md).
 
 ### Demais artefatos *(planned)*
 
@@ -208,7 +222,7 @@ Use este checklist em todo PR que toque a imagem, o Compose, o CI, a publicaçã
 
 ## 9. Imagem de demonstração
 
-A imagem `vitrine-imobiliaria-aberta-demo` deixa quem quer montar uma vitrine avaliar o conjunto na própria máquina: a vitrine, o painel do operador e três imobiliárias fictícias já conectadas, num contêiner só. A receita fica em [`demo/`](../../demo/Dockerfile), separada da imagem de produção. A publicação e o roteiro de avaliação são a segunda parte da #104.
+A imagem `vitrine-imobiliaria-aberta-demo` deixa quem quer montar uma vitrine avaliar o conjunto na própria máquina: a vitrine, o painel do operador e três imobiliárias fictícias já conectadas, num contêiner só. A receita fica em [`demo/`](../../demo/Dockerfile), separada da imagem de produção. Quem avalia usa a imagem publicada ([seção 6](#imagem-de-demonstração)) e segue o [roteiro de avaliação](../../docs/avaliacao.md). Para mexer na receita:
 
 ```sh
 make demo                                                                                  # monta
@@ -225,7 +239,7 @@ As portas precisam ser 3000 a 3003, porque os links e as fotos apontam para elas
 | 3002 | Litoral Modelo Imóveis, em Porto Modelo | `/demonstracao` |
 | 3003 | Serra Fictícia Imóveis, em Vila Fictícia | `/demonstracao` |
 
-O PostgreSQL da vitrine e o MariaDB das três imobiliárias rodam no mesmo contêiner, sem porta publicada. O conjunto funciona com 2 GB de memória.
+O PostgreSQL da vitrine e o MariaDB das três imobiliárias rodam no mesmo contêiner, sem porta publicada. O conjunto funciona com 2 GB de memória. O `make demo-check` termina mostrando o tamanho, a memória e o tempo até ficar pronta: se mudarem muito, atualize o roteiro.
 
 ### Como é montada
 
@@ -249,7 +263,7 @@ Cada trecho precisa existir exatamente uma vez. Se uma versão nova mudar algum,
 | `auth/auth.js`, `app.js` | Prefixo próprio nos cookies | `localhost` divide os cookies entre as portas, e entrar num painel encerraria a sessão do outro |
 | `routes/demo.js` | Nome da imobiliária na entrada do painel | O texto é fixo no código |
 
-**Para trocar a versão da Imobiliária Aberta:** mude no `demo/Dockerfile` a tag, o digest e o commit juntos, rode `make demo demo-check` e corrija os ajustes que a montagem acusar.
+**Para trocar a versão da Imobiliária Aberta:** mude no `demo/Dockerfile` a tag, o digest e o commit juntos, rode `make demo demo-check` e corrija os ajustes que a montagem acusar. Se os nomes de telas, botões ou imóveis mudarem, atualize o [roteiro](../../docs/avaliacao.md).
 
 **Faça:** ponha tudo o que for só da demonstração em `demo/`; use `make demo-check` depois de mexer na conexão, na leitura do feed, nas sessões ou no layout do painel, porque `demo/` usa essas partes de `src/`.
 **Não faça:** levar o atalho do operador para `src/`; publicar a demonstração por túnel ou proxy, porque os painéis abrem sem senha (ela recusa outro `PUBLIC_URL` e todo pedido cujo `Host` não seja local); tirar `--innodb-buffer-pool-size-max` e `--innodb-use-native-aio=OFF` do MariaDB, que sem eles é encerrado sob emulação num Mac.

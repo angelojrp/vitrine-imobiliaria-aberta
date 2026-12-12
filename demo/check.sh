@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Sobe a demonstração com 2 GB de memória e a confere (#108). Não publica portas: as
-# conferências rodam dentro do contêiner. Uso: make demo demo-check
+# conferências rodam dentro do contêiner. No fim, mostra o tamanho, a memória e o tempo.
+# Uso: make demo demo-check
 set -euo pipefail
 
 IMAGE="${DEMO_IMAGE:-vitrine-imobiliaria-aberta-demo:dev}"
@@ -34,8 +35,29 @@ keys() {
     "select string_agg(key_last4, ' ' order by base_url) from site_connections"
 }
 
+# Do início do contêiner até o aviso de pronta, pelos horários do Docker.
+seconds_to_ready() {
+  local started ready
+  started="$(docker inspect -f '{{.State.StartedAt}}' "$name")"
+  ready="$(docker logs -t "$name" 2> /dev/null | awk '/Demonstração pronta/{print $1; exit}')"
+  # O date do contêiner, porque o do macOS não lê estes horários.
+  docker exec "$name" sh -c 'echo $(($(date -d "$1" +%s) - $(date -d "$2" +%s)))' - "$ready" "$started"
+}
+
+# Memória em MB: o pico inclui o cache de disco, que o sistema devolve quando precisa.
+memory() {
+  docker exec "$name" awk '
+    FILENAME ~ /peak$/ { peak = $1 }
+    $1 == "anon" { anon = $2 }
+    END { printf "%d MB dos processos, pico de %d MB com o cache de disco", anon / 1048576, peak / 1048576 }
+  ' /sys/fs/cgroup/memory.peak /sys/fs/cgroup/memory.stat
+}
+
 start
+seconds="$(seconds_to_ready)"
 docker exec "$name" node /opt/vitrine/demo/check.ts || fail "a conferência falhou"
+used="$(memory)"
+machine="$(docker exec "$name" sh -c 'echo "$(uname -m), $(nproc) CPUs"')"
 first="$(keys)"
 start
 [ "$first" != "$(keys)" ] || fail "duas execuções com as mesmas chaves"
@@ -60,3 +82,9 @@ if docker run --rm --entrypoint sh "$VITRINE_IMAGE" -c \
   fail "a imagem de produção tem partes da demonstração"
 fi
 echo "imagem de produção sem a demonstração"
+
+# Medidas de docs/avaliacao.md. O download é o tamanho comprimido, aproximado.
+download="$(docker save "$IMAGE" | gzip -c | wc -c)"
+disk="$(docker run --rm --user root --entrypoint du "$IMAGE" -sxm / | cut -f1)"
+echo "medidas em $machine: pronta em ${seconds} s; $used;" \
+  "download de $((download / 1000000)) MB; $disk MB em disco"
