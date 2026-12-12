@@ -1,30 +1,65 @@
 # Vitrine Imobiliária Aberta
 
-Vitrine regional de imóveis para **desenvolvedores** que instalam, personalizam e mantêm sites feitos com o [Imobiliária Aberta](https://github.com/angelojrp/imobiliaria-aberta).
+O portal de imóveis da sua cidade ou região, que reúne as ofertas dos corretores e imobiliárias que já usam o [Imobiliária Aberta](https://github.com/angelojrp/imobiliaria-aberta). É um projeto para **desenvolvedores**, agências e profissionais de TI que instalam, personalizam e mantêm esses sites.
 
-Com ela, você monta o portal imobiliário da sua cidade ou região, reunindo as ofertas dos corretores e imobiliárias que já usam o Imobiliária Aberta. Cada site continua sendo do corretor. A vitrine lê as ofertas que ele autorizou divulgar e leva o visitante de volta ao site ou ao WhatsApp dele.
+Cada site continua sendo do corretor. A vitrine lê as ofertas que ele autorizou divulgar e leva o visitante de volta ao site ou ao WhatsApp dele.
 
-> **Status:** em desenvolvimento. O esqueleto da aplicação existe (página inicial, worker, migrações e CI), o painel já tem contas, papéis e auditoria, os corretores conectam os sites pelo protocolo de marketplace com a moderação do operador, e o worker lê os feeds periodicamente: as ofertas aparecem na busca por texto, município, tipo e preço, cada uma com a sua página e o contato direto ao corretor, com metadados, sitemap e robots para os buscadores. O tema padrão e o painel seguem a identidade visual do Imobiliária Aberta, com paletas prontas para quem opera a vitrine. O CI publica a imagem da aplicação no GitHub Container Registry, mas ainda não há uma versão recomendada para produção: o guia de operação está no épico de operação e lançamento. A hospedagem e a stack estão definidas no [ADR-001](docs/adr/adr-001-hospedagem-e-stack.md): VPS com Docker Compose, Node.js com TypeScript, Fastify, PostgreSQL (também na busca) e um worker para a leitura dos feeds. Acompanhe as [issues](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues) e veja abaixo como contribuir.
+> **Versão inicial, em desenvolvimento.** Já dá para [experimentar](#experimentar), mas ainda não há versão recomendada para produção. Veja [o que funciona e o que falta](#status-e-limites).
 
-## Para quem é
+**Para quem é:** para quem atende o mercado imobiliário da região e quer oferecer instalação, identidade visual, hospedagem e suporte do site Imobiliária Aberta, e ter uma vitrine própria que mostra esse trabalho. Não é um produto para o corretor instalar sozinho: ela pede alguém com conhecimento técnico para hospedar, configurar e manter.
 
-Para o desenvolvedor, a agência ou o profissional de TI que atende o mercado imobiliário da sua região e quer:
+**Por que ter uma:** o corretor que contrata você passa a aparecer no portal da cidade sem pagar anúncio em portal grande. Ele cadastra o imóvel uma vez, no próprio site, e cada corretor que entra torna a vitrine mais útil para o próximo. A cobrança é sua (instalação, manutenção, personalização ou destaque): o projeto não intermedeia nada.
 
-- **oferecer um serviço:** instalação, identidade visual, personalização, hospedagem, atualização e suporte do site Imobiliária Aberta para corretores e imobiliárias que não querem ou não conseguem fazer isso sozinhos;
-- **ter uma vitrine própria** que mostra o seu trabalho e atrai clientes.
+## Como fica
 
-A vitrine não é um produto para o corretor instalar sozinho. Ela pressupõe alguém com conhecimento técnico para hospedar, configurar e manter.
+As telas são da demonstração. Imobiliárias, pessoas, imóveis e imagens são fictícios.
 
-## Por que ter uma vitrine
+**Busca**, com as ofertas de três imobiliárias:
 
-A vitrine regional é uma **ferramenta de captação de clientes** para o seu serviço:
+![Página de busca da vitrine, com 19 imóveis encontrados e cartões com foto, preço, título, bairro, quartos e área](docs/imagens/busca.webp)
 
-- **Valor para quem você atende.** Além do site próprio, o corretor que contrata você aparece no portal da cidade, sem pagar por anúncio em portal grande.
-- **Argumento de venda.** "Cadastre os imóveis uma vez no seu site e eles aparecem no portal da região" é uma proposta concreta para o corretor de cidade pequena, onde os grandes portais oferecem pouco.
-- **Efeito de rede local.** Cada corretor que entra torna a vitrine mais útil para quem procura imóvel, e mais atraente para o próximo corretor.
-- **Vitrine do seu trabalho.** O portal mostra, na prática, a qualidade do que você entrega.
+**Página da oferta**, com o contato direto com quem anuncia:
 
-O modelo de cobrança é seu: instalação, mensalidade de manutenção, personalização ou destaque na vitrine. O projeto não intermedeia nada disso.
+![Página de um sobrado fictício, com fotos, descrição, preço, nome do responsável e botões para chamar no WhatsApp ou ver no site do anunciante](docs/imagens/oferta.webp)
+
+**No celular:**
+
+<img src="docs/imagens/celular.webp" width="600" alt="Duas telas de celular: a busca com a primeira oferta em um cartão e a página da oferta com preço, fotos e o botão do WhatsApp fixo no rodapé">
+
+**Painel do operador**, onde você aprova, suspende e acompanha os sites conectados:
+
+![Painel da vitrine na lista de sites, com três sites aprovados, o anunciante, o número de ofertas e a última leitura de cada um](docs/imagens/painel.webp)
+
+## Experimentar
+
+Com o Docker instalado, um comando abre na sua máquina uma vitrine com três imobiliárias fictícias já conectadas:
+
+```sh
+docker run --rm --name vitrine-demo -p 127.0.0.1:3000-3003:3000-3003 ghcr.io/angelojrp/vitrine-imobiliaria-aberta-demo:develop
+```
+
+Espere a mensagem **Demonstração pronta** e abra <http://localhost:3000>. Pede 2 GB de memória, 2 GB de disco e as portas 3000 a 3003 livres. Os painéis abrem sem senha: não publique a demonstração na internet.
+
+O [roteiro de avaliação](docs/avaliacao.md), de cerca de 10 minutos, mostra a busca, a oferta, a mudança de preço no site do corretor e a moderação.
+
+## Instalar
+
+A instalação usa o **Docker Compose** num servidor seu, com a aplicação, o worker que lê os sites, o PostgreSQL e, opcionalmente, o Caddy para o HTTPS automático. Quem já tem um proxy reverso (Nginx, Traefik) pode usá-lo no lugar do Caddy.
+
+A imagem fica em `ghcr.io/angelojrp/vitrine-imobiliaria-aberta`, para `linux/amd64` e `linux/arm64`. O [`compose.yaml`](compose.yaml) e o [`.env.example`](.env.example) estão no repositório. Ainda **não há versão lançada**: a tag `latest`, que o `compose.yaml` usa, passa a existir com a primeira. A tag `develop` acompanha o desenvolvimento e serve só para testes. As tags estão no [handbook de infra](architecture/handbook/handbook-infra.md#6-publicação-de-versões).
+
+O guia de instalação passo a passo ainda não foi publicado ([issue #11](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/11)).
+
+### O que você precisa para começar
+
+- **Um servidor** Linux com Docker, nos [requisitos mínimos](#custos-e-requisitos).
+- **Um domínio** apontado para ele, com `https` público. Sem isso, nenhum site de corretor consegue se conectar.
+- **Corretores ou imobiliárias** com um site Imobiliária Aberta [**v0.10.0**](https://github.com/angelojrp/imobiliaria-aberta/releases/tag/v0.10.0) ou superior, também em `https`, instalado por eles ou por você. O projeto não traz corretores: a adesão é trabalho seu.
+- **Política de privacidade e termo de adesão** publicados, com a versão do termo. Sem eles, a conexão de sites fica indisponível. Há [modelos](docs/modelos/README.md), que pedem revisão de um profissional habilitado.
+
+## Personalizar
+
+Nome, logo, cores e textos mudam por um **tema** na pasta `./theme`, sem mexer no código. O tema fica fora da imagem e sobrevive às atualizações. O tema padrão já vem com [paletas prontas](docs/tema.md#paletas-prontas), e dá para sobrescrever só os templates que você quiser. O passo a passo está em [Como criar e manter um tema](docs/tema.md).
 
 ## Como funciona
 
@@ -35,7 +70,7 @@ O modelo de cobrança é seu: instalação, mensalidade de manutenção, persona
 
 O corretor pode autorizar a sua vitrine e outros destinos ao mesmo tempo, como portais e marketplaces: a instalação guarda uma conexão e uma chave por marketplace. A vitrine exige a Imobiliária Aberta [**v0.10.0**](https://github.com/angelojrp/imobiliaria-aberta/releases/tag/v0.10.0) ou superior, a primeira com o feed v2. Escolher **quais ofertas** vão para cada destino é o [épico #325](https://github.com/angelojrp/imobiliaria-aberta/issues/325) do Imobiliária Aberta e não é pré-requisito: até lá, todos os destinos recebem as mesmas ofertas.
 
-## Princípios
+### Princípios
 
 - **Depende só do contrato público do feed.** A vitrine não importa código do Imobiliária Aberta. Ela lê o feed versionado (feed v2, `/api/marketplace/v2/offers`), que só ganha campos opcionais dentro da mesma versão.
 - **O site do corretor é a fonte de verdade.** Preço, disponibilidade e detalhes vêm do feed. A vitrine não edita ofertas.
@@ -43,9 +78,11 @@ O corretor pode autorizar a sua vitrine e outros destinos ao mesmo tempo, como p
 - **Só ofertas autorizadas.** Nada de raspar sites ou portais. Sem conexão aprovada pelo operador, a oferta não aparece.
 - **Escopo pequeno.** Cadastro dos sites autorizados, leitura dos feeds, busca, página da oferta e SEO básico. Personalização visual por tema.
 
-## Hospedagem mínima suportada
+## Custos e requisitos
 
-A vitrine roda em **contêineres Docker num servidor Linux com processo persistente**: uma VPS, um servidor dedicado ou uma máquina virtual em nuvem. O processo persistente é necessário porque a leitura dos feeds é agendada e precisa rodar mesmo sem visitas.
+O software é livre e gratuito ([Apache-2.0](LICENSE)). Os custos são os seus: o servidor, o domínio e o seu tempo de operação.
+
+A vitrine roda em **contêineres Docker num servidor Linux com processo persistente**: uma VPS, um servidor dedicado ou uma máquina virtual em nuvem. A leitura dos sites é agendada e precisa rodar mesmo sem visitas.
 
 | Recurso | Mínimo | Referência para vitrines grandes |
 | --- | --- | --- |
@@ -55,21 +92,68 @@ A vitrine roda em **contêineres Docker num servidor Linux com processo persiste
 | Sistema | Linux x86_64 ou arm64, com Docker Engine 24+ e Docker Compose v2 | Distribuição com suporte de longo prazo |
 | Rede | IPv4 público, portas 80 e 443 e domínio próprio | IPv6 também |
 
-A instalação oficial usa o Docker Compose, com a aplicação, o worker de leitura dos feeds, o PostgreSQL e, opcionalmente, o Caddy para o HTTPS automático. Quem já tem um proxy reverso (Nginx, Traefik) pode usá-lo no lugar do Caddy.
-
-A imagem fica em `ghcr.io/angelojrp/vitrine-imobiliaria-aberta`, para `linux/amd64` e `linux/arm64`. O `compose.yaml` usa a tag `latest`, que é a versão estável mais nova; em produção, fixe a versão com `VITRINE_IMAGE` no `.env`. A tag `develop` acompanha o desenvolvimento e serve só para testes. As tags estão no [handbook de infra](architecture/handbook/handbook-infra.md#6-publicação-de-versões).
-
 **Fora do suporte:** hospedagem compartilhada, plataformas serverless e funções sob demanda. Plataformas de contêiner que mantêm processos persistentes podem funcionar, mas não são testadas pelo projeto.
 
-**Por conta de quem opera:** o backup diário do banco e o da chave mestra que cifra as chaves do feed, guardado separado do backup do banco. Sem a chave mestra, os corretores precisam autorizar a conexão de novo.
-
-Os motivos e as alternativas estão no [ADR-001](docs/adr/adr-001-hospedagem-e-stack.md).
+**Volume:** o projeto foi dimensionado para uma cidade ou região, com estimativa de até 300 sites e 50 mil ofertas ativas. Esses números e o servidor mínimo **ainda não passaram por teste de carga** ([issue #18](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/18)).
 
 ## Responsabilidades de quem opera uma vitrine
 
 - **Dados pessoais.** Quem opera a vitrine é o controlador dos dados que ela trata, como os contatos dos corretores e eventuais registros de acesso, e responde por eles perante a LGPD. O projeto traz [modelos de política de privacidade, de termo de adesão e de termos de uso](docs/modelos/README.md). Eles não são aconselhamento jurídico: peça a revisão de um profissional habilitado e adapte-os.
 - **Termo com o corretor.** Antes de conectar o site, o corretor aceita o termo na página `/conectar`: declara que tem autorização do proprietário, informa o CRECI e confirma que tem direito sobre as fotos e os textos. A política de privacidade e o termo, com a versão, são publicados pelo [tema](docs/tema.md#5-política-de-privacidade-termo-de-adesão-e-conexão-dos-sites); sem eles, a conexão de sites fica indisponível.
 - **Marca.** A sua vitrine tem nome próprio. Você pode dizer que ela é "feita com Imobiliária Aberta", mas não pode apresentá-la como site oficial do projeto.
+- **Backup.** Faça todo dia o backup do banco e guarde o da chave mestra, que cifra as chaves dos sites, separado dele. Sem a chave mestra, os corretores precisam autorizar a conexão de novo.
+- **Servidor no ar.** Atualizações, segurança e suporte a quem você atende são seus.
+
+## Status e limites
+
+### O que funciona
+
+- Conexão dos sites pelo próprio corretor, com autorização no site dele e aprovação sua.
+- Leitura periódica das ofertas, com aviso de mudança enviado pelo site.
+- Busca por texto, município, tipo e preço, e página de cada oferta com o contato direto.
+- Metadados, sitemap e robots para os buscadores.
+- Painel com contas, papéis, verificação em duas etapas e auditoria.
+- Tema próprio, imagem para amd64 e arm64 e demonstração local.
+
+### O que falta
+
+- Uma versão lançada.
+- O guia de instalação e operação ([#11](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/11)).
+- A validação do servidor mínimo e do volume ([#18](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/18)).
+- Cópia local das fotos: hoje o visitante as carrega do site de cada corretor ([#77](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/77)).
+- Entrada no painel por OIDC, como Keycloak ou Google ([#32](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/32)).
+
+### O que esperar de uma versão inicial
+
+- Antes da `1.0.0`, uma versão nova pode ser incompatível com a anterior. Fixe a versão com `VITRINE_IMAGE` no `.env` e faça backup antes de atualizar.
+- Comece pequeno: teste com um ou dois corretores antes de oferecer o serviço.
+
+### O que o projeto não oferece
+
+- **Suporte garantido:** a ajuda é da comunidade, sem prazo.
+- **Hospedagem:** o servidor e o domínio são seus.
+- **Corretores ou ofertas:** quem leva os corretores à sua vitrine é você.
+
+## Dúvidas
+
+Travou na instalação ou na operação? Pergunte no [GitHub Discussions](https://github.com/angelojrp/vitrine-imobiliaria-aberta/discussions), na categoria **Dúvidas de instalação e operação**. Se a sua vitrine já está no ar, conte na categoria **Mostre a sua vitrine**.
+
+A ajuda é da comunidade, **sem prazo** nem garantia de resposta.
+
+Para pedir ajuda, informe:
+
+- o que você tentou fazer, o que esperava e o que aconteceu;
+- os passos para reproduzir;
+- a versão da imagem ou o commit;
+- o sistema operacional e as versões do Docker Engine e do Docker Compose;
+- se usa o Caddy do projeto ou outro proxy reverso;
+- os trechos de log relevantes.
+
+As mensagens são públicas. Antes de enviar, **remova chaves, senhas, tokens, o conteúdo do `.env` e dados pessoais**, também dos logs e das capturas de tela. Vulnerabilidades não vão para o Discussions: siga o [SECURITY.md](SECURITY.md).
+
+## Manutenção
+
+Este é um projeto **mantido pela comunidade**. O mantenedor do Imobiliária Aberta cuida do contrato do feed, mas não garante suporte, prazos nem evolução desta vitrine. Contribuições são bem-vindas: leia o [guia de contribuição](CONTRIBUTING.md), abra uma issue para propor mudanças, ou procure as marcadas como `good first issue`. Vulnerabilidades seguem o [SECURITY.md](SECURITY.md).
 
 ## Arquitetura
 
@@ -92,27 +176,6 @@ make check     # lint, tipos, testes com PostgreSQL e docs-check, como no CI
 ```
 
 O passo a passo, os alvos do `Makefile` e as armadilhas conhecidas estão no [guia de desenvolvimento](docs/desenvolvimento.md).
-
-## Dúvidas
-
-Travou na instalação ou na operação? Pergunte no [GitHub Discussions](https://github.com/angelojrp/vitrine-imobiliaria-aberta/discussions), na categoria **Dúvidas de instalação e operação**. Se a sua vitrine já está no ar, conte na categoria **Mostre a sua vitrine**.
-
-A ajuda é da comunidade, **sem prazo** nem garantia de resposta.
-
-Para pedir ajuda, informe:
-
-- o que você tentou fazer, o que esperava e o que aconteceu;
-- os passos para reproduzir;
-- a versão da imagem ou o commit;
-- o sistema operacional e as versões do Docker Engine e do Docker Compose;
-- se usa o Caddy do projeto ou outro proxy reverso;
-- os trechos de log relevantes.
-
-As mensagens são públicas. Antes de enviar, **remova chaves, senhas, tokens, o conteúdo do `.env` e dados pessoais**, também dos logs e das capturas de tela. Vulnerabilidades não vão para o Discussions: siga o [SECURITY.md](SECURITY.md).
-
-## Manutenção
-
-Este é um projeto **mantido pela comunidade**. O mantenedor do Imobiliária Aberta cuida do contrato do feed, mas não garante suporte, prazos nem evolução desta vitrine. Contribuições são bem-vindas: leia o [guia de contribuição](CONTRIBUTING.md), abra uma issue para propor mudanças, ou procure as marcadas como `good first issue`. Vulnerabilidades seguem o [SECURITY.md](SECURITY.md).
 
 ## Licença
 
