@@ -79,7 +79,7 @@ Só o serviço `migrate` aplica migrações (`node dist/cli.js migrate`). O `web
 
 ## Conexão dos sites
 
-A vitrine conecta os sites pelo [protocolo de marketplace v1](https://github.com/angelojrp/imobiliaria-aberta/blob/v0.8.0/docs/api/marketplace/README.md) ([ADR-008](adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md)). Os testes automáticos usam uma instalação simulada (`test/helpers/mock-installation.ts`) e não precisam de rede.
+A vitrine conecta os sites pelo [protocolo de marketplace v1](https://github.com/angelojrp/imobiliaria-aberta/blob/v0.10.0/docs/api/marketplace/README.md) ([ADR-008](adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md)). Os testes automáticos usam uma instalação simulada (`test/helpers/mock-installation.ts`) e não precisam de rede.
 
 Para abrir `/conectar` no ambiente local, o tema precisa da política de privacidade, do termo de adesão e da versão do termo. O tema de exemplo traz os três:
 
@@ -92,7 +92,7 @@ Sem eles, `/conectar` diz que a conexão está indisponível e o log do `web` li
 
 ### Teste manual com uma instalação real
 
-Uma instalação real da Imobiliária Aberta (v0.8.0 ou superior) só conversa com a vitrine por `https` público, nos dois sentidos: ela busca o documento do cliente da vitrine (`/oauth/client.json`) pela internet e recusa endereços privados fora dos dublês de teste dela. Por isso o teste de ponta a ponta usa um **túnel `https`**, qualquer serviço que publique um endereço `https` público para uma porta local.
+Uma instalação real da Imobiliária Aberta (v0.10.0 ou superior, com o feed v2; `/conectar` recusa as anteriores) só conversa com a vitrine por `https` público, nos dois sentidos: ela busca o documento do cliente da vitrine (`/oauth/client.json`) pela internet e recusa endereços privados fora dos dublês de teste dela. Por isso o teste de ponta a ponta usa um **túnel `https`**, qualquer serviço que publique um endereço `https` público para uma porta local.
 
 1. Abra um túnel `https` para a porta do `web` (`WEB_PORT`, padrão 3000) e anote o endereço, por exemplo `https://vitrine-teste.example.net`.
 2. No `.env`, ponha `DEV_PUBLIC_URL=https://vitrine-teste.example.net`. O `compose.dev.yaml` usa esse valor como `PUBLIC_URL` do `web` e do `worker`.
@@ -107,9 +107,9 @@ Uma instalação real da Imobiliária Aberta (v0.8.0 ou superior) só conversa c
      psql -U vitrine -d vitrine -c "select base_url, status, key_last4, left(key_ciphertext, 8) from site_connections"
    ```
 
-8. Autorize de novo para testar a reconexão: a linha continua a mesma, com `key_version` maior.
+8. Autorize de novo para testar a reconexão: a linha continua a mesma, com `key_version` maior e o `feed_endpoint` dos metadados atuais.
 9. No painel da vitrine, em `/painel/sites`, abra o site e aprove. No painel da instalação, peça "Verificar agora": o status passa a "Aprovado". Suspenda com uma mensagem e confira que a instalação mostra o texto.
-10. Leia o feed uma vez e grave as ofertas (#44). O comando aceita o id do site ou a origem dele, respeita a leitura em andamento e imprime só o resumo:
+10. Leia o feed uma vez e grave as ofertas (#44). O comando aceita o id do site ou a origem dele, respeita a leitura em andamento e imprime só o resumo, com as páginas lidas:
 
     ```sh
     docker compose -f compose.yaml -f compose.dev.yaml exec web node dist/cli.js read-site https://instalacao-teste.example.net
@@ -118,11 +118,43 @@ Uma instalação real da Imobiliária Aberta (v0.8.0 ou superior) só conversa c
     ```
 
     Rode de novo sem mudar nada no site: o resumo diz "sem mudança". Tire uma oferta da divulgação na instalação e leia outra vez: ela vira marcador (`status = removed`, sem payload).
-11. Leitura periódica (#5): o `worker` lê o site logo depois da conexão e depois a cada `FEED_READ_INTERVAL`. Para ver sem esperar, ponha `FEED_READ_INTERVAL=1m` no `.env` e reinicie o `worker`, ou use "Ler agora" no painel. Mude uma oferta na instalação: ela muda na leitura seguinte, sem comando. O detalhe do site no painel mostra o histórico das leituras, e `make logs` mostra `feed gravado` ou `leitura do feed sem sucesso`. Com a instalação fora do ar, as ofertas ficam e a próxima leitura vem com espera crescente (1, 2, 4... minutos).
-12. Desligue a conexão no painel da instalação: na leitura seguinte, o feed responde `401`, a vitrine encerra a conexão, retira as ofertas e a instalação mostra "Encerrado".
-13. Recuse ou encerre (de preferência numa segunda conexão): a vitrine retira as ofertas do site (viram marcadores), revoga a chave na instalação, a página do site diz "A chave foi revogada" e a instalação mostra "Encerrado" (ou "Recusado") na verificação seguinte. Com a instalação fora do ar, a página avisa que a revogação ficou pendente, e o `worker` tenta de novo.
+11. Leitura periódica (#5): o `worker` lê o site logo depois da conexão e depois a cada `FEED_READ_INTERVAL` (padrão `4h`). Mude uma oferta na instalação: ela muda na vitrine em minutos, pelo aviso de mudança (veja o passo 12). Para exercitar só a leitura periódica, ponha `FEED_READ_INTERVAL=1m` no `.env` e reinicie o `worker`, ou use "Ler agora" no painel. O detalhe do site no painel mostra o histórico das leituras, com as páginas e as ofertas vistas, gravadas, retiradas e recusadas, e `make logs` mostra `feed gravado` ou `leitura do feed sem sucesso`. Com a instalação fora do ar, as ofertas ficam e a próxima leitura vem com espera crescente (1, 2, 4... minutos, até 1 hora).
+12. Aviso de mudança (#95): mude o preço de uma oferta divulgada. A instalação espera 1 minuto sem mudanças (no máximo 5) e envia o aviso depois de um acesso ao site dela. No painel da vitrine, o detalhe do site lista o aviso em "Avisos de mudança", primeiro "Na fila" e, até 15 segundos depois, "Atendido"; a oferta muda sem leitura completa. O histórico do painel só lista as leituras completas; a busca fica em `site_reads`, com `kind = notices`.
+13. Desligue a conexão no painel da instalação: a instalação avisa, ou a leitura seguinte pega; o feed responde `401`, a vitrine encerra a conexão, retira as ofertas e a instalação mostra "Encerrado".
+14. Recuse ou encerre (de preferência numa segunda conexão): a vitrine retira as ofertas do site (viram marcadores), revoga a chave na instalação, a página do site diz "A chave foi revogada" e a instalação mostra "Encerrado" (ou "Recusado") na verificação seguinte. Com a instalação fora do ar, a página avisa que a revogação ficou pendente, e o `worker` tenta de novo.
 
 Ao terminar, tire `DEV_PUBLIC_URL` do `.env` e feche o túnel.
+
+### Testar o aviso de mudança sem a instalação
+
+A rota `POST /api/conexoes/avisos` é autenticada pelo `connection_token`, que a vitrine guarda só como hash. Para mandar um aviso à mão, no **ambiente local** e com um site já conectado, troque o hash pelo de um token seu. A instalação deixa de conseguir consultar o status e avisar até o site ser reconectado.
+
+```sh
+TOKEN=$(head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=')
+HASH=$(printf %s "$TOKEN" | sha256sum | cut -d' ' -f1)
+docker compose -f compose.yaml -f compose.dev.yaml exec db \
+  psql -U vitrine -d vitrine -c "update site_connections set connection_token_hash = '$HASH' where base_url = 'https://instalacao-teste.example.net'"
+
+curl -i -X POST http://localhost:3000/api/conexoes/avisos \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d "{\"version\":\"1\",\"eventId\":\"$(cat /proc/sys/kernel/random/uuid)\",\"type\":\"advertiser.changed\",\"occurredAt\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\"}"
+```
+
+A resposta é `202`, sem corpo, e o `worker` atende o aviso no ciclo seguinte (até 15 segundos). Para os outros tipos, troque `type`; `offers.changed` leva também `offerIds`, com até 100 ids do feed (`select offer_id from offers`). Repetir o mesmo `eventId` não gera nova busca. Sem um site conectado, os testes (`test/connection-notices.test.ts`) cobrem a rota com uma instalação simulada.
+
+Se o `web` foi aberto com `DEV_PUBLIC_URL`, use esse endereço no `curl`.
+
+### Sites conectados antes do feed v2
+
+A vitrine lê só o feed v2 ([ADR-009](adr/adr-009-leitura-pelo-feed-v2.md)), e o endereço do feed gravado **só muda na reconexão**. Um site de teste conectado antes disso continua com o endereço do v1: a leitura falha com `HTTP 404` (instalação já atualizada) ou "versão do feed não suportada" (instalação antiga), sem retirar ofertas, e o detalhe do site no painel diz o que fazer.
+
+1. Atualize a instalação para a Imobiliária Aberta v0.10.0 ou superior.
+2. Conecte o site de novo em `/conectar`, com o mesmo endereço, e autorize na instalação.
+3. A reconexão grava o endereço novo, troca a chave, mantém as ofertas e o estado aprovado e agenda a leitura para agora.
+
+**O aviso de mudança também exige nova autorização** (#95). A instalação só avisa quem declarava `feed.notify` e `webhook_endpoint` no último consentimento, então um site conectado antes disso, mesmo já no feed v2, precisa ser conectado de novo. Até lá, as mudanças dele chegam só pela leitura completa.
+
+Um `.env` criado antes disso pode ter `FEED_READ_INTERVAL=30m`: o valor ainda vale, mas o padrão passou a ser `4h`, e acima de `6h` a aplicação não inicia.
 
 ## Armadilhas conhecidas
 

@@ -9,11 +9,15 @@ import { createHash } from "node:crypto";
  *   (primeira leitura, reativação, "ler agora"), volta para a fase. Assim os sites se
  *   espalham pelo intervalo, mesmo depois de o worker ficar parado.
  * - **Falha temporária:** espera crescente, 1 min dobrando a cada falha seguida,
- *   limitada ao intervalo. O `429` espera pelo menos o `Retry-After`.
+ *   limitada a 1 hora, ou ao intervalo, se for menor (ADR-009, item 5). O `429` espera
+ *   pelo menos o `Retry-After`.
  */
 
 /** Primeira espera depois de uma falha. */
 export const BACKOFF_BASE_MS = 60_000;
+
+/** Teto da espera crescente: um site que volta do ar não espera o intervalo inteiro. */
+export const BACKOFF_MAX_MS = 3_600_000;
 
 /** Teto do Retry-After aceito: um valor maior que isso é tratado como esse teto. */
 export const MAX_RETRY_AFTER_MS = 24 * 3_600_000;
@@ -32,10 +36,10 @@ export function nextReadAfterSuccess(siteId: string, now: Date, intervalMs: numb
   return new Date(phase + cycles * intervalMs);
 }
 
-/** Espera depois de `failures` falhas seguidas (contando a atual), limitada ao intervalo. */
+/** Espera depois de `failures` falhas seguidas (contando a atual), limitada ao teto e ao intervalo. */
 export function backoffDelay(failures: number, intervalMs: number): number {
   const exponent = Math.min(Math.max(failures, 1) - 1, 30);
-  return Math.min(BACKOFF_BASE_MS * 2 ** exponent, intervalMs);
+  return Math.min(BACKOFF_BASE_MS * 2 ** exponent, BACKOFF_MAX_MS, intervalMs);
 }
 
 /**
@@ -54,15 +58,4 @@ export function parseRetryAfter(value: string | null | undefined, now: Date): nu
     delay = Math.max(0, at - now.getTime());
   }
   return Math.min(delay, MAX_RETRY_AFTER_MS);
-}
-
-/** Próxima leitura depois de uma falha temporária. */
-export function nextReadAfterFailure(
-  now: Date,
-  failures: number,
-  intervalMs: number,
-  retryAfterMs: number | null = null,
-): Date {
-  const delay = Math.max(backoffDelay(failures, intervalMs), retryAfterMs ?? 0);
-  return new Date(now.getTime() + delay);
 }

@@ -145,7 +145,7 @@ operations:
   connections:
     - "A vitrine precisa de PUBLIC_URL em https público: a instalação do corretor busca o documento do cliente em PUBLIC_URL/oauth/client.json, e o corretor chega por PUBLIC_URL/conectar (ADR-008)."
     - "CONNECTION_APPROVAL=manual (padrão): o operador aprova cada site no painel; auto só para quem aceita publicar sem moderação. Atrás de um proxy, TRUST_PROXY precisa estar certo, senão o limite por IP de /conectar atinge todos os visitantes."
-    - "Só instalações da Imobiliária Aberta v0.8.0 ou superior se conectam."
+    - "Só instalações da Imobiliária Aberta v0.10.0 ou superior, com o feed v2, se conectam (ADR-009); /conectar recusa as anteriores."
   auth_mode:
     - "AUTH_MODE=local (padrão) ou oidc, escolhido na instalação; roteiros para Keycloak e Google e para a troca de modo numa vitrine em uso no guia (#11)."
 

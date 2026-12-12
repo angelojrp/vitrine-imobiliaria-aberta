@@ -12,7 +12,8 @@ import { startWorkerLoop } from "./queue/worker-loop.js";
 import { revocationTask } from "./sites/revocation.js";
 
 /**
- * Entrada do worker: laço com o batimento, a fila de leitura dos feeds (#5), a limpeza
+ * Entrada do worker: laço com o batimento, a fila de leitura dos feeds (passadas, #5, e
+ * avisos de mudança, #94), a limpeza
  * dos pedidos de conexão vencidos, as retentativas de revogação das chaves (ADR-008) e,
  * a cada hora, a limpeza (ADR-003). As leituras correm no pool da fila, fora do ciclo.
  */

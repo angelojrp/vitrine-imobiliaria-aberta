@@ -5,16 +5,17 @@ import {
   checkFeedOffers,
   checkOfferUrl,
   FeedError,
-  parseEnvelope,
+  parseFeedPage,
+  parseFeedRequestError,
 } from "../src/feed/contract.js";
+import { PassTally } from "../src/feed/tally.js";
 import { offerSlug, shortId, shortIdFromSlug, titleSlug } from "../src/offers/slug.js";
-import { summarizeWarnings } from "../src/offers/store.js";
-import { FIXTURE_ORIGIN, feedFixture, OPENAPI_EXAMPLE, openapiErrors } from "./helpers/feed.js";
+import { FIXTURE_ORIGIN, feedFixture, OPENAPI_EXAMPLES, openapiErrors } from "./helpers/feed.js";
 
-const OPTIONS = { siteBaseUrl: FIXTURE_ORIGIN, maxOfferBytes: 256 * 1024, version: "1.1" };
+const OPTIONS = { siteBaseUrl: FIXTURE_ORIGIN, maxOfferBytes: 256 * 1024, version: "2.0" };
 
 function parse(feed: unknown) {
-  return parseEnvelope(Buffer.from(JSON.stringify(feed)));
+  return parseFeedPage(Buffer.from(JSON.stringify(feed)));
 }
 
 function check(offer: unknown) {
@@ -26,7 +27,7 @@ function rejection(offer: unknown) {
   return result.ok ? "ok" : result.reason;
 }
 
-describe("fixture e OpenAPI do feed v1", () => {
+describe("fixture e OpenAPI do feed v2", () => {
   it("o fixture segue o schema da resposta 200 do OpenAPI e passa na validação da vitrine", () => {
     const feed = feedFixture();
     expect(openapiErrors(feed)).toEqual([]);
@@ -35,9 +36,16 @@ describe("fixture e OpenAPI do feed v1", () => {
     expect(checked.valid).toHaveLength(3);
   });
 
-  it("o exemplo do próprio OpenAPI passa na validação da vitrine", () => {
-    expect(openapiErrors(OPENAPI_EXAMPLE)).toEqual([]);
-    const envelope = parse(OPENAPI_EXAMPLE);
+  it("os exemplos do próprio OpenAPI passam na validação da vitrine", () => {
+    expect(OPENAPI_EXAMPLES.map(([name]) => name)).toEqual(["firstPage", "lastPage"]);
+    const [first, last] = OPENAPI_EXAMPLES.map(([, page]) => parse(page));
+    expect(first?.nextCursor).toEqual(expect.any(String));
+    expect(last?.nextCursor).toBeNull();
+  });
+
+  it.each(OPENAPI_EXAMPLES)("exemplo %s: as ofertas passam no contrato", (_name, page) => {
+    expect(openapiErrors(page)).toEqual([]);
+    const envelope = parse(page);
     const origin = new URL(String(envelope.advertiser.url)).origin;
     const checked = checkFeedOffers(envelope, { ...OPTIONS, siteBaseUrl: origin });
     expect(checked.rejected).toEqual([]);
@@ -65,10 +73,10 @@ describe("fixture e OpenAPI do feed v1", () => {
 });
 
 describe("envelope", () => {
-  it("recusa JSON inválido, envelope fora do contrato e MAJOR diferente de 1", () => {
+  it("recusa JSON inválido, envelope fora do contrato e MAJOR diferente de 2", () => {
     const code = (body: string) => {
       try {
-        parseEnvelope(body);
+        parseFeedPage(body);
         return "ok";
       } catch (err) {
         return err instanceof FeedError ? err.code : "other";
@@ -78,7 +86,9 @@ describe("envelope", () => {
     expect(code("[]")).toBe("invalid_envelope");
     expect(code("null")).toBe("invalid_envelope");
     const feed = feedFixture();
-    expect(code(JSON.stringify({ ...feed, version: "2.0" }))).toBe("unsupported_version");
+    for (const version of ["1.1", "3.0"]) {
+      expect(code(JSON.stringify({ ...feed, version }))).toBe("unsupported_version");
+    }
     expect(code(JSON.stringify({ ...feed, version: "1" }))).toBe("invalid_envelope");
     expect(code(JSON.stringify({ ...feed, offers: undefined }))).toBe("invalid_envelope");
     expect(code(JSON.stringify({ ...feed, advertiser: null }))).toBe("invalid_envelope");
@@ -93,13 +103,39 @@ describe("envelope", () => {
       code(
         JSON.stringify({
           ...feed,
-          version: "1.7",
+          version: "2.7",
           generatedAt: null,
           installationVersion: undefined,
           novidade: { qualquer: true },
         }),
       ),
     ).toBe("ok");
+  });
+
+  it("a página precisa trazer o nextCursor: sem ele não dá para saber se é a última", () => {
+    const feed = feedFixture();
+    const { nextCursor: _n, ...without } = feed;
+    expect(parse(feed).nextCursor).toBeNull();
+    expect(parse({ ...feed, nextCursor: "cursor-opaco_1" }).nextCursor).toBe("cursor-opaco_1");
+    expect(parse({ ...feed, nextCursor: "c".repeat(512) }).nextCursor).toHaveLength(512);
+    for (const page of [
+      without,
+      { ...feed, nextCursor: "" },
+      { ...feed, nextCursor: 10 },
+      { ...feed, nextCursor: "c".repeat(513) },
+    ]) {
+      expect(() => parse(page)).toThrow(new FeedError("invalid_envelope"));
+    }
+  });
+
+  it("lê o erro do 400 só quando é um dos que mudam a leitura", () => {
+    expect(parseFeedRequestError('{"error":"invalid_cursor","error_description":"x"}')).toBe(
+      "invalid_cursor",
+    );
+    expect(parseFeedRequestError('{"error":"invalid_request"}')).toBe("invalid_request");
+    for (const body of ['{"error":"outro"}', "null", "[]", "<html>", ""]) {
+      expect(parseFeedRequestError(body)).toBeNull();
+    }
   });
 
   it("mantém os campos desconhecidos do anunciante", () => {
@@ -299,13 +335,13 @@ describe("oferta", () => {
 
   it("o hash muda com o payload e com a versão do contrato", () => {
     const [offer] = feedFixture().offers;
-    const hash = (o: unknown, version = "1.1") => {
+    const hash = (o: unknown, version = "2.0") => {
       const result = checkFeedOffer(o, { ...OPTIONS, version });
       return result.ok ? result.offer.payloadHash : null;
     };
     expect(hash(offer)).toBe(hash(structuredClone(offer)));
     expect(hash({ ...offer, priceCents: 1 })).not.toBe(hash(offer));
-    expect(hash(offer, "1.2")).not.toBe(hash(offer));
+    expect(hash(offer, "2.1")).not.toBe(hash(offer));
   });
 });
 
@@ -324,21 +360,42 @@ describe("slug e resumo", () => {
     expect(shortIdFromSlug("casa-na-praia")).toBeNull();
   });
 
-  it("resumo das recusas e avisos, sem dados das ofertas", () => {
-    expect(summarizeWarnings({ rejectedBy: {}, unresolvedCities: 0, discardedPhotos: 0 })).toBe(
-      null,
+  it("resumo das recusas e avisos somado entre as páginas, sem dados das ofertas", () => {
+    const tally = new PassTally();
+    const stored = { stored: true, inserted: 1, updated: 0, unchanged: 0 } as const;
+    tally.add(
+      { valid: [], rejected: [], discardedPhotos: 0 },
+      { ...stored, unresolvedOfferIds: [] },
     );
-    expect(
-      summarizeWarnings({
-        rejectedBy: { too_large: 1, url_other_domain: 2 },
-        unresolvedCities: 1,
-        discardedPhotos: 2,
-      }),
-    ).toBe(
+    expect(tally.summary()).toBeNull();
+    tally.add(
+      {
+        valid: [],
+        rejected: [
+          { offerId: "a", reason: "too_large" },
+          { offerId: "b", reason: "url_other_domain" },
+        ],
+        discardedPhotos: 1,
+      },
+      { ...stored, unresolvedOfferIds: ["c"] },
+    );
+    tally.add(
+      {
+        valid: [],
+        rejected: [{ offerId: null, reason: "url_other_domain" }],
+        discardedPhotos: 1,
+      },
+      { ...stored, unresolvedOfferIds: [] },
+    );
+    expect(tally.summary()).toBe(
       "3 ofertas recusadas: 1 acima do limite de tamanho; 2 com url fora do domínio do site. " +
         "Município não encontrado na tabela do IBGE em 1 oferta. " +
         "2 fotos descartadas (url que não é https ou fora do contrato).",
     );
+    // O recomeço zera o que foi visto, não o que foi gravado nem as páginas pedidas.
+    tally.restart();
+    expect(tally.summary()).toBeNull();
+    expect(tally.counts()).toMatchObject({ pages: 3, inserted: 3, seen: 0, rejected: 0 });
   });
 
   it("FEED_TIMEOUT e os tamanhos aceitam unidade", () => {

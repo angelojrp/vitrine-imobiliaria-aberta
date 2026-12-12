@@ -3,13 +3,13 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { listAudit } from "../src/audit/log.js";
 import type { FeedLimits } from "../src/config.js";
 import { auditLog, offers, siteConnections } from "../src/db/schema.js";
-import { checkFeedOffers, parseEnvelope } from "../src/feed/contract.js";
+import { checkFeedOffers, parseFeedPage } from "../src/feed/contract.js";
 import { type FeedReadDependencies, findSiteId, readSite } from "../src/feed/read.js";
-import { storeFeed } from "../src/offers/store.js";
+import { finishPass, storeOffers } from "../src/offers/store.js";
 import { visibleOffers } from "../src/offers/visibility.js";
 import { changeStatus, deleteSite } from "../src/sites/moderation.js";
 import { resetTestDatabase } from "./helpers/db.js";
-import { type FixtureFeed, feedFixture, mockFeed } from "./helpers/feed.js";
+import { anyFeedPage, type FixtureFeed, feedFixture, mockFeed } from "./helpers/feed.js";
 import {
   connectSite,
   type SitesTestContext,
@@ -116,7 +116,7 @@ describe("gravação das ofertas", () => {
       },
     });
     // A chave vai só no Authorization, e nunca em log.
-    expect(requests).toEqual([{ authorization: `Bearer ${site.key}` }]);
+    expect(requests).toEqual([{ authorization: `Bearer ${site.key}`, limit: "200", cursor: null }]);
     expect(JSON.stringify(logs)).not.toContain(site.key);
 
     const rows = await offerRows(site.id);
@@ -131,7 +131,7 @@ describe("gravação das ofertas", () => {
       type: "apartment",
       purpose: "sale",
       priceCents: 68000000,
-      feedVersion: "1.1",
+      feedVersion: "2.0",
       publishedAt: new Date("2026-11-20T13:00:00.000Z"),
       availabilityCheckedAt: new Date("2026-12-01T12:00:00.000Z"),
       sourceUpdatedAt: new Date("2026-12-01T12:00:00.000Z"),
@@ -182,17 +182,20 @@ describe("gravação das ofertas", () => {
     expect(weights?.vector).toMatch(/'villag':\d+B/);
   });
 
-  it("gravar o mesmo feed de novo não reescreve nada (payload_hash)", async () => {
+  it("gravar o mesmo feed de novo só confirma as ofertas (payload_hash)", async () => {
     const site = await connectSite(ctx);
     await read(site, feedFor(site));
     const before = await offerRows(site.id);
+    expect(before.every((r) => r.confirmedAt?.getTime() === ctx.clock.now().getTime())).toBe(true);
     ctx.clock.advance(60_000);
     const { result } = await read(site, feedFor(site));
     expect(result).toMatchObject({
       ok: true,
       counts: { inserted: 0, updated: 0, unchanged: 3, removed: 0, active: 3 },
     });
-    expect(await offerRows(site.id)).toEqual(before);
+    expect(await offerRows(site.id)).toEqual(
+      before.map((row) => ({ ...row, confirmedAt: ctx.clock.now() })),
+    );
     expect((await siteRow(site.id))?.lastSuccessAt).toEqual(ctx.clock.now());
   });
 
@@ -224,6 +227,7 @@ describe("gravação das ofertas", () => {
       searchVector: null,
       searchTerms: null,
       feedVersion: null,
+      confirmedAt: null,
       state: null,
       publishedAt: null,
       cityCode: 2925303,
@@ -458,24 +462,42 @@ describe("estado da conexão", () => {
     expect(await offerRows(site.id)).toEqual([]);
   });
 
-  it("conexão encerrada ou reconectada durante a leitura: a gravação descarta o resultado", async () => {
+  it("conexão encerrada ou reconectada durante a leitura: nem a página nem o fim são gravados", async () => {
     const site = await connectSite(ctx, { approval: "auto" });
     await read(site, feedFor(site));
     const before = await offerRows(site.id);
-    const envelope = parseEnvelope(JSON.stringify(feedFixture(site.origin)));
+    const envelope = parseFeedPage(JSON.stringify(feedFixture(site.origin)));
     const checked = checkFeedOffers(envelope, {
       siteBaseUrl: site.origin,
       maxOfferBytes: LIMITS.maxOfferBytes,
     });
     checked.valid.pop();
-    const input = {
-      siteId: site.id,
-      keyVersion: 1,
-      version: envelope.version,
-      advertiser: { name: "Outro nome", url: site.origin },
-      checked,
-      now: ctx.clock.now(),
-      nextReadAt: ctx.clock.now(),
+    const leaseUntil = new Date(ctx.clock.now().getTime() + 60_000);
+    await ctx.database.db
+      .update(siteConnections)
+      .set({ leaseUntil })
+      .where(eq(siteConnections.id, site.id));
+    /** Grava a página e fecha a passada, como a leitura faz, com a concessão dada. */
+    const attempt = async (lease: { siteId?: string; keyVersion?: number }) => {
+      const held = { siteId: site.id, keyVersion: 1, leaseUntil, ...lease };
+      const now = ctx.clock.now();
+      const page = await storeOffers(ctx.database.db, {
+        lease: held,
+        version: envelope.version,
+        advertiser: { name: "Outro nome", url: site.origin },
+        checked,
+        now,
+      });
+      const end = await finishPass(ctx.database.db, {
+        lease: held,
+        passStart: new Date(now.getTime() + 1),
+        now,
+        nextReadAt: now,
+        result: "ok",
+        warning: null,
+      });
+      expect(end).toEqual(page);
+      return page;
     };
 
     // Reconexão no meio: a key_version subiu e a chave nova fica intacta.
@@ -483,10 +505,7 @@ describe("estado da conexão", () => {
       .update(siteConnections)
       .set({ keyVersion: 2, keyCiphertext: "v1.k1.nova", keyLast4: "nova" })
       .where(eq(siteConnections.id, site.id));
-    expect(await storeFeed(ctx.database.db, input)).toEqual({
-      stored: false,
-      reason: "reconnected",
-    });
+    expect(await attempt({})).toEqual({ stored: false, reason: "reconnected" });
     expect(await offerRows(site.id)).toEqual(before);
     expect(await siteRow(site.id)).toMatchObject({
       keyVersion: 2,
@@ -496,24 +515,19 @@ describe("estado da conexão", () => {
 
     // Encerrada no meio: as ofertas já retiradas não voltam.
     await changeStatus(ctx.database.db, admin(), site.id, "end", undefined, ctx.clock.now());
-    expect(await storeFeed(ctx.database.db, { ...input, keyVersion: 2 })).toEqual({
-      stored: false,
-      reason: "closed",
-    });
+    expect(await attempt({ keyVersion: 2 })).toEqual({ stored: false, reason: "closed" });
     expect((await offerRows(site.id)).every((r) => r.status === "removed")).toBe(true);
-    expect(
-      await storeFeed(ctx.database.db, {
-        ...input,
-        siteId: "00000000-0000-4000-8000-000000000000",
-      }),
-    ).toEqual({ stored: false, reason: "not_found" });
+    expect(await attempt({ siteId: "00000000-0000-4000-8000-000000000000" })).toEqual({
+      stored: false,
+      reason: "not_found",
+    });
   });
 
   it("concessão vencida e assumida por outra leitura: a gravação mais antiga é descartada", async () => {
     const site = await connectSite(ctx);
     await read(site, feedFor(site));
     const before = await offerRows(site.id);
-    const envelope = parseEnvelope(JSON.stringify(feedFor(site)));
+    const envelope = parseFeedPage(JSON.stringify(feedFor(site)));
     const checked = checkFeedOffers(envelope, {
       siteBaseUrl: site.origin,
       maxOfferBytes: LIMITS.maxOfferBytes,
@@ -525,26 +539,33 @@ describe("estado da conexão", () => {
       .update(siteConnections)
       .set({ leaseUntil: other })
       .where(eq(siteConnections.id, site.id));
-    const input = {
-      siteId: site.id,
-      keyVersion: 1,
-      leaseUntil: mine,
+    const now = ctx.clock.now();
+    const start = new Date(now.getTime() + 1);
+    const page = {
       version: envelope.version,
       advertiser: { name: "Outro nome", url: site.origin },
       checked,
-      now: ctx.clock.now(),
-      nextReadAt: ctx.clock.now(),
+      now,
+      passStart: start,
     };
-    expect(await storeFeed(ctx.database.db, input)).toEqual({
-      stored: false,
-      reason: "lease_lost",
-    });
+    const end = { passStart: start, now, nextReadAt: now, result: "ok", warning: null } as const;
+    const stale = { siteId: site.id, keyVersion: 1, leaseUntil: mine };
+    const lost = { stored: false, reason: "lease_lost" };
+    expect(await storeOffers(ctx.database.db, { ...page, lease: stale })).toEqual(lost);
+    expect(await finishPass(ctx.database.db, { ...end, lease: stale })).toEqual(lost);
     expect(await offerRows(site.id)).toEqual(before);
     expect((await siteRow(site.id))?.leaseUntil).toEqual(other);
-    // Com a própria concessão, grava.
-    expect(await storeFeed(ctx.database.db, { ...input, leaseUntil: other })).toMatchObject({
+    // Com a própria concessão, grava. A página não retira nada; o fim da passada, sim.
+    const held = { ...stale, leaseUntil: other };
+    expect(await storeOffers(ctx.database.db, { ...page, lease: held })).toMatchObject({
       stored: true,
-      counts: { removed: 1, active: 2 },
+      unchanged: 2,
+    });
+    expect((await offerRows(site.id)).every((r) => r.status === "active")).toBe(true);
+    expect(await finishPass(ctx.database.db, { ...end, lease: held })).toEqual({
+      stored: true,
+      removed: 1,
+      active: 2,
     });
   });
 
@@ -552,7 +573,7 @@ describe("estado da conexão", () => {
     const site = await connectSite(ctx);
     ctx.agent
       .get(site.origin)
-      .intercept({ path: "/api/marketplace/v1/offers", method: "GET" })
+      .intercept({ path: anyFeedPage, method: "GET" })
       .reply(async () => {
         await ctx.database.db
           .update(siteConnections)
@@ -587,14 +608,15 @@ describe("falhas da leitura", () => {
         error: "a resposta do feed não é JSON",
       },
       {
-        reply: { status: 200, body: { version: "1.1", offers: [] } },
+        reply: { status: 200, body: { version: "2.0", offers: [], nextCursor: null } },
         code: "invalid_envelope",
-        error: "a resposta do feed está fora do contrato v1",
+        error: "a resposta do feed está fora do contrato v2",
       },
       {
-        reply: { status: 200, body: { ...feedFor(site), version: "2.0" } },
+        reply: { status: 200, body: { ...feedFor(site), version: "1.1" } },
         code: "unsupported_version",
-        error: "versão do feed não suportada (a vitrine lê a v1)",
+        error:
+          "versão do feed não suportada (a vitrine lê a v2). O corretor precisa atualizar o site para a Imobiliária Aberta 0.10.0 ou superior, se for o caso, e conectá-lo de novo",
       },
     ] as const;
     let failures = 0;

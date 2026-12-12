@@ -13,7 +13,6 @@ import {
   siteReads,
 } from "../src/db/schema.js";
 import {
-  type Claim,
   claimDueSites,
   type FeedReadDependencies,
   type ReadResult,
@@ -21,12 +20,11 @@ import {
 } from "../src/feed/read.js";
 import { runHousekeeping } from "../src/housekeeping/index.js";
 import { visibleOffers } from "../src/offers/visibility.js";
-import { createFeedQueue, type FeedQueue } from "../src/queue/feed-queue.js";
+import { createFeedQueue, type FeedQueue, type FeedQueueOptions } from "../src/queue/feed-queue.js";
 import {
   BACKOFF_BASE_MS,
   backoffDelay,
   MAX_RETRY_AFTER_MS,
-  nextReadAfterFailure,
   nextReadAfterSuccess,
   parseRetryAfter,
   sitePhase,
@@ -35,7 +33,7 @@ import { changeStatus, deleteSite } from "../src/sites/moderation.js";
 import { listReads, MAX_READ_WARNINGS } from "../src/sites/reads.js";
 import { siteRow as siteRowView } from "../src/views/panel-sites.js";
 import { resetTestDatabase } from "./helpers/db.js";
-import { type FixtureFeed, feedFixture, mockFeed } from "./helpers/feed.js";
+import { anyFeedPage, type FixtureFeed, feedFixture, mockFeed } from "./helpers/feed.js";
 import { activeAccount } from "./helpers/panel-app.js";
 import {
   connectSite,
@@ -49,7 +47,6 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 const INTERVAL = 30 * MINUTE;
-const FEED_PATH = "/api/marketplace/v1/offers";
 
 const LIMITS: FeedLimits = {
   timeoutMs: 5000,
@@ -104,7 +101,7 @@ function deps(overrides: Partial<FeedReadDependencies> = {}): FeedReadDependenci
 function queueFor(
   readDeps: FeedReadDependencies,
   concurrency = 4,
-  onRead?: (claim: Claim, result: ReadResult | { error: unknown }) => void,
+  onRead?: FeedQueueOptions["onRead"],
 ): FeedQueue {
   const push = (level: string) => (data: object, msg: string) => {
     logs.push({ level, data: data as Record<string, unknown>, msg });
@@ -156,7 +153,7 @@ function reply(
 ) {
   ctx.agent
     .get(site.origin)
-    .intercept({ path: FEED_PATH, method: "GET" })
+    .intercept({ path: anyFeedPage, method: "GET" })
     .reply(status, typeof body === "string" ? body : JSON.stringify(body), {
       headers: { "content-type": "application/json", ...headers },
     });
@@ -207,16 +204,14 @@ describe("agenda das leituras", () => {
     expect(nextReadAfterSuccess(id, onPhase, INTERVAL).getTime()).toBe(next.getTime() + INTERVAL);
   });
 
-  it("espera crescente limitada ao intervalo; o Retry-After pode alongar", () => {
+  it("espera crescente limitada a 1 hora, ou ao intervalo, se for menor", () => {
+    expect([5, 6, 7, 8, 50].map((n) => backoffDelay(n, 4 * HOUR) / MINUTE)).toEqual([
+      16, 32, 60, 60, 60,
+    ]);
     expect([1, 2, 3, 4, 5, 6, 7, 50].map((n) => backoffDelay(n, INTERVAL) / MINUTE)).toEqual([
       1, 2, 4, 8, 16, 30, 30, 30,
     ]);
     expect(backoffDelay(0, INTERVAL)).toBe(BACKOFF_BASE_MS);
-    const now = new Date("2026-12-10T12:00:00Z");
-    expect(nextReadAfterFailure(now, 1, INTERVAL, 120_000).getTime() - now.getTime()).toBe(120_000);
-    expect(nextReadAfterFailure(now, 3, INTERVAL, 10_000).getTime() - now.getTime()).toBe(
-      4 * MINUTE,
-    );
   });
 
   it("Retry-After em segundos ou data HTTP, com teto", () => {
@@ -348,7 +343,7 @@ describe("leitura periódica pela fila", () => {
     for (const site of sites) {
       ctx.agent
         .get(site.origin)
-        .intercept({ path: FEED_PATH, method: "GET" })
+        .intercept({ path: anyFeedPage, method: "GET" })
         .reply(200, JSON.stringify(feedFor(site)), {
           headers: { "content-type": "application/json" },
         })
@@ -461,7 +456,7 @@ describe("respostas de erro", () => {
     const site = await connectSite(ctx, { approval: "auto" });
     ctx.agent
       .get(site.origin)
-      .intercept({ path: FEED_PATH, method: "GET" })
+      .intercept({ path: anyFeedPage, method: "GET" })
       .reply(async () => {
         await ctx.database.db
           .update(siteConnections)
@@ -489,7 +484,7 @@ describe("respostas de erro", () => {
     const other = new Date(ctx.clock.now().getTime() + DAY);
     ctx.agent
       .get(site.origin)
-      .intercept({ path: FEED_PATH, method: "GET" })
+      .intercept({ path: anyFeedPage, method: "GET" })
       .reply(async () => {
         // A concessão venceu e outra leitura assumiu o site.
         await ctx.database.db
@@ -555,7 +550,7 @@ describe("respostas de erro", () => {
       } else {
         ctx.agent
           .get(site.origin)
-          .intercept({ path: FEED_PATH, method: "GET" })
+          .intercept({ path: anyFeedPage, method: "GET" })
           .replyWithError(new Error("conexão recusada"));
       }
       const result = await readSite(deps(), site.id);
@@ -588,7 +583,7 @@ describe("respostas de erro", () => {
     const site = await connectSite(ctx, { approval: "auto" });
     ctx.agent
       .get(site.origin)
-      .intercept({ path: FEED_PATH, method: "GET" })
+      .intercept({ path: anyFeedPage, method: "GET" })
       .reply(async () => {
         await changeStatus(
           ctx.database.db,
@@ -734,7 +729,7 @@ describe("site parado e limpeza (ADR-003)", () => {
       .update(siteConnections)
       .set({ lastSuccessAt: new Date(ctx.clock.now().getTime() - 31 * DAY) })
       .where(eq(siteConnections.id, site.id));
-    // Outra transação segura a linha (como storeFeed): a limpeza pula o site.
+    // Outra transação segura a linha (como a gravação de uma página): a limpeza pula o site.
     const other = createDatabase(databaseUrl, { max: 1 });
     try {
       let release: () => void = () => {};
@@ -843,7 +838,7 @@ describe("dois workers ao mesmo tempo (PostgreSQL real)", () => {
     for (const site of sites) {
       ctx.agent
         .get(site.origin)
-        .intercept({ path: FEED_PATH, method: "GET" })
+        .intercept({ path: anyFeedPage, method: "GET" })
         .reply(() => {
           requests.set(site.origin, (requests.get(site.origin) ?? 0) + 1);
           return {

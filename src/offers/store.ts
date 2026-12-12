@@ -1,24 +1,27 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, getTableColumns, type SQL, sql } from "drizzle-orm";
+import { and, eq, getTableColumns, isNull, lt, max, not, or, type SQL, sql } from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import { offers, type PropertyType, siteConnections } from "../db/schema.js";
-import {
-  type Advertiser,
-  type CheckedFeed,
-  type OfferRejection,
-  REJECTION_LABELS,
-  type ValidOffer,
-} from "../feed/contract.js";
+import type { Advertiser, CheckedFeed, ValidOffer } from "../feed/contract.js";
 import { CityResolver } from "../places/resolve.js";
-import { isReadable } from "../sites/states.js";
+import { type Lease, type LeaseLoss, lockLeased } from "../sites/lease.js";
 import { offerSlug } from "./slug.js";
 
 /**
- * Gravação das ofertas de um site (ADR-001, item 3; ADR-003): numa transação por
- * site, insere e atualiza as ofertas que mudaram (`payload_hash`), transforma em
- * marcador as que saíram do feed e atualiza o `advertiser` e o resultado da leitura.
- * A transação trava a conexão e confere o estado e a `key_version`: uma conexão
- * fechada ou reconectada durante a leitura descarta o resultado, sem gravar nada.
+ * Gravação das ofertas de um site (ADR-001, item 3; ADR-003; ADR-009, item 4), em dois
+ * passos:
+ *
+ * - `storeOffers`, uma transação por resposta do feed: insere e atualiza as ofertas que
+ *   mudaram (`payload_hash`), anota em `confirmed_at` **todas** as que vieram válidas e
+ *   atualiza o `advertiser`. Numa página, não retira nada: a ausência não quer dizer nada.
+ *   Numa busca por ids (`requestedIds`), retira só as **pedidas** que não voltaram válidas.
+ * - `finishPass`, só depois da última página: transforma em marcador as ofertas que a
+ *   passada não confirmou e grava o sucesso do site.
+ *
+ * `storeAdvertiser` grava só o anunciante, para a página pedida sem interesse nas ofertas.
+ * As três travam a conexão e conferem o estado, a `key_version` e a concessão: se a
+ * conexão foi fechada ou reconectada durante a leitura, ou se outra leitura assumiu o
+ * site, nada é gravado.
  */
 
 export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
@@ -71,6 +74,7 @@ function markerColumns(now: Date) {
     status: "removed" as const,
     removedAt: now,
     updatedAt: now,
+    confirmedAt: null,
     payload: null,
     payloadHash: null,
     priceCents: null,
@@ -95,64 +99,6 @@ export async function retireAllSiteOffers(tx: Tx, siteId: string, now: Date): Pr
   return removed.length;
 }
 
-export interface StoreFeedInput {
-  siteId: string;
-  /** key_version lida antes da leitura: outra significa que a conexão foi reconectada. */
-  keyVersion: number;
-  /**
-   * Concessão da leitura (lease_until gravado na reivindicação). Se a conexão tem outra,
-   * a concessão venceu e outra leitura assumiu o site: o resultado, mais antigo, é
-   * descartado. Sem ele (testes), a concessão não é conferida.
-   */
-  leaseUntil?: Date;
-  /** Versão do envelope (MAJOR.MINOR), gravada em feed_version. */
-  version: string;
-  advertiser: Advertiser;
-  checked: CheckedFeed;
-  now: Date;
-  /** Próxima leitura do site (src/queue/schedule.ts). */
-  nextReadAt: Date;
-  /**
-   * Chamado dentro da transação depois de gravar (o histórico da leitura entra junto).
-   * Não é chamado quando o resultado é descartado.
-   */
-  onStored?: (tx: Tx, stored: StoredFeed) => Promise<void>;
-}
-
-export interface StoreCounts {
-  /** Ofertas no feed (válidas e recusadas). */
-  seen: number;
-  inserted: number;
-  /** Alteradas, inclusive marcadores que voltaram ao feed. */
-  updated: number;
-  unchanged: number;
-  /** Viraram marcador nesta gravação. */
-  removed: number;
-  rejected: number;
-  /** Ofertas ativas sem município resolvido (ADR-005). */
-  unresolvedCities: number;
-  discardedPhotos: number;
-  /** Ofertas ativas do site depois da gravação. */
-  active: number;
-}
-
-export interface StoredFeed {
-  stored: true;
-  result: "ok" | "partial";
-  counts: StoreCounts;
-  warning: string | null;
-  /** Ids (do feed) das ofertas ativas sem município resolvido, para o histórico. */
-  unresolvedOfferIds: string[];
-}
-
-export type StoreFeedResult =
-  | StoredFeed
-  /**
-   * Nada gravado: a conexão sumiu, fechou ou foi reconectada durante a leitura, ou a
-   * concessão venceu e outra leitura assumiu o site.
-   */
-  | { stored: false; reason: "not_found" | "closed" | "reconnected" | "lease_lost" };
-
 /** Linhas inseridas de uma vez: bem abaixo do limite de parâmetros do PostgreSQL. */
 const INSERT_CHUNK = 200;
 
@@ -163,67 +109,86 @@ const UPSERT_SET = Object.fromEntries(
     .map(([key, column]) => [key, sql.raw(`excluded."${column.name}"`)]),
 );
 
-function plural(count: number, one: string, many: string): string {
-  return `${count} ${count === 1 ? one : many}`;
+/** Ofertas com estes ids do feed. A lista vai como um só parâmetro jsonb, sem limite de itens. */
+function offerIdIn(ids: readonly string[]): SQL {
+  return sql`${offers.offerId} in (select jsonb_array_elements_text(${JSON.stringify(ids)}::jsonb))`;
+}
+
+async function countActive(tx: Tx, siteId: string): Promise<number> {
+  return tx.$count(offers, and(eq(offers.siteId, siteId), eq(offers.status, "active")));
 }
 
 /**
- * Resumo das recusas e avisos da leitura, gravado em last_error (o painel o mostra).
- * Só contagens e motivos: nenhum dado da oferta.
+ * Início de uma passada: agora, ou logo depois da última confirmação gravada do site, o
+ * que for maior. A retirada compara `confirmed_at` com ele; se o relógio voltou desde a
+ * leitura anterior, ou se a passada recomeçou no mesmo milissegundo, uma confirmação antiga
+ * ainda fica antes do início.
  */
-export function summarizeWarnings(counts: {
-  rejectedBy: Partial<Record<OfferRejection, number>>;
-  unresolvedCities: number;
-  discardedPhotos: number;
-}): string | null {
-  const parts: string[] = [];
-  const reasons = Object.entries(counts.rejectedBy).filter(([, n]) => (n ?? 0) > 0) as [
-    OfferRejection,
-    number,
-  ][];
-  if (reasons.length > 0) {
-    const total = reasons.reduce((sum, [, n]) => sum + n, 0);
-    const detail = reasons.map(([reason, n]) => `${n} ${REJECTION_LABELS[reason]}`).join("; ");
-    parts.push(`${plural(total, "oferta recusada", "ofertas recusadas")}: ${detail}.`);
-  }
-  if (counts.unresolvedCities > 0) {
-    parts.push(
-      `Município não encontrado na tabela do IBGE em ${plural(counts.unresolvedCities, "oferta", "ofertas")}.`,
-    );
-  }
-  if (counts.discardedPhotos > 0) {
-    parts.push(
-      `${plural(counts.discardedPhotos, "foto descartada", "fotos descartadas")} (url que não é https ou fora do contrato).`,
-    );
-  }
-  return parts.length > 0 ? parts.join(" ") : null;
+export async function passStart(db: Db, siteId: string, now: Date): Promise<Date> {
+  const [row] = await db
+    .select({ last: max(offers.confirmedAt) })
+    .from(offers)
+    .where(eq(offers.siteId, siteId));
+  const last = row?.last?.getTime();
+  return last !== undefined && last >= now.getTime() ? new Date(last + 1) : now;
+}
+
+export interface StoreOffersInput {
+  lease: Lease;
+  /** Versão do envelope (MAJOR.MINOR), gravada em feed_version. */
+  version: string;
+  advertiser: Advertiser;
+  checked: CheckedFeed;
+  now: Date;
+  /**
+   * Início da passada em andamento. `confirmed_at` nunca fica antes dele, para um ajuste
+   * do relógio não retirar o que acabou de chegar. Sem passada em andamento, vale `now`.
+   */
+  passStart?: Date;
+  /**
+   * Ids pedidos numa busca por ids (#94). As ofertas ativas com estes ids que não vieram
+   * válidas são retiradas; nenhuma outra é. Sem isto, é uma página, e nada é retirado.
+   */
+  requestedIds?: readonly string[];
+  /** Chamado dentro da transação depois de gravar (o resultado dos avisos entra junto). */
+  onStored?: (tx: Tx) => Promise<void>;
+}
+
+export interface StoredOffers {
+  stored: true;
+  /** Viraram marcador: só numa busca por ids. */
+  removed: number;
+  inserted: number;
+  /** Alteradas, inclusive marcadores que voltaram ao feed. */
+  updated: number;
+  /** Só confirmadas: o payload é o mesmo. */
+  unchanged: number;
+  /** Ids (do feed) das ofertas sem município resolvido (ADR-005), para o histórico. */
+  unresolvedOfferIds: string[];
+}
+
+/** Nada gravado: a leitura precisa parar. */
+export interface NotStored {
+  stored: false;
+  reason: LeaseLoss;
 }
 
 /**
- * Grava o resultado de uma leitura bem-sucedida. Oferta recusada conta como fora do
- * feed: se estava gravada, vira marcador (a vitrine não mostra uma versão que o site
- * já mudou).
+ * Grava as ofertas de uma resposta do feed e as confirma. Vale igual para uma página da
+ * leitura completa e para uma busca por ids (#94). A oferta recusada não é gravada nem
+ * confirmada: se já estava na vitrine, sai no fim da passada, ou na hora quando foi pedida
+ * por id, para não ficar no ar uma versão que o site já mudou.
  */
-export async function storeFeed(db: Db, input: StoreFeedInput): Promise<StoreFeedResult> {
-  const { siteId, now, checked } = input;
+export async function storeOffers(
+  db: Db,
+  input: StoreOffersInput,
+): Promise<StoredOffers | NotStored> {
+  const { checked, now } = input;
+  const { siteId } = input.lease;
+  const confirmedAt = input.passStart && input.passStart > now ? input.passStart : now;
   return db.transaction(async (tx) => {
-    const [site] = await tx
-      .select({
-        status: siteConnections.status,
-        keyVersion: siteConnections.keyVersion,
-        leaseUntil: siteConnections.leaseUntil,
-      })
-      .from(siteConnections)
-      .where(eq(siteConnections.id, siteId))
-      .for("update");
-    if (!site) return { stored: false, reason: "not_found" } as const;
-    if (!isReadable(site.status)) return { stored: false, reason: "closed" } as const;
-    if (site.keyVersion !== input.keyVersion) {
-      return { stored: false, reason: "reconnected" } as const;
-    }
-    if (input.leaseUntil && site.leaseUntil?.getTime() !== input.leaseUntil.getTime()) {
-      return { stored: false, reason: "lease_lost" } as const;
-    }
+    const { loss } = await lockLeased(tx, input.lease);
+    if (loss !== null) return { stored: false, reason: loss } as const;
 
     const existing = await tx
       .select({
@@ -234,19 +199,19 @@ export async function storeFeed(db: Db, input: StoreFeedInput): Promise<StoreFee
         cityCode: offers.cityCode,
       })
       .from(offers)
-      .where(eq(offers.siteId, siteId));
+      .where(and(eq(offers.siteId, siteId), offerIdIn(checked.valid.map((o) => o.offerId))));
     const byOfferId = new Map(existing.map((row) => [row.offerId, row]));
 
     const resolver = new CityResolver(tx);
     const rows: (typeof offers.$inferInsert)[] = [];
+    const unchanged: string[] = [];
+    const unresolvedOfferIds: string[] = [];
     let inserted = 0;
     let updated = 0;
-    let unchanged = 0;
-    const unresolvedOfferIds: string[] = [];
     for (const offer of checked.valid) {
       const current = byOfferId.get(offer.offerId);
       if (current?.status === "active" && current.payloadHash === offer.payloadHash) {
-        unchanged += 1;
+        unchanged.push(offer.offerId);
         if (current.cityCode === null) unresolvedOfferIds.push(offer.offerId);
         continue;
       }
@@ -265,6 +230,7 @@ export async function storeFeed(db: Db, input: StoreFeedInput): Promise<StoreFee
         removedAt: null,
         firstSeenAt: now,
         updatedAt: now,
+        confirmedAt,
         cityCode: city?.code ?? null,
         state: city?.state ?? offer.state,
         type: offer.type,
@@ -286,10 +252,106 @@ export async function storeFeed(db: Db, input: StoreFeedInput): Promise<StoreFee
         .values(rows.slice(i, i + INSERT_CHUNK))
         .onConflictDoUpdate({ target: [offers.siteId, offers.offerId], set: UPSERT_SET });
     }
+    if (unchanged.length > 0) {
+      await tx
+        .update(offers)
+        .set({ confirmedAt })
+        .where(and(eq(offers.siteId, siteId), offerIdIn(unchanged)));
+    }
+    let removed = 0;
+    if (input.requestedIds) {
+      const missing = await tx
+        .update(offers)
+        .set(markerColumns(now))
+        .where(
+          and(
+            eq(offers.siteId, siteId),
+            eq(offers.status, "active"),
+            offerIdIn(input.requestedIds),
+            not(offerIdIn(checked.valid.map((o) => o.offerId))),
+          ),
+        )
+        .returning({ id: offers.id });
+      removed = missing.length;
+    }
 
-    // As que saíram do feed (ou foram recusadas) viram marcador. A lista vai como um
-    // só parâmetro jsonb: um feed grande passaria do limite de parâmetros.
-    const kept = JSON.stringify(checked.valid.map((offer) => offer.offerId));
+    await tx
+      .update(siteConnections)
+      .set({
+        advertiser: input.advertiser,
+        offerCount: await countActive(tx, siteId),
+        updatedAt: now,
+      })
+      .where(eq(siteConnections.id, siteId));
+    await input.onStored?.(tx);
+    return {
+      stored: true,
+      removed,
+      inserted,
+      updated,
+      unchanged: unchanged.length,
+      unresolvedOfferIds,
+    } as const;
+  });
+}
+
+/** Grava só o anunciante de uma resposta do feed (aviso advertiser.changed, #94). */
+export async function storeAdvertiser(
+  db: Db,
+  input: Pick<StoreOffersInput, "lease" | "advertiser" | "now" | "onStored">,
+): Promise<{ stored: true } | NotStored> {
+  return db.transaction(async (tx) => {
+    const { loss } = await lockLeased(tx, input.lease);
+    if (loss !== null) return { stored: false, reason: loss } as const;
+    await tx
+      .update(siteConnections)
+      .set({ advertiser: input.advertiser, updatedAt: input.now })
+      .where(eq(siteConnections.id, input.lease.siteId));
+    await input.onStored?.(tx);
+    return { stored: true } as const;
+  });
+}
+
+export interface FinishPassInput {
+  lease: Lease;
+  /** Início da passada (`passStart`): o que não foi confirmado desde então sai. */
+  passStart: Date;
+  now: Date;
+  /** Próxima leitura do site (src/queue/schedule.ts). */
+  nextReadAt: Date;
+  result: "ok" | "partial";
+  /** Resumo das recusas e avisos, gravado em last_error. */
+  warning: string | null;
+  /**
+   * Chamado dentro da transação depois de gravar (o histórico da leitura entra junto).
+   * Não é chamado quando o resultado é descartado.
+   */
+  onFinished?: (tx: Tx, finished: FinishedPass) => Promise<void>;
+}
+
+export interface FinishedPass {
+  stored: true;
+  /** Viraram marcador agora. */
+  removed: number;
+  /** Ofertas ativas do site depois da retirada. */
+  active: number;
+}
+
+/**
+ * Fecha uma passada completa (ADR-009, itens 4 e 5). Só pode ser chamada depois da última
+ * página: retira as ofertas ativas que não foram confirmadas desde o início e grava o
+ * sucesso do site, que é o que mantém as ofertas visíveis.
+ */
+export async function finishPass(
+  db: Db,
+  input: FinishPassInput,
+): Promise<FinishedPass | NotStored> {
+  const { now } = input;
+  const { siteId } = input.lease;
+  return db.transaction(async (tx) => {
+    const { loss } = await lockLeased(tx, input.lease);
+    if (loss !== null) return { stored: false, reason: loss } as const;
+
     const removed = await tx
       .update(offers)
       .set(markerColumns(now))
@@ -297,55 +359,28 @@ export async function storeFeed(db: Db, input: StoreFeedInput): Promise<StoreFee
         and(
           eq(offers.siteId, siteId),
           eq(offers.status, "active"),
-          sql`${offers.offerId} not in (select jsonb_array_elements_text(${kept}::jsonb))`,
+          or(isNull(offers.confirmedAt), lt(offers.confirmedAt, input.passStart)),
         ),
       )
       .returning({ id: offers.id });
-
-    const active = checked.valid.length;
-    const rejectedBy: Partial<Record<OfferRejection, number>> = {};
-    for (const { reason } of checked.rejected) rejectedBy[reason] = (rejectedBy[reason] ?? 0) + 1;
-    const unresolvedCities = unresolvedOfferIds.length;
-    const warning = summarizeWarnings({
-      rejectedBy,
-      unresolvedCities,
-      discardedPhotos: checked.discardedPhotos,
-    });
-    const result = checked.rejected.length > 0 ? "partial" : "ok";
+    const active = await countActive(tx, siteId);
     await tx
       .update(siteConnections)
       .set({
-        advertiser: input.advertiser,
         offerCount: active,
         lastReadAt: now,
         lastSuccessAt: now,
-        lastResult: result,
-        lastError: warning,
+        lastResult: input.result,
+        lastError: input.warning,
         consecutiveFailures: 0,
         nextReadAt: input.nextReadAt,
+        retryAt: null,
         leaseUntil: null,
         updatedAt: now,
       })
       .where(eq(siteConnections.id, siteId));
-
-    const stored: StoredFeed = {
-      stored: true,
-      result,
-      warning,
-      unresolvedOfferIds,
-      counts: {
-        seen: checked.valid.length + checked.rejected.length,
-        inserted,
-        updated,
-        unchanged,
-        removed: removed.length,
-        rejected: checked.rejected.length,
-        unresolvedCities,
-        discardedPhotos: checked.discardedPhotos,
-        active,
-      },
-    };
-    await input.onStored?.(tx, stored);
-    return stored;
+    const finished: FinishedPass = { stored: true, removed: removed.length, active };
+    await input.onFinished?.(tx, finished);
+    return finished;
   });
 }

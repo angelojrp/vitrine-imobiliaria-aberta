@@ -4,27 +4,37 @@ import { Compile } from "typebox/compile";
 import type { PropertyType, Purpose } from "../db/schema.js";
 
 /**
- * Contrato do feed v1 da Imobiliária Aberta (OpenAPI em
- * test/fixtures/marketplace-v1/marketplace-feed-v1.openapi.json; ADR-001, item 3).
+ * Contrato do feed v2 da Imobiliária Aberta (OpenAPI em
+ * test/fixtures/marketplace-v1/marketplace-feed-v2.openapi.json; ADR-001, item 3;
+ * ADR-009). O item de oferta é o mesmo do v1.1; a leitura completa vem em páginas, com
+ * o cursor da próxima em `nextCursor`, e a busca por ids, num envelope sem cursor.
  *
  * - Confere os campos do contrato e **mantém os desconhecidos**: nenhum objeto usa
  *   `additionalProperties: false`, e o payload gravado é o que veio (só as fotos
  *   inválidas saem).
  * - `null` é ausência: campo que aceita null pode faltar, e lista null ou ausente é
- *   lista vazia. Campo obrigatório com null é campo faltando.
+ *   lista vazia. Campo obrigatório com null é campo faltando. A exceção é o
+ *   `nextCursor`, que precisa vir: sem ele, uma página qualquer pareceria a última, e a
+ *   retirada por ausência apagaria as ofertas das páginas que faltam.
  * - Valores em centavos (inteiros) e datas ISO 8601 em UTC.
- * - Uma oferta inválida é recusada sozinha; um envelope inválido é falha da leitura
- *   inteira e não retira ofertas.
+ * - Uma oferta inválida é recusada sozinha; um envelope inválido é falha da leitura e não
+ *   retira ofertas.
  */
 
-/** Versão MAJOR.MINOR do envelope; o MAJOR precisa ser 1. */
+/** Versão MAJOR.MINOR do envelope. */
 const VERSION = /^([0-9]{1,4})\.([0-9]{1,4})$/;
+
+/** MAJOR aceito: só o feed v2 (ADR-009, item 1). */
+const SUPPORTED_MAJOR = 2;
+
+/** Tamanho máximo do cursor (contrato v2). O conteúdo é opaco e volta como veio. */
+const MAX_CURSOR_LENGTH = 512;
 
 /** Data ISO 8601 em UTC (Z ou +00:00), com fração opcional. */
 const UTC_DATE =
   "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?(Z|\\+00:00)$";
 
-const UUID = "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$";
+export const UUID = "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$";
 
 /** Centavos: inteiro não negativo que cabe num bigint sem perder precisão. */
 const Cents = () => Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER });
@@ -51,6 +61,14 @@ const EnvelopeSchema = Type.Object({
   installationVersion: Nullable(Short(64)),
   advertiser: AdvertiserSchema,
   offers: Type.Array(Type.Unknown()),
+});
+
+/** O que uma página tem além do envelope: o cursor da próxima, ou null na última. */
+const PageCursorSchema = Type.Object({
+  nextCursor: Type.Union([
+    Type.String({ minLength: 1, maxLength: MAX_CURSOR_LENGTH }),
+    Type.Null(),
+  ]),
 });
 
 const PhotoSchema = Type.Object({
@@ -129,6 +147,7 @@ const OfferSchema = Type.Object({
 });
 
 const checkEnvelope = Compile(EnvelopeSchema);
+const checkPageCursor = Compile(PageCursorSchema);
 const checkOffer = Compile(OfferSchema);
 const checkPhoto = Compile(PhotoSchema);
 
@@ -136,10 +155,11 @@ const checkPhoto = Compile(PhotoSchema);
 
 export type FeedErrorCode = "invalid_json" | "invalid_envelope" | "unsupported_version";
 
-const FEED_ERROR_MESSAGES: Record<FeedErrorCode, string> = {
+export const FEED_ERROR_MESSAGES: Readonly<Record<FeedErrorCode, string>> = {
   invalid_json: "a resposta do feed não é JSON",
-  invalid_envelope: "a resposta do feed está fora do contrato v1",
-  unsupported_version: "versão do feed não suportada (a vitrine lê a v1)",
+  invalid_envelope: "a resposta do feed está fora do contrato v2",
+  unsupported_version:
+    "versão do feed não suportada (a vitrine lê a v2). O corretor precisa atualizar o site para a Imobiliária Aberta 0.10.0 ou superior, se for o caso, e conectá-lo de novo",
 };
 
 /** Envelope fora do contrato: falha da leitura inteira, sem retirar ofertas. */
@@ -154,10 +174,16 @@ export class FeedError extends Error {
 export type Advertiser = Record<string, unknown> & { name: string; url: string };
 
 export interface FeedEnvelope {
-  /** MAJOR.MINOR, como veio (ex.: "1.1"). */
+  /** MAJOR.MINOR, como veio (ex.: "2.0"). */
   version: string;
   advertiser: Advertiser;
   offers: unknown[];
+}
+
+/** Uma página da leitura completa. */
+export interface FeedPage extends FeedEnvelope {
+  /** Cursor da próxima página, opaco; null na última. Nunca vai para o log. */
+  nextCursor: string | null;
 }
 
 /** Motivos de recusa de uma oferta (registrados como erro do site). */
@@ -171,7 +197,7 @@ export type OfferRejection =
 
 export const REJECTION_LABELS: Readonly<Record<OfferRejection, string>> = {
   too_large: "acima do limite de tamanho",
-  invalid: "fora do contrato v1",
+  invalid: "fora do contrato v2",
   invalid_text: "com texto inválido (caractere nulo ou Unicode malformado)",
   url_not_https: "com url que não é https",
   url_other_domain: "com url fora do domínio do site",
@@ -223,14 +249,18 @@ function hasInvalidText(value: unknown, depth = 0): boolean {
   return false;
 }
 
+function parseJson(body: Buffer | string): unknown {
+  return JSON.parse(typeof body === "string" ? body : body.toString("utf8"));
+}
+
 /**
- * Lê o corpo de uma resposta 200 do feed. Recusa JSON inválido, envelope fora do
- * contrato e MAJOR diferente de 1; as ofertas são conferidas depois, uma a uma.
+ * Confere o envelope comum às respostas 200 do feed: JSON, versão, anunciante e a lista de
+ * ofertas. Recusa MAJOR diferente de 2; as ofertas são conferidas depois, uma a uma.
  */
-export function parseEnvelope(body: Buffer | string): FeedEnvelope {
+function parseEnvelope(body: Buffer | string): FeedEnvelope {
   let data: unknown;
   try {
-    data = JSON.parse(typeof body === "string" ? body : body.toString("utf8"));
+    data = parseJson(body);
   } catch {
     throw new FeedError("invalid_json");
   }
@@ -239,11 +269,74 @@ export function parseEnvelope(body: Buffer | string): FeedEnvelope {
   }
   const version = (data as { version?: unknown }).version;
   const match = typeof version === "string" ? VERSION.exec(version) : null;
-  if (match && Number(match[1]) !== 1) throw new FeedError("unsupported_version");
+  if (match && Number(match[1]) !== SUPPORTED_MAJOR) throw new FeedError("unsupported_version");
   if (!checkEnvelope.Check(data)) throw new FeedError("invalid_envelope");
-  const envelope = data as FeedEnvelope;
+  const envelope = data as unknown as FeedEnvelope;
   if (hasInvalidText(envelope.advertiser)) throw new FeedError("invalid_envelope");
-  return { version: envelope.version, advertiser: envelope.advertiser, offers: envelope.offers };
+  return envelope;
+}
+
+/** Lê o corpo de uma página da leitura completa. O `nextCursor` precisa vir. */
+export function parseFeedPage(body: Buffer | string): FeedPage {
+  const envelope = parseEnvelope(body);
+  if (!checkPageCursor.Check(envelope)) throw new FeedError("invalid_envelope");
+  const { version, advertiser, offers, nextCursor } = envelope as FeedPage;
+  return { version, advertiser, offers, nextCursor };
+}
+
+/** Lê o corpo de uma busca por ids (`FeedLookup`): o envelope sem cursor. */
+export function parseFeedLookup(body: Buffer | string): FeedEnvelope {
+  const { version, advertiser, offers } = parseEnvelope(body);
+  return { version, advertiser, offers };
+}
+
+/** Endereço de uma página: o feed_endpoint dos metadados, com `limit` e o cursor como veio. */
+export function pageUrl(feedEndpoint: string, limit: number, cursor: string | null = null): URL {
+  const url = new URL(feedEndpoint);
+  url.searchParams.set("limit", String(limit));
+  if (cursor !== null) url.searchParams.set("cursor", cursor);
+  return url;
+}
+
+/** Ids por busca (contrato v2). */
+export const MAX_LOOKUP_IDS = 100;
+
+/**
+ * Endereço da busca por ids: o feed_endpoint dos metadados mais `/lookup`, o caminho
+ * definido na especificação. Os ids vão separados por vírgula, sem codificá-la.
+ */
+export function lookupUrl(feedEndpoint: string, ids: readonly string[]): URL {
+  const url = new URL(feedEndpoint);
+  url.pathname = `${url.pathname.replace(/\/+$/, "")}/lookup`;
+  url.searchParams.delete("ids");
+  url.search = `${url.search ? `${url.search}&` : "?"}ids=${ids.join(",")}`;
+  return url;
+}
+
+/**
+ * Deixa na resposta de uma busca só as ofertas pedidas: a que não foi pedida é ignorada.
+ * A que vem sem um id válido fica, para aparecer como recusada.
+ */
+export function onlyRequested(envelope: FeedEnvelope, ids: readonly string[]): FeedEnvelope {
+  const requested = new Set(ids);
+  const offers = envelope.offers.filter((raw) => {
+    const id = offerIdOf(raw);
+    return id === null || requested.has(id);
+  });
+  return { ...envelope, offers };
+}
+
+/** Erros do `400` que mudam o que a vitrine faz (contrato v2, "Respostas e erros"). */
+export type FeedRequestError = "invalid_cursor" | "invalid_request";
+
+/** Lê o `error` de uma resposta `400`; null quando não é um dos conhecidos. */
+export function parseFeedRequestError(body: Buffer | string): FeedRequestError | null {
+  try {
+    const error = (parseJson(body) as { error?: unknown } | null)?.error;
+    return error === "invalid_cursor" || error === "invalid_request" ? error : null;
+  } catch {
+    return null;
+  }
 }
 
 // ── Ofertas ──────────────────────────────────────────────────────────────────────
@@ -415,7 +508,7 @@ export interface CheckedFeed {
   discardedPhotos: number;
 }
 
-/** Confere todas as ofertas do envelope; ids repetidos ficam com a primeira. */
+/** Confere todas as ofertas de uma resposta; ids repetidos nela ficam com a primeira. */
 export function checkFeedOffers(
   envelope: FeedEnvelope,
   options: Omit<OfferCheckOptions, "version">,

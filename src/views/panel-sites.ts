@@ -1,6 +1,7 @@
 import { hasPermission } from "../authz/permissions.js";
-import type { ConnectionStatus, Role } from "../db/schema.js";
+import type { ConnectionStatus, NoticeResult, NoticeType, Role } from "../db/schema.js";
 import type { SiteDetail, SiteSummary } from "../sites/moderation.js";
+import { MAX_NOTICE_ATTEMPTS, type NoticeEntry } from "../sites/notices.js";
 import type { ReadEntry } from "../sites/reads.js";
 import { MAX_REVOCATION_ATTEMPTS } from "../sites/revocation.js";
 import {
@@ -44,7 +45,7 @@ export function statusFromSlug(slug: unknown): ConnectionStatus | null {
   return STATUS_ORDER.find((status) => STATUS_SLUGS[status] === slug) ?? null;
 }
 
-/** Nome do anunciante, se o feed já o trouxe (o advertiser é validado pelo contrato v1 na leitura, #44). */
+/** Nome do anunciante, se o feed já o trouxe (o advertiser é validado pelo contrato do feed na leitura, #44). */
 function advertiserName(advertiser: unknown): string | null {
   if (!advertiser || typeof advertiser !== "object") return null;
   const name = (advertiser as { name?: unknown }).name;
@@ -152,6 +153,11 @@ export interface SiteDetailView extends SiteRowView {
   offersShown: boolean;
   /** Aprovada, mas sem leitura bem-sucedida há mais que SITE_STALE_AFTER: ofertas escondidas. */
   stale: boolean;
+  /**
+   * Aprovada e com ofertas já gravadas, mas sem nenhuma passada completa ainda: as páginas
+   * são gravadas uma a uma, e as ofertas só aparecem depois da última (ADR-009, item 4).
+   */
+  awaitingFirstRead: boolean;
   keyHint: string | null;
   keyState: "active" | "revocation_pending" | "revoked" | "revocation_failed";
   revocationAttempts: number;
@@ -167,6 +173,11 @@ export interface SiteDetailView extends SiteRowView {
   maxMessageLength: number;
 }
 
+/** A espera depois de uma falha (`retry_at`) adia também a passada já vencida. */
+function nextReadOf({ nextReadAt, retryAt }: SiteDetail): Date | null {
+  return nextReadAt && retryAt && retryAt > nextReadAt ? retryAt : nextReadAt;
+}
+
 export function siteDetail(site: SiteDetail, now: Date, staleAfterMs: number): SiteDetailView {
   const closed = CLOSED_STATUSES.includes(site.status);
   const keyState: SiteDetailView["keyState"] = !closed
@@ -179,13 +190,16 @@ export function siteDetail(site: SiteDetail, now: Date, staleAfterMs: number): S
   const leased = site.leaseUntil !== null && site.leaseUntil.getTime() > now.getTime();
   const fresh =
     site.lastSuccessAt !== null && site.lastSuccessAt.getTime() > now.getTime() - staleAfterMs;
-  const stale = offersVisible(site.status) && site.offerCount > 0 && !fresh;
+  const hidden = offersVisible(site.status) && site.offerCount > 0 && !fresh;
+  const awaitingFirstRead = hidden && site.lastSuccessAt === null;
+  const stale = hidden && !awaitingFirstRead;
   return {
     ...siteRow(site, now),
     origin: site.baseUrl,
     statusMessage: site.statusMessage,
-    offersShown: offersVisible(site.status) && !stale,
+    offersShown: offersVisible(site.status) && !hidden,
     stale,
+    awaitingFirstRead,
     keyHint: site.hasKey && site.keyLast4 ? `…${site.keyLast4}` : null,
     keyState,
     revocationAttempts: site.revocationAttempts,
@@ -194,7 +208,7 @@ export function siteDetail(site: SiteDetail, now: Date, staleAfterMs: number): S
     termsAcceptedAt: formatDate(site.termsAcceptedAt),
     connectedAt: formatDate(site.connectedAt),
     reconnectedAt: formatDate(site.reconnectedAt),
-    nextReadAt: isReadable(site.status) ? formatDate(site.nextReadAt) : null,
+    nextReadAt: isReadable(site.status) ? formatDate(nextReadOf(site)) : null,
     readingUntil: leased ? formatDate(site.leaseUntil) : null,
     lastReadAt: formatDate(site.lastReadAt),
     lastResult: site.lastResult,
@@ -211,6 +225,7 @@ const READ_RESULT_LABELS: Readonly<Record<string, string>> = {
   partial: "Sucesso com ofertas recusadas",
   unauthorized: "Chave recusada (conexão encerrada)",
   discarded: "Descartada",
+  interrupted: "Interrompida pelo encerramento do worker",
 };
 
 export interface ReadEntryView {
@@ -220,6 +235,8 @@ export interface ReadEntryView {
   resultLabel: string;
   success: boolean;
   httpStatus: number | null;
+  /** Páginas lidas (ex.: "3 páginas"); null no histórico de antes do feed v2. */
+  pages: string | null;
   offersSeen: number | null;
   offersUpserted: number | null;
   offersRemoved: number | null;
@@ -246,6 +263,8 @@ export function readEntryView(entry: ReadEntry): ReadEntryView {
     resultLabel: READ_RESULT_LABELS[entry.result] ?? "Falha",
     success: entry.result === "ok" || entry.result === "partial",
     httpStatus: entry.httpStatus,
+    pages:
+      entry.pages === null ? null : `${entry.pages} ${entry.pages === 1 ? "página" : "páginas"}`,
     offersSeen: entry.offersSeen,
     offersUpserted: entry.offersUpserted,
     offersRemoved: entry.offersRemoved,
@@ -253,5 +272,54 @@ export function readEntryView(entry: ReadEntry): ReadEntryView {
     warnings: warnings.slice(0, WARNINGS_SHOWN),
     moreWarnings: Math.max(0, warnings.length - WARNINGS_SHOWN),
     error: entry.error,
+  };
+}
+
+/** Avisos de mudança mostrados no detalhe do site (ADR-009, item 8). */
+export const RECENT_NOTICES = 20;
+
+const NOTICE_TYPE_LABELS: Readonly<Record<NoticeType, string>> = {
+  "offers.changed": "Ofertas mudaram",
+  "advertiser.changed": "Anunciante mudou",
+  "catalog.reset": "Catálogo mudou muito",
+  "connection.revoked": "Conexão desligada no site",
+};
+
+const NOTICE_RESULT_LABELS: Readonly<Record<NoticeResult, string>> = {
+  done: "Atendido",
+  covered: "Coberto pela leitura completa",
+  gave_up: `Sem sucesso depois de ${MAX_NOTICE_ATTEMPTS} tentativas; fica para a leitura completa`,
+  not_confirmed: "Descartado: o feed não confirmou o desligamento",
+  connection_closed: "Descartado: conexão recusada ou encerrada",
+  reconnected: "Descartado: o site foi conectado de novo",
+};
+
+export interface NoticeEntryView {
+  receivedAt: string | null;
+  typeLabel: string;
+  /** Só em "Ofertas mudaram" (ex.: "3 ofertas"). */
+  offers: string | null;
+  resultLabel: string;
+  processedAt: string | null;
+  /** A vitrine desistiu de buscar o que o aviso pedia. */
+  failed: boolean;
+  repeats: string | null;
+}
+
+export function noticeEntryView(entry: NoticeEntry): NoticeEntryView {
+  const times = (n: number) => `${n} ${n === 1 ? "vez" : "vezes"}`;
+  const pending =
+    entry.attempts > 0 ? `Aguardando nova tentativa (falhou ${times(entry.attempts)})` : "Na fila";
+  return {
+    receivedAt: formatDate(entry.receivedAt),
+    typeLabel: NOTICE_TYPE_LABELS[entry.type],
+    offers:
+      entry.offerCount > 0
+        ? `${entry.offerCount} ${entry.offerCount === 1 ? "oferta" : "ofertas"}`
+        : null,
+    resultLabel: entry.result === null ? pending : NOTICE_RESULT_LABELS[entry.result],
+    processedAt: formatDate(entry.processedAt),
+    failed: entry.result === "gave_up",
+    repeats: entry.repeats > 0 ? `recebido de novo ${times(entry.repeats)}` : null,
   };
 }

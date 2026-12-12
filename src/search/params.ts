@@ -9,7 +9,7 @@ import type { PropertyType, Purpose } from "../db/schema.js";
  * filtros que valeram.
  */
 
-/** Tipo na URL (lista fixa do ADR-004, item 2) e no feed v1. */
+/** Tipo na URL (lista fixa do ADR-004, item 2) e no feed. */
 export const TYPE_SLUGS: Readonly<Record<string, PropertyType>> = {
   casas: "house",
   apartamentos: "apartment",

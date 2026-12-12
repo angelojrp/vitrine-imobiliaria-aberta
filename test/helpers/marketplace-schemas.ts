@@ -7,7 +7,8 @@ export type MarketplaceSchema =
   | "marketplace-discovery-v1"
   | "installation-metadata-v1"
   | "token-response-v1"
-  | "connection-status-v1";
+  | "connection-status-v1"
+  | "change-notice-v1";
 
 const ajv = new Ajv2020({ allErrors: true, validateFormats: false });
 

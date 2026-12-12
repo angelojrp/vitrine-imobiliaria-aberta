@@ -2,7 +2,7 @@
 
 Guia prático para o código em `src/`, os templates do painel, as migrações e os testes. Fonte normativa: [`../blueprint/blueprint-backend.yaml`](../blueprint/blueprint-backend.yaml). Leia este handbook **antes** de codificar.
 
-> **Status:** o esqueleto (#3) criou os três processos, a configuração, o banco com as migrações iniciais (extensões, municípios do IBGE e batimento do worker), o motor Liquid, a página inicial e o `/healthz`. A #33 trouxe a cifragem (`src/crypto/`), o cliente seguro (`src/net/`) e a conexão dos sites pelo protocolo de marketplace v1 (`src/connections/`). A #4 trouxe o painel no modo `local`: contas, sessões, papéis, auditoria e a limpeza do painel (`src/auth/`, `src/authz/`, `src/audit/`, `src/housekeeping/` e `src/routes/panel/`). A #34 trouxe o status da conexão e a moderação dos sites no painel (`src/sites/`). A #44 trouxe a tabela de ofertas, o contrato do feed v1 (`src/feed/`), a gravação, os marcadores e a visibilidade (`src/offers/`), a resolução do município e o comando `read-site`. A #5 trouxe a fila de leitura no worker (`src/queue/`), o `401`, o `429`, a espera crescente, o histórico `site_reads`, o site parado e a limpeza das ofertas. As seções marcadas como *planned* descrevem as regras decididas; as issues seguintes preenchem os detalhes reais e mudam o status. O layout de `src/` está em `project_structure` do [blueprint de backend](../blueprint/blueprint-backend.yaml), e os comandos no [guia de desenvolvimento](../../docs/desenvolvimento.md).
+> **Status:** o esqueleto (#3) criou os três processos, a configuração, o banco com as migrações iniciais (extensões, municípios do IBGE e batimento do worker), o motor Liquid, a página inicial e o `/healthz`. A #33 trouxe a cifragem (`src/crypto/`), o cliente seguro (`src/net/`) e a conexão dos sites pelo protocolo de marketplace v1 (`src/connections/`). A #4 trouxe o painel no modo `local`: contas, sessões, papéis, auditoria e a limpeza do painel (`src/auth/`, `src/authz/`, `src/audit/`, `src/housekeeping/` e `src/routes/panel/`). A #34 trouxe o status da conexão e a moderação dos sites no painel (`src/sites/`). A #44 trouxe a tabela de ofertas, o contrato do feed (`src/feed/`), a gravação, os marcadores e a visibilidade (`src/offers/`), a resolução do município e o comando `read-site`. A #5 trouxe a fila de leitura no worker (`src/queue/`), o `401`, o `429`, a espera crescente, o histórico `site_reads`, o site parado e a limpeza das ofertas. A #75 trocou o feed v1 pelo **v2**: a leitura completa por páginas (a *passada*), com retirada por marcação. A #94 trouxe a busca por ids e a fila de avisos de mudança (`change_notices`), e a #95, a rota que os recebe e os avisos no painel. As seções marcadas como *planned* descrevem as regras decididas; as issues seguintes preenchem os detalhes reais e mudam o status. O layout de `src/` está em `project_structure` do [blueprint de backend](../blueprint/blueprint-backend.yaml), e os comandos no [guia de desenvolvimento](../../docs/desenvolvimento.md).
 
 ---
 
@@ -44,53 +44,67 @@ A mesma imagem roda três processos ([ADR-001](../../docs/adr/adr-001-hospedagem
 
 ---
 
-## 4. Conexão e leitura do feed *(#5)*
+## 4. Conexão e leitura do feed *(#5, #75, #94)*
 
-### Fluxo de uma leitura
+A vitrine lê **só o feed v2**, da Imobiliária Aberta v0.10.0 ou superior ([ADR-009](../../docs/adr/adr-009-leitura-pelo-feed-v2.md)). A leitura completa de um site é uma **passada**: todas as páginas, até `nextCursor` nulo.
 
-1. A cada ciclo de 15 s, o worker completa o pool de leituras (`createFeedQueue`, até `FEED_CONCURRENCY`). `claimDueSites` reivindica as conexões `pending`, `approved` ou `suspended` com chave e `next_read_at` vencido com `SELECT ... FOR UPDATE SKIP LOCKED`, grava `lease_until` e **fecha a transação**.
-2. Cada leitura (`readClaimed`) decifra a chave e chama o `feed_endpoint` guardado pelo **cliente seguro** (`src/net/`). As leituras correm fora do ciclo: uma leitura lenta não atrasa o batimento. Quando uma termina, o pool reivindica a próxima.
-3. Valida o envelope e cada oferta pelo contrato v1, **mantendo campos desconhecidos**. Valor que o banco não grava não pode derrubar o site inteiro: `cityCode` fora da faixa do IBGE é ignorado, o ano `0000` recusa a oferta, datas no futuro valem o momento da leitura nas colunas e a busca textual usa só os primeiros 100 mil caracteres da descrição e dos campos.
-4. Numa transação: grava as ofertas que mudaram (`payload_hash`), transforma em marcador as que saíram, atualiza o `advertiser`, o registro da leitura, o próximo `next_read_at` e o histórico `site_reads`.
+### Fluxo de uma passada
 
-O feed v1 entrega tudo numa resposta só e não define paginação. Se um MINOR do contrato passar a paginar, leia as páginas em sequência no `readClaimed`, na mesma concessão.
+1. A cada ciclo de 15 s, o worker completa o pool de leituras (`createFeedQueue`, até `FEED_CONCURRENCY`). `claimDueSites` reivindica as conexões `pending`, `approved` ou `suspended` com chave, sem espera em vigor (`retry_at`) e com `next_read_at` vencido ou aviso pendente, com `SELECT ... FOR NO KEY UPDATE SKIP LOCKED`, grava `lease_until` e **fecha a transação**.
+2. `serveClaimed` faz a passada, se ela venceu, ou atende os [avisos pendentes](#avisos-de-mudança-e-busca-por-ids-94-95). A passada anota o **início** (`passStart`) e os avisos já pendentes, que ela cobre ao terminar. As leituras correm fora do ciclo: uma leitura lenta não atrasa o batimento. Quando uma termina, o pool reivindica a próxima.
+3. Para cada página: espera 1,2 s desde o início do pedido anterior, **renova a concessão** (`renewLease`) e pede `limit=200` com o cursor da página anterior ao `feed_endpoint` guardado, pelo **cliente seguro** (`src/net/`). Tudo isso fica em `SiteSession.get`.
+4. Valida a página e cada oferta pelo contrato, **mantendo campos desconhecidos**. Valor que o banco não grava não pode derrubar a página inteira: `cityCode` fora da faixa do IBGE é ignorado, o ano `0000` recusa a oferta, datas no futuro valem o momento da leitura nas colunas e a busca textual usa só os primeiros 100 mil caracteres da descrição e dos campos.
+5. Grava a página numa transação (`storeOffers`): as ofertas que mudaram (`payload_hash`), `confirmed_at` em **todas** as válidas e o `advertiser`.
+6. **Só depois da última página** (`finishPass`), numa transação: transforma em marcador as ofertas que a passada não confirmou, grava o sucesso do site, o próximo `next_read_at` e o histórico `site_reads`.
+
+**Por que por marcação:** numa página, uma oferta que falta não quer dizer nada. A retirada compara `confirmed_at` com o início, e por isso vale igual para as ofertas das páginas e para as que uma busca por ids trouxer no meio da passada.
 
 ### Respostas
 
 | Situação | Ofertas | Site |
 | --- | --- | --- |
-| `200` válido | Atualizadas, e as que saíram viram marcador | Zera as falhas, grava `last_success_at` e agenda a leitura na fase do site |
-| Oferta inválida ou acima de `FEED_MAX_OFFER_BYTES` | Só ela é recusada | Aviso (id e motivo) no histórico e no resumo em `last_error` |
-| Rede, prazo, `5xx`, envelope inválido | **Mantidas** | Espera crescente: 1 min dobrando, até o intervalo. A partir de 3 falhas, aparece com problema |
-| `429` | **Mantidas** | Como acima, esperando pelo menos o `Retry-After` |
+| Última página lida | Atualizadas página a página; as que saíram viram marcador só agora | Zera as falhas, grava `last_success_at` e agenda a leitura na fase do site |
+| Oferta inválida ou acima de `FEED_MAX_OFFER_BYTES` | Só ela é recusada; se estava gravada, sai no fim da passada | Aviso (id e motivo) no histórico e no resumo em `last_error` |
+| Rede, prazo, `4xx`, `5xx`, página inválida, em qualquer página | **Nenhuma é retirada**; o que já foi gravado fica | Espera crescente: 1 min dobrando, até 1 h (ou o intervalo, se menor). A próxima passada recomeça do início. A partir de 3 falhas, aparece com problema |
+| `404` ou versão que não é a 2 | **Mantidas** | Também com espera crescente; o erro diz que o corretor precisa atualizar o site, se for o caso, e conectá-lo de novo (o `feed_endpoint` só muda na reconexão) |
+| `400 invalid_cursor` | **Mantidas** | Recomeça na hora, com novo início, uma vez por passada; na segunda, é falha |
+| 100 páginas, 10 minutos ou cursor repetido | **Mantidas** | Falha do site |
+| `429` | **Mantidas** | Espera crescente, ou o `Retry-After`, o que for maior |
 | `401` | Viram marcadores | Conexão encerrada (`ended`) e chave apagada, na mesma transação, com auditoria `site.ended_by_feed`; o corretor autoriza de novo ([ADR-008](../../docs/adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md), item 6) |
-| A conexão mudou no meio (reconectada, recusada, encerrada) ou a concessão venceu e outra leitura assumiu | Como estavam | Nada gravado; o histórico registra `discarded` |
+| A conexão mudou no meio (reconectada, recusada, encerrada) ou a concessão venceu e outra leitura assumiu | Nenhuma é retirada pela passada | A passada para ali; o histórico registra `discarded` |
+| O worker encerrou no meio | Nenhuma é retirada | Termina o pedido em andamento, libera a concessão e continua vencido na fila, sem contar falha; o histórico registra `interrupted` |
 | Sem sucesso há mais de `SITE_STALE_AFTER` | Ocultadas (não apagadas) | O painel avisa; voltam na próxima leitura com sucesso |
-| Sem sucesso há mais de `SITE_STALE_RETIRE_AFTER` | Viram marcadores (limpeza de hora em hora) | — |
+| Sem sucesso há mais de `SITE_STALE_RETIRE_AFTER` (sem nenhum sucesso, conta da conexão) | Viram marcadores (limpeza de hora em hora) | — |
 
 ### Agenda *(src/queue/schedule.ts)*
 
 - **Distribuição:** cada site tem uma fase fixa no intervalo, tirada do SHA-256 do id. Depois de um sucesso, a próxima leitura é o primeiro instante da fase a pelo menos meio intervalo de agora. Lido na fase, o site volta exatamente um intervalo depois; uma leitura fora dela (a primeira depois da conexão, a reativação, o "Ler agora") devolve o site à fase. Assim as leituras ficam espalhadas, mesmo depois de o worker ficar parado.
-- **Falha:** `backoffDelay` dá 1, 2, 4, 8, 16 min e depois o intervalo. O `Retry-After` (segundos ou data HTTP, teto de 24 h) só alonga a espera.
+- **Falha:** `backoffDelay` dá 1, 2, 4, 8, 16, 32 min e depois 1 h (ou o intervalo, se for menor). O `Retry-After` (segundos ou data HTTP, teto de 24 h) só alonga a espera.
 
 | Arquivo | O que faz |
 | --- | --- |
-| `src/queue/feed-queue.ts` | Pool das leituras: `fill` (reivindica até completar), `idle` e `stop` (espera as leituras em andamento) |
-| `src/queue/schedule.ts` | `sitePhase`, `nextReadAfterSuccess`, `backoffDelay`, `parseRetryAfter`, `nextReadAfterFailure` |
-| `src/sites/reads.ts` | `recordRead` (na transação do resultado, até 100 avisos) e `listReads` (painel) |
+| `src/queue/feed-queue.ts` | Pool das leituras: `fill` (reivindica até completar), `idle` e `stop` (avisa as leituras em andamento, que param antes do pedido seguinte) |
+| `src/queue/schedule.ts` | `sitePhase`, `nextReadAfterSuccess`, `backoffDelay` e `parseRetryAfter` |
+| `src/sites/lease.ts` | A concessão do site: `lockLeased` (trava e confere, no começo de toda gravação), `renewLease` (antes de cada pedido) e `releaseLease` |
+| `src/sites/reads.ts` | `recordRead` (na transação do resultado, até 100 avisos) e `listReads` (painel, só as passadas) |
+| `src/sites/notices.ts` | Gravações de `change_notices`: `enqueueNotice`, os pendentes, o resultado, a falha e o descarte |
 
-**Faça:** use o mesmo código para o worker (`claimDueSites` + `readClaimed`), o `read-site` do CLI (`readSite`) e o "Ler agora" do painel (agenda para a fila), respeitando a concessão; grave o histórico na transação do resultado com `recordRead`.
-**Não faça:** apagar ofertas numa falha temporária; esperar as leituras dentro da tarefa do ciclo; seguir redirecionamento; pôr a chave na URL; usar `fetch` global ou outro cliente HTTP para falar com um site; guardar no histórico dado da oferta, URL, cabeçalho ou corpo da resposta.
+**Faça:** use o mesmo código para o worker (`claimDueSites` + `serveClaimed`), o `read-site` do CLI (`readSite`) e o "Ler agora" do painel (agenda para a fila), respeitando a concessão; grave o histórico na transação do resultado com `recordRead`; faça **qualquer** pedido ao feed por `SiteSession.get`, que renova a concessão e respeita o espaçamento, e comece toda gravação por `lockLeased`.
+**Não faça:** retirar ofertas antes da última página ou numa falha temporária; chamar `finishPass` sem ter lido `nextCursor` nulo; guardar o cursor para continuar depois; pôr o cursor no log; esperar as leituras dentro da tarefa do ciclo; seguir redirecionamento; pôr a chave na URL; usar `fetch` global ou outro cliente HTTP para falar com um site; guardar no histórico dado da oferta, URL, cabeçalho ou corpo da resposta.
 
-### Gravação das ofertas *(#44)*
+### Gravação das ofertas *(#44, #75)*
 
-A #44 implementou a leitura completa de um site e a gravação. A #5 separou a reivindicação (`claimSite` para o CLI, `claimDueSites` para a fila) da leitura (`readClaimed`) e acrescentou o `401`, o `429`, a espera crescente e o histórico `site_reads`.
+A reivindicação (`claimSite` para o CLI, `claimDueSites` para a fila) é separada da leitura (`readClaimed`), que é a mesma nos dois casos.
 
 | Arquivo | O que faz |
 | --- | --- |
-| `src/feed/contract.ts` | Schema TypeBox do feed v1 (compilado), `parseEnvelope`, `checkFeedOffer(s)`, `checkOfferUrl` e o `payload_hash` |
-| `src/feed/read.ts` | `readSite` (CLI: reivindica pelo id, com auditoria) e `claimDueSites` (fila); `readClaimed`: decifra a chave, chama o feed pelo `safe_fetch`, encerra no `401`, registra a falha com espera crescente ou grava; `findSiteId` (id ou origem) |
-| `src/offers/store.ts` | `storeFeed` (transação por site) e `retireAllSiteOffers` (recusa e encerramento) |
+| `src/feed/contract.ts` | Schema TypeBox do feed v2 (compilado), `parseFeedPage`, `parseFeedRequestError` (o `error` do `400`), `checkFeedOffer(s)`, `checkOfferUrl` e o `payload_hash` |
+| `src/feed/read.ts` | `readSite` (CLI: reivindica pelo id, com auditoria) e `claimDueSites` (fila); `serveClaimed` (a passada ou os avisos) e `readClaimed` (só a passada), página a página, com os limites e o `invalid_cursor`; `findSiteId` (id ou origem) |
+| `src/feed/session.ts` | `SiteSession`: todo pedido ao feed passa por `get` (espaçamento, encerramento do worker, renovação da concessão, chave, `401`, `429`) |
+| `src/feed/notices.ts` | `readNotices` e `readNoticesBetweenPages`: a busca por ids e o atendimento dos avisos |
+| `src/feed/stop.ts` | `stopReading`: grava a falha com a espera, o `401`, o descarte ou a interrupção, igual para a passada e para os avisos |
+| `src/feed/tally.ts` | `PassTally`: contagens, avisos e resumo da leitura, somados a cada resposta |
+| `src/offers/store.ts` | `passStart` (início da passada), `storeOffers` (transação por resposta do feed; com `requestedIds`, a da busca por ids), `storeAdvertiser`, `finishPass` (retirada e sucesso) e `retireAllSiteOffers` (recusa e encerramento) |
 | `src/offers/slug.ts` | Slug `<titulo-normalizado>-<id-curto>` e id curto (12 dígitos hexadecimais do id interno) |
 | `src/offers/visibility.ts` | `visibleOfferCondition` e `visibleOffers`: a regra de visibilidade das consultas públicas |
 | `src/places/resolve.ts` | `CityResolver`: resolução do município pela tabela do IBGE, com cache por leitura |
@@ -98,26 +112,75 @@ A #44 implementou a leitura completa de um site e a gravação. A #5 separou a r
 **Validação ([ADR-001](../../docs/adr/adr-001-hospedagem-e-stack.md), item 3):**
 
 - O schema confere os campos do contrato e **mantém os desconhecidos**. Não ponha `additionalProperties: false` e não remova campos do payload. A única exceção são as fotos inválidas (sem `https:` ou fora do contrato), que saem do payload gravado.
-- `null` é ausência: o campo anulável pode faltar, e a lista `null` é lista vazia. Obrigatório com `null` é campo faltando.
+- `null` é ausência: o campo anulável pode faltar, e a lista `null` é lista vazia. Obrigatório com `null` é campo faltando. O `nextCursor` é a exceção: precisa vir, porque uma página sem ele pareceria a última.
 - Centavos inteiros e datas ISO 8601 em UTC (`Z` ou `+00:00`).
-- A oferta acima de `FEED_MAX_OFFER_BYTES`, fora do contrato, com texto que o PostgreSQL não guarda (`\u0000` ou Unicode malformado), com id repetido ou com `url` que não é `https:` no domínio do site (o mesmo host, com ou sem `www.`) é **recusada sozinha**. Se estava gravada, vira marcador.
-- JSON inválido, envelope fora do contrato ou MAJOR diferente de 1 é **falha da leitura**: as ofertas ficam como estão.
+- A oferta acima de `FEED_MAX_OFFER_BYTES`, fora do contrato, com texto que o PostgreSQL não guarda (`\u0000` ou Unicode malformado), com id repetido na página ou com `url` que não é `https:` no domínio do site (o mesmo host, com ou sem `www.`) é **recusada sozinha** e não é confirmada. Se estava gravada, vira marcador no fim da passada.
+- JSON inválido, página fora do contrato ou MAJOR diferente de 2 é **falha da leitura**: as ofertas ficam como estão.
 
-**Gravação:** numa transação por site, `storeFeed` trava a conexão, confere o estado e a `key_version` lida antes da leitura, pula as ofertas com o mesmo `payload_hash`, grava as que mudaram (upsert por `site_id` e `offer_id`), transforma em marcador as que saíram e atualiza `advertiser`, `offer_count`, `last_read_at`, `last_success_at`, `last_result` (`ok` ou `partial`) e `last_error`. Uma conexão encerrada ou reconectada no meio da leitura **descarta o resultado**, sem gravar nada.
+**Gravação:** `storeOffers` trava a conexão, confere o estado, a `key_version` e a concessão, grava as ofertas que mudaram (upsert por `site_id` e `offer_id`), anota `confirmed_at` em todas as válidas, inclusive as de `payload_hash` igual, e atualiza `advertiser` e `offer_count`. Numa página, ela **nunca retira** nada; numa busca por ids, retira só os ids pedidos que não voltaram válidos. `finishPass` faz as mesmas conferências, transforma em marcador as ofertas ativas com `confirmed_at` nulo ou anterior ao início e atualiza `offer_count`, `last_read_at`, `last_success_at`, `last_result` (`ok` ou `partial`) e `last_error`. Uma conexão encerrada ou reconectada no meio da leitura **para a passada**: nada mais é gravado.
 
-**Registro:** as recusas vão para o log e para os avisos do `site_reads` (id da oferta e motivo, nunca dados dela) e para o resumo em `last_error`. A falha da leitura grava o código em `last_result`, um texto sem URL, cabeçalho, chave nem corpo em `last_error`, soma `consecutive_failures` e agenda a próxima leitura com a espera crescente.
+**Relógio:** o início da passada é o maior entre o relógio e o maior `confirmed_at` do site mais 1 ms, e `confirmed_at` nunca é gravado antes do início. Assim, um ajuste do relógio não retira o que acabou de chegar nem deixa no ar o que saiu do feed.
+
+**Registro:** as recusas vão para o log e para os avisos do `site_reads` (id da oferta e motivo, nunca dados dela) e para o resumo em `last_error`. A falha da leitura grava o código em `last_result`, um texto sem URL, cabeçalho, chave nem corpo em `last_error`, soma `consecutive_failures` e agenda a próxima leitura com a espera crescente. A passada interrompida registra em `site_reads` as páginas e as ofertas que gravou até parar.
 
 **Faça:** chame `readSite` ou `claimDueSites` + `readClaimed` (com a reivindicação) em vez de ler o feed por conta própria; use `retireAllSiteOffers` dentro da transação que fecha a conexão; acrescente condições de visibilidade em `visibleOfferCondition`.
-**Não faça:** gravar oferta fora de `storeFeed`; mudar o `id` de uma oferta existente; guardar a oferta recusada; registrar o payload, a chave ou o corpo da resposta no log.
+**Não faça:** gravar oferta fora de `storeOffers`; retirar por ausência fora de `finishPass` ou de uma busca por ids (`requestedIds`); mudar o `id` de uma oferta existente; guardar a oferta recusada; registrar o payload, a chave ou o corpo da resposta no log.
+
+### Avisos de mudança e busca por ids *(#94, #95)*
+
+O aviso diz **quais** ofertas mudaram; a vitrine busca só essas ([ADR-009](../../docs/adr/adr-009-leitura-pelo-feed-v2.md), itens 6 a 8). As regras normativas estão em `worker_queue` do [blueprint de backend](../blueprint/blueprint-backend.yaml), e as da rota, em `connections`.
+
+1. `POST /api/conexoes/avisos` confere o `connection_token`, valida o corpo, chama `enqueueNotice` e responde `202`. Nada mais.
+2. `enqueueNotice` grava em `change_notices`. O `eventId` repetido no mesmo site só soma em `repeats`.
+3. O worker reivindica o site e atende os pendentes juntos, com a mesma concessão da passada. Se uma passada estiver em andamento, quem a faz os atende entre duas páginas.
+4. Cada grupo atendido deixa uma linha `kind = notices` em `site_reads`, com as buscas.
+
+| Tipo | O que o worker faz | Resultado |
+| --- | --- | --- |
+| `offers.changed` | Busca os ids, 100 por pedido, em `{feed_endpoint}/lookup`. Grava o que voltou e retira só os **pedidos** que não voltaram ou foram recusados | `done` |
+| `advertiser.changed` | Vale qualquer resposta do feed pedida depois do aviso; sem nenhuma, pede uma página com `limit=1` e grava só o anunciante | `done` |
+| `catalog.reset` | Antecipa a passada, para já ou para 5 minutos depois da última | `done` |
+| `connection.revoked` | É o primeiro. Pede `limit=1`; só um `401` encerra a conexão | `not_confirmed`, ou `done` com o `401` |
+
+| Situação | O que acontece |
+| --- | --- |
+| Passada vencida, ou mais de 1.000 ids pendentes | A passada vem no lugar das buscas e, ao terminar, dá por atendidos (`covered`) os avisos que já estavam pendentes quando ela começou |
+| Busca com erro, `429` ou prazo vencido | Nada é retirado. Todo o trabalho do site espera (`retry_at`) 1, 2, 4 e 8 minutos, ou o `Retry-After`, se for maior |
+| Passada que vem depois de uma falha | Depois da primeira página, busca também as ofertas dos avisos que já estavam pendentes, menos os que já falharam numa busca: a passada pode falhar de novo |
+| Quinta falha | O aviso sai da fila (`gave_up`), e a passada é antecipada para cobrir o que faltou |
+| Busca que falha entre duas páginas | Interrompe a passada e conta também como falha dela |
+| Conexão recusada, encerrada ou reconectada | O aviso pendente é descartado (`connection_closed` ou `reconnected`), e a resposta em andamento não é gravada |
+| O worker encerrou no meio | O que foi gravado fica; os avisos incompletos continuam pendentes, sem contar falha |
+
+**Por que a passada anota os ids dos avisos pendentes, e não a hora:** `received_at` vem do relógio do `web`, e o início da passada, do relógio do `worker`. A lista de ids não depende de os dois estarem iguais.
+
+**Faça:** use `SiteSession` também nas buscas; grave o que voltou com `storeOffers`, passando os ids pedidos e o início da passada em andamento; trave a conexão com `FOR NO KEY UPDATE` ao gravar (`lockLeased`), para a rota do aviso não esperar; grave o resultado do aviso na mesma transação da resposta que o atendeu; descarte os pendentes (`discardPendingNotices`) na transação que fechar ou reconectar a conexão.
+**Não faça:** publicar, retirar ou encerrar com base no conteúdo do aviso; usar `occurred_at` para ordenar ou descartar; deixar um aviso pendente sem `retry_at` depois de uma falha (o site voltaria na hora para a fila); chamar um site dentro da rota do aviso; gravar o aviso recusado (`400`, `401`, `413` ou `429`) no banco; pôr o token ou o corpo do aviso no log.
+
+#### Rota do aviso *(#95)*
+
+A instalação manda `Authorization: Bearer <connection_token>` e um corpo no esquema `change-notice-v1`. As recusas seguem esta ordem, e nenhuma grava nada:
+
+| Conferência | Resposta |
+| --- | --- |
+| Mais de 120 pedidos por minuto do IP | `429` com `Retry-After` |
+| Token ausente, fora do formato ou desconhecido | `401`, o mesmo do status |
+| Mais de 30 avisos por minuto da conexão | `429` com `Retry-After` |
+| Corpo acima de 16 KiB | `413` |
+| Corpo fora do esquema | `400` |
+
+Aceito, responde `202` sem corpo: o aviso entra na fila, soma uma repetição (`eventId` já recebido) ou entra descartado (conexão `rejected` ou `ended`). O token e o limite por conexão são conferidos **antes de ler o corpo** (`preParsing`). Os formatos `uuid` e `date-time` são conferidos em `change-notice.ts`, porque o JSON Schema só os anota.
+
+O detalhe do site no painel mostra os 20 últimos avisos, com o resultado ou o motivo do descarte. Eles não entram na auditoria.
 
 ### Conexão dos sites *(#33; status e moderação: #34)*
 
-Os sites se conectam pelo **protocolo de marketplace v1** da Imobiliária Aberta ([ADR-008](../../docs/adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md)). A vitrine é cliente OAuth público; o operador **não cadastra** sites nem cola chaves.
+Os sites se conectam pelo **protocolo de marketplace v1** da Imobiliária Aberta ([ADR-008](../../docs/adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md)), na versão v0.10.0 ou superior ([ADR-009](../../docs/adr/adr-009-leitura-pelo-feed-v2.md)). A vitrine é cliente OAuth público; o operador **não cadastra** sites nem cola chaves.
 
 | Quem | Faz |
 | --- | --- |
 | Corretor | Abre `/conectar` (ou chega por `connect_uri?site=` do painel da instalação), aceita o termo, consente **na instalação** |
-| Vitrine | Publica `/oauth/client.json` e `/.well-known/imobiliaria-aberta`, recebe o retorno em `/conectar/retorno`, troca o código pela chave e responde `/api/conexoes/status` |
+| Vitrine | Publica `/oauth/client.json` e `/.well-known/imobiliaria-aberta`, recebe o retorno em `/conectar/retorno`, troca o código pela chave, responde `/api/conexoes/status` e recebe o aviso de mudança em `/api/conexoes/avisos` |
 | Operador | Aprova, recusa, suspende, reativa, encerra e (admin) remove, no painel |
 
 #### Estados da conexão
@@ -148,14 +211,16 @@ Os sites se conectam pelo **protocolo de marketplace v1** da Imobiliária Aberta
 | Arquivo | O que faz |
 | --- | --- |
 | `src/connections/documents.ts` | `/oauth/client.json`, `/.well-known/imobiliaria-aberta` e a disponibilidade (política, termo e versão do termo no `theme.json`) |
-| `src/connections/installation.ts` | Busca e confere os metadados da instalação; classifica a recusa (`no_metadata`, `incompatible_protocol`, `invalid_metadata`, `unreachable`) |
+| `src/connections/installation.ts` | Busca e confere os metadados da instalação; classifica a recusa (`no_metadata`, `incompatible_protocol`, `outdated_feed`, `invalid_metadata`, `unreachable`) |
 | `src/connections/oauth.ts` | `openid-client` em modo oauth2: pedido de autorização, troca do código (com o `connection_token`), `revokeKey` e `revokeKeyAtOrigin` (usada por `src/sites/revocation.ts`) |
 | `src/connections/flow.ts` | Início (`startConnection`) e retorno (`completeConnection`), sem HTTP |
 | `src/connections/requests.ts` e `store.ts` | Pedidos de conexão (cookie de uso único, 10 minutos) e gravação da conexão com as regras de reconexão |
 | `src/connections/messages.ts` | Textos ao corretor: motivo e o que fazer |
-| `src/connections/status.ts` | Status informado à instalação: token do `Authorization`, busca pelo hash com `timingSafeEqual` e limite por token |
+| `src/connections/status.ts` | Token do `Authorization`, busca da conexão pelo hash com `timingSafeEqual`, status informado à instalação e limite por token |
+| `src/connections/change-notice.ts` | Corpo do aviso de mudança no esquema `change-notice-v1` |
 | `src/routes/public/connections.ts` | HTTP: cookie, `Origin`, limites, página de passagem e renderização |
 | `src/routes/public/connection-status.ts` | HTTP de `GET /api/conexoes/status`: `401` único, `no-store` e limite por IP |
+| `src/routes/public/connection-notices.ts` | HTTP de `POST /api/conexoes/avisos`: limites, `401`, `400`, `413` e enfileiramento |
 | `src/sites/states.ts` | Estados lidos (`READABLE_STATUSES`), fechados (`CLOSED_STATUSES`), `offersVisible` (só `approved`), rótulos e textos padrão do status |
 | `src/sites/moderation.ts` | Ações do operador (transições, ler agora, remover) e consultas do painel |
 | `src/sites/revocation.ts` | Revogação na instalação ao recusar ou encerrar e as retentativas do worker |
@@ -306,7 +371,7 @@ O `AUTH_MODE` só muda **como** a pessoa entra e **de onde** vem o papel. Permis
 ## 9. Testes *(planned)*
 
 - Rotas com `fastify.inject()`, sobre `buildApp()`.
-- Feed simulado com o `MockAgent` do undici (`test/helpers/feed.ts`, sobre o fixture fictício `test/fixtures/feed-v1/feed.json`): campos desconhecidos, campos `null`, oferta acima do limite, `url` fora do domínio, `401`, `429`, `5xx` e envelope inválido. O fixture e o exemplo do OpenAPI do feed (`test/fixtures/marketplace-v1/marketplace-feed-v1.openapi.json`) passam no schema da resposta `200` e na validação da vitrine.
+- Feed simulado com o `MockAgent` do undici (`test/helpers/feed.ts`, sobre o fixture fictício `test/fixtures/feed-v2/feed.json`): campos desconhecidos, campos `null`, oferta acima do limite, `url` fora do domínio, `401`, `429`, `5xx` e página inválida. A passada por páginas fica em `test/feed-pages.test.ts`, e a busca por ids e os avisos, em `test/feed-notices.test.ts` (`mockLookup`): passe `sleep` nas dependências da leitura para adiantar o relógio do teste em vez de esperar. A rota do aviso e os avisos no painel ficam em `test/connection-notices.test.ts`. O fixture e os exemplos do OpenAPI do feed (`test/fixtures/marketplace-v1/marketplace-feed-v2.openapi.json`) passam no schema da resposta `200` e na validação da vitrine.
 - Conexão contra uma instalação simulada que segue a especificação v1 (`test/helpers/mock-installation.ts`, sobre o `MockAgent`): fluxo completo, reconexão com troca de chave, `state` ou `iss` errados, `issuer` diferente da origem, endpoint fora da origem, `invalid_grant` e `access_denied`. Os documentos publicados passam nos JSON Schemas da especificação (`test/fixtures/marketplace-v1/`), e o teste do fluxo confere que a chave e o `connection_token` não aparecem no log, nas respostas nem no banco em claro.
 - SSRF: IP literal privado e nome que resolve para IP privado (o `Agent` real com `resolve` simulado, que falha no `lookup` antes de conectar).
 - PostgreSQL real para as consultas, a busca (ligada e desligada), a fila (dois workers simultâneos) e a visibilidade.
@@ -332,6 +397,13 @@ Use este checklist em todo PR que toque **autenticação, painel, chaves do feed
 - [ ] Toda chamada a um site passa pelo cliente de `src/net/`.
 - [ ] Os testes cobrem: HTTP recusado, redirecionamento recusado, IP privado recusado (também por DNS), resposta acima do limite.
 - [ ] As URLs que vêm do feed (oferta e fotos) são `https:`, e a da oferta está no domínio do site.
+
+**Feed v2 e aviso de mudança ([ADR-009](../../docs/adr/adr-009-leitura-pelo-feed-v2.md), a partir da #75)**
+
+- [ ] Uma passada ou uma busca por ids interrompida em qualquer ponto não retira ofertas (há teste).
+- [ ] A rota do aviso confere o `connection_token` pelo hash em tempo constante, responde `401` sem distinguir o motivo e tem limite por conexão e por IP.
+- [ ] O aviso só provoca pedidos ao feed: nenhum dado dele é publicado, e `connection.revoked` só encerra com `401`.
+- [ ] O token, o corpo do aviso e o cursor não aparecem no log.
 
 **Conexão dos sites ([ADR-008](../../docs/adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md))**
 

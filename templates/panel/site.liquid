@@ -15,7 +15,7 @@
   <h2>Conexão</h2>
   <dl class="details">
     <dt>Estado</dt><dd><span class="badge badge-{{ site.status }}">{{ site.statusLabel }}</span> desde {{ site.statusSince }} ({{ site.statusAge }})</dd>
-    <dt>Ofertas na vitrine</dt><dd>{% if site.offersShown %}Exibidas{% elsif site.stale %}Escondidas: o site está sem leitura com sucesso há muito tempo (voltam na próxima leitura com sucesso){% elsif site.status == "pending" or site.status == "suspended" %}Guardadas, sem aparecer na vitrine{% else %}Retiradas{% endif %}</dd>
+    <dt>Ofertas na vitrine</dt><dd>{% if site.offersShown %}Exibidas{% elsif site.stale %}Escondidas: o site está sem leitura com sucesso há muito tempo (voltam na próxima leitura com sucesso){% elsif site.awaitingFirstRead %}Ainda escondidas: aparecem quando a primeira leitura completa terminar{% elsif site.status == "pending" or site.status == "suspended" %}Guardadas, sem aparecer na vitrine{% else %}Retiradas{% endif %}</dd>
     <dt>Mensagem para o corretor</dt><dd>{% if site.statusMessage %}<span class="pre-line">{{ site.statusMessage }}</span>{% else %}Texto padrão do estado{% endif %}</dd>
     <dt>Origem</dt><dd><code>{{ site.origin }}</code></dd>
     <dt>Anunciante</dt><dd>{% if site.advertiserName %}{{ site.advertiserName }}{% else %}Ainda não lido{% endif %}</dd>
@@ -47,7 +47,7 @@
       <tr>
         <td>{{ read.startedAt }} ({{ read.durationSeconds }} s)</td>
         <td>{% if read.success %}{{ read.resultLabel }}{% else %}<strong>{{ read.resultLabel }}</strong>{% endif %}{% if read.httpStatus %} · HTTP {{ read.httpStatus }}{% endif %}</td>
-        <td>{% if read.offersSeen != nil %}{{ read.offersSeen }} no feed, {{ read.offersUpserted }} gravadas, {{ read.offersRemoved }} retiradas, {{ read.offersRejected }} recusadas{% elsif read.offersRemoved != nil %}{{ read.offersRemoved }} retiradas{% else %}—{% endif %}</td>
+        <td>{% if read.pages %}{{ read.pages }}{% if read.offersSeen != nil or read.offersRemoved != nil %}: {% endif %}{% endif %}{% if read.offersSeen != nil %}{{ read.offersSeen }} no feed, {{ read.offersUpserted }} gravadas, {{ read.offersRemoved }} retiradas, {{ read.offersRejected }} recusadas{% elsif read.offersRemoved != nil %}{{ read.offersRemoved }} retiradas{% elsif read.pages == nil %}—{% endif %}</td>
         <td>
           {%- if read.error %}{{ read.error }}{% endif %}
           {%- if read.warnings.size > 0 %}
@@ -60,6 +60,27 @@
   </table>
   {%- else %}
   <p class="hint">Nenhuma leitura nos últimos dias.</p>
+  {%- endif %}
+</section>
+<section>
+  <h2>Avisos de mudança</h2>
+  {%- if notices.size > 0 %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">Recebido</th><th scope="col">Aviso</th><th scope="col">Resultado</th></tr></thead>
+    <tbody>
+    {%- for entry in notices %}
+      <tr>
+        <td>{{ entry.receivedAt }}{% if entry.repeats %} <span class="hint">({{ entry.repeats }})</span>{% endif %}</td>
+        <td>{{ entry.typeLabel }}{% if entry.offers %}: {{ entry.offers }}{% endif %}</td>
+        <td>{% if entry.failed %}<strong>{{ entry.resultLabel }}</strong>{% else %}{{ entry.resultLabel }}{% endif %}{% if entry.processedAt %} <span class="hint">em {{ entry.processedAt }}</span>{% endif %}</td>
+      </tr>
+    {%- endfor %}
+    </tbody>
+  </table>
+  </div>
+  {%- else %}
+  <p class="hint">Nenhum aviso recebido.</p>
   {%- endif %}
 </section>
 {%- if actions.any %}

@@ -1,132 +1,87 @@
-import { and, asc, eq, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
-import type { Logger } from "pino";
+import { and, eq, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import { type Actor, recordAudit } from "../audit/log.js";
-import type { FeedLimits } from "../config.js";
-import { CryptoError, type Keyring } from "../crypto/keyring.js";
 import type { Db } from "../db/client.js";
-import { type ReadWarning, siteConnections } from "../db/schema.js";
-import { type SafeFetch, SafeFetchError } from "../net/safe-fetch.js";
-import { retireAllSiteOffers, type StoreCounts, storeFeed, type Tx } from "../offers/store.js";
-import { nextReadAfterFailure, nextReadAfterSuccess, parseRetryAfter } from "../queue/schedule.js";
+import { changeNotices, siteConnections } from "../db/schema.js";
+import { finishPass, passStart, storeOffers } from "../offers/store.js";
+import { nextReadAfterSuccess } from "../queue/schedule.js";
+import { leaseDeadline } from "../sites/lease.js";
+import { noticesToCover, resolveNotices, settleByResponse } from "../sites/notices.js";
 import { recordRead } from "../sites/reads.js";
 import { isReadable, READABLE_STATUSES } from "../sites/states.js";
-import { checkFeedOffers, FeedError, parseEnvelope } from "./contract.js";
+import { checkFeedOffers, FeedError, type FeedPage, pageUrl, parseFeedPage } from "./contract.js";
+import { type NoticesResult, readNotices, readNoticesBetweenPages } from "./notices.js";
+import {
+  type Claim,
+  type FeedReadDependencies,
+  failed,
+  MAX_PASS_MS,
+  MAX_PASS_PAGES,
+  type OtherFailureCode,
+  SiteSession,
+  type Stop,
+} from "./session.js";
+import { readRecord, type StoppedRead, stopReading } from "./stop.js";
+import type { PassCounts } from "./tally.js";
+
+export {
+  type Claim,
+  type FeedReadDependencies,
+  failureMessage,
+  MAX_PASS_MS,
+  MAX_PASS_PAGES,
+  REQUEST_SPACING_MS,
+  type ReadFailureCode,
+} from "./session.js";
 
 /**
- * Uma leitura do feed de um site (ADR-001, itens 4 e 6; blueprint de backend,
- * `feed_contract` e `worker_queue`): reivindica a conexão, decifra a chave, chama o
- * feed_endpoint pelo cliente seguro, confere o contrato e grava as ofertas numa
- * transação. O mesmo código atende a fila do worker (`claimDueSites` + `readClaimed`),
- * o "Ler agora" do painel (que só agenda a leitura para a fila) e o `read-site` do CLI
- * (`readSite`).
+ * Leitura completa do feed de um site, uma **passada** (ADR-001, itens 4 e 6; ADR-009;
+ * blueprint de backend, `feed_contract` e `worker_queue`): reivindica a conexão e pede o
+ * feed_endpoint página a página, pelo cliente seguro, até `nextCursor` nulo. A fila do
+ * worker usa `claimDueSites` + `serveClaimed`, que faz a passada vencida ou atende os
+ * avisos pendentes (notices.ts); o "Ler agora" do painel só agenda a passada para a fila; o
+ * `read-site` do CLI usa `readSite`.
  *
- * - `200` válido: grava, zera as falhas e agenda a próxima leitura na fase do site.
- * - `401`: encerra a conexão (ended), apaga a chave cifrada e retira as ofertas, numa
- *   transação, com auditoria system (ADR-008, item 6).
- * - Demais falhas (rede, prazo, `5xx`, `429`, resposta inválida): mantêm as ofertas,
- *   somam uma falha e adiam com espera crescente; o `429` respeita o `Retry-After`.
+ * - Cada página é gravada na própria transação, e as ofertas dela ficam confirmadas.
+ * - Entre duas páginas, os avisos que chegaram depois do início são atendidos (#94). Se a
+ *   passada anterior falhou, os de antes do início também.
+ * - **Só depois da última página** a passada retira o que não foi confirmado desde o início,
+ *   dá por atendidos os avisos de antes dele e grava o sucesso, que zera as falhas e agenda
+ *   a próxima na fase do site.
+ * - `401`, em qualquer pedido: encerra a conexão (ended), apaga a chave cifrada e retira as
+ *   ofertas, numa transação, com auditoria system (ADR-008, item 6).
+ * - `invalid_cursor`: recomeça na hora, com novo início, uma vez por passada.
+ * - Demais interrupções (rede, prazo, `4xx`, `5xx`, `429`, página inválida, limites, busca
+ *   por ids que falha): nada é retirado, o que já foi gravado fica, soma uma falha e adia
+ *   com espera crescente; o `429` respeita o `Retry-After`. A próxima recomeça do início.
+ * - Encerramento do worker: termina o pedido em andamento, libera a concessão e deixa a
+ *   passada vencida na fila, sem contar falha.
  *
- * Toda leitura que reivindicou a conexão deixa uma linha em `site_reads`. A chave só é
- * decifrada aqui, vai só no cabeçalho Authorization e nunca entra em log, erro ou banco
- * em claro. O feed v1 entrega tudo numa resposta só; se um MINOR do contrato passar a
- * paginar, as páginas são lidas aqui, em sequência, na mesma concessão.
+ * Os pedidos passam por `SiteSession` (session.ts), e as paradas, por `stopReading`
+ * (stop.ts). Toda leitura que reivindicou a conexão deixa uma linha em `site_reads`.
  */
 
-export interface FeedReadDependencies {
-  db: Db;
-  keyring: Keyring;
-  safeFetch: SafeFetch;
-  limits: FeedLimits;
-  /** Intervalo entre leituras de cada site (FEED_READ_INTERVAL). */
-  readIntervalMs: number;
-  log: Pick<Logger, "info" | "warn">;
-  now?: () => Date;
+/** Ofertas por página (ADR-009, item 4): com muitas fotos, uma oferta passa de 20 KB. */
+export const PAGE_LIMIT = 200;
+
+/** Contagens de uma passada completa. */
+export interface ReadCounts extends PassCounts {
+  /** Viraram marcador no fim da passada. */
+  removed: number;
+  /** Ofertas ativas do site depois da passada. */
+  active: number;
 }
-
-export type ReadFailureCode =
-  | "not_found"
-  | "invalid_state"
-  | "leased"
-  | "no_key"
-  | "undecryptable"
-  | "unauthorized"
-  | "http_status"
-  | "invalid_json"
-  | "invalid_envelope"
-  | "unsupported_version"
-  | SafeFetchError["code"];
-
-/** Texto do erro gravado em last_error: sem URL, cabeçalhos, chave nem corpo. */
-const FAILURE_MESSAGES: Record<Exclude<ReadFailureCode, "http_status">, string> = {
-  not_found: "site não encontrado",
-  invalid_state: "a conexão não está ativa (recusada ou encerrada)",
-  leased: "o site já está sendo lido",
-  no_key: "a conexão não tem chave do feed",
-  undecryptable: "a chave do feed não decifra com as chaves mestras de FEED_KEYS",
-  unauthorized: "o feed recusou a chave (HTTP 401): a conexão foi encerrada",
-  invalid_json: "a resposta do feed não é JSON",
-  invalid_envelope: "a resposta do feed está fora do contrato v1",
-  unsupported_version: "versão do feed não suportada (a vitrine lê a v1)",
-  invalid_url: "endereço do feed inválido",
-  not_https: "o feed não usa https",
-  blocked_address: "o feed aponta para um endereço privado ou reservado",
-  redirect: "o feed respondeu com redirecionamento",
-  timeout: "o feed não respondeu no prazo",
-  too_large: "a resposta do feed passou do limite de tamanho",
-  network: "falha de rede ao ler o feed",
-};
-
-export function failureMessage(code: ReadFailureCode, httpStatus?: number): string {
-  if (code === "http_status") return `o feed respondeu HTTP ${httpStatus ?? "?"}`;
-  return FAILURE_MESSAGES[code];
-}
-
-/** Falhas que não encerram a conexão (todas menos o 401). */
-type OtherFailureCode = Exclude<ReadFailureCode, "unauthorized">;
-
-const DISCARD_MESSAGES = {
-  not_found: "o site foi removido durante a leitura",
-  closed: "a conexão foi recusada ou encerrada durante a leitura; nada foi gravado",
-  reconnected: "o site foi reconectado durante a leitura; nada foi gravado",
-  lease_lost: "a leitura passou da concessão e outra leitura assumiu o site; nada foi gravado",
-} as const;
-
-type DiscardReason = keyof typeof DISCARD_MESSAGES;
 
 export type ReadResult =
   | {
       ok: true;
       result: "ok" | "partial";
-      counts: StoreCounts;
+      counts: ReadCounts;
       warning: string | null;
       nextReadAt: Date;
     }
-  /** Leitura feita, mas a conexão fechou ou foi reconectada no meio: nada gravado. */
-  | { ok: false; code: "discarded"; reason: DiscardReason }
-  /** O feed respondeu 401: a conexão foi encerrada e as ofertas, retiradas. */
-  | { ok: false; code: "unauthorized"; httpStatus: 401; offersRemoved: number }
-  | {
-      ok: false;
-      code: OtherFailureCode;
-      httpStatus?: number;
-      nextReadAt?: Date;
-    };
-
-/** Folga da concessão além do prazo da leitura: cobre a validação e a gravação. */
-const LEASE_MARGIN_MS = 60_000;
+  | StoppedRead;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/** Uma conexão reivindicada: só esta leitura a lê até `leaseUntil`. */
-export interface Claim {
-  id: string;
-  baseUrl: string;
-  feedEndpoint: string;
-  keyCiphertext: string;
-  keyVersion: number;
-  leaseUntil: Date;
-  startedAt: Date;
-}
 
 const claimColumns = {
   id: siteConnections.id,
@@ -136,11 +91,8 @@ const claimColumns = {
   keyCiphertext: siteConnections.keyCiphertext,
   keyVersion: siteConnections.keyVersion,
   leaseUntil: siteConnections.leaseUntil,
+  consecutiveFailures: siteConnections.consecutiveFailures,
 };
-
-function leaseFor(deps: Pick<FeedReadDependencies, "limits">, now: Date): Date {
-  return new Date(now.getTime() + deps.limits.timeoutMs + LEASE_MARGIN_MS);
-}
 
 /**
  * Reivindica uma conexão pelo id (CLI): estado legível, com chave e sem concessão em
@@ -158,14 +110,14 @@ async function claimSite(
       .select(claimColumns)
       .from(siteConnections)
       .where(eq(siteConnections.id, id))
-      .for("update");
+      .for("no key update");
     if (!site) return { failure: "not_found" as const };
     if (!isReadable(site.status)) return { failure: "invalid_state" as const };
     if (site.leaseUntil && site.leaseUntil.getTime() > now.getTime()) {
       return { failure: "leased" as const };
     }
     if (!site.keyCiphertext) return { failure: "no_key" as const };
-    const leaseUntil = leaseFor(deps, now);
+    const leaseUntil = leaseDeadline(now, deps.limits.timeoutMs);
     await tx
       .update(siteConnections)
       .set({ leaseUntil, updatedAt: now })
@@ -187,15 +139,22 @@ async function claimSite(
       keyVersion: site.keyVersion,
       leaseUntil,
       startedAt: now,
+      passDue: true,
+      afterFailure: site.consecutiveFailures > 0,
     };
   });
 }
 
+/** O aviso pendente mais antigo do site (null sem nenhum). */
+const oldestNotice = sql`(select min(${changeNotices.receivedAt}) from ${changeNotices} where ${changeNotices.siteId} = ${siteConnections.id} and ${changeNotices.processedAt} is null)`;
+
 /**
- * Reivindica até `limit` conexões vencidas para a fila (ADR-001, item 4): estado
- * legível, com chave, next_read_at vencido e sem concessão em vigor, as mais atrasadas
- * primeiro. `FOR UPDATE SKIP LOCKED` deixa dois workers reivindicarem ao mesmo tempo
+ * Reivindica até `limit` conexões para a fila (ADR-001, item 4; ADR-009, item 7): estado
+ * legível, com chave, sem concessão em vigor nem espera depois de uma falha (`retry_at`),
+ * com a passada vencida **ou** aviso pendente. Vem primeiro o que venceu ou chegou há mais
+ * tempo, sem prioridade fixa. `SKIP LOCKED` deixa dois workers reivindicarem ao mesmo tempo
  * sem pegar o mesmo site; a concessão é gravada e a transação fecha antes da leitura.
+ * `FOR NO KEY UPDATE` não disputa a trava com a inclusão de um aviso.
  */
 export async function claimDueSites(
   deps: Pick<FeedReadDependencies, "db" | "limits" | "now">,
@@ -205,21 +164,29 @@ export async function claimDueSites(
   const now = (deps.now ?? (() => new Date()))();
   return deps.db.transaction(async (tx) => {
     const due = await tx
-      .select(claimColumns)
+      .select({ ...claimColumns, nextReadAt: siteConnections.nextReadAt })
       .from(siteConnections)
       .where(
         and(
           inArray(siteConnections.status, [...READABLE_STATUSES]),
           isNotNull(siteConnections.keyCiphertext),
-          or(isNull(siteConnections.nextReadAt), lte(siteConnections.nextReadAt, now)),
+          or(isNull(siteConnections.retryAt), lte(siteConnections.retryAt, now)),
           or(isNull(siteConnections.leaseUntil), lte(siteConnections.leaseUntil, now)),
+          or(
+            isNull(siteConnections.nextReadAt),
+            lte(siteConnections.nextReadAt, now),
+            sql`${oldestNotice} is not null`,
+          ),
         ),
       )
-      .orderBy(sql`${siteConnections.nextReadAt} asc nulls first`, asc(siteConnections.id))
+      .orderBy(
+        sql`least(coalesce(${siteConnections.nextReadAt}, '-infinity'), ${oldestNotice})`,
+        siteConnections.id,
+      )
       .limit(limit)
-      .for("update", { skipLocked: true });
+      .for("no key update", { skipLocked: true });
     if (due.length === 0) return [];
-    const leaseUntil = leaseFor(deps, now);
+    const leaseUntil = leaseDeadline(now, deps.limits.timeoutMs);
     await tx
       .update(siteConnections)
       .set({ leaseUntil, updatedAt: now })
@@ -237,319 +204,146 @@ export async function claimDueSites(
       keyVersion: site.keyVersion,
       leaseUntil,
       startedAt: now,
+      passDue: site.nextReadAt === null || site.nextReadAt <= now,
+      afterFailure: site.consecutiveFailures > 0,
     }));
   });
 }
 
-/** Trava a conexão da leitura; null se o site sumiu. */
-async function lockClaimed(tx: Tx, claim: Claim) {
-  const [site] = await tx
-    .select({
-      status: siteConnections.status,
-      keyVersion: siteConnections.keyVersion,
-      leaseUntil: siteConnections.leaseUntil,
-      consecutiveFailures: siteConnections.consecutiveFailures,
-    })
-    .from(siteConnections)
-    .where(eq(siteConnections.id, claim.id))
-    .for("update");
-  if (!site) return null;
-  const ownsLease = site.leaseUntil?.getTime() === claim.leaseUntil.getTime();
-  const current = isReadable(site.status) && site.keyVersion === claim.keyVersion;
-  return { ...site, ownsLease, current };
-}
+/** Faz uma passada completa, com a concessão da sessão. */
+async function runPass(session: SiteSession): Promise<ReadResult> {
+  const { deps, claim } = session;
+  const { db } = deps;
+  const pass = session.begin("full", claim.startedAt);
+  const { tally } = pass;
+  const stop = (reason: Stop) => stopReading(session, reason);
+  const deadlineAt = claim.startedAt.getTime() + MAX_PASS_MS;
 
-/** Libera a concessão desta leitura (se ainda for dela). */
-async function releaseLease(tx: Tx, claim: Claim): Promise<void> {
-  await tx
-    .update(siteConnections)
-    .set({ leaseUntil: null })
-    .where(and(eq(siteConnections.id, claim.id), eq(siteConnections.leaseUntil, claim.leaseUntil)));
-}
+  // O que chegou até aqui a passada cobre: toda página é pedida depois dos avisos.
+  const snapshot = () => noticesToCover(db, claim.id, claim.keyVersion, session.now());
+  let start = await passStart(db, claim.id, session.now());
+  let covered = await snapshot();
+  /** Avisos que a próxima resposta do feed resolve: anunciante e desligamento. */
+  let waiting: Parameters<typeof settleByResponse>[1] = covered;
+  let cursor: string | null = null;
+  let cursors = new Set<string>();
+  let restarted = false;
 
-/**
- * Registra a falha temporária: soma uma falha, adia com espera crescente (o 429 espera
- * pelo menos o Retry-After), libera a concessão e grava o histórico. As ofertas ficam
- * como estão. Se a conexão fechou ou foi reconectada no meio, só libera a concessão: a
- * falha era da chave anterior.
- */
-async function recordFailure(
-  deps: FeedReadDependencies,
-  claim: Claim,
-  code: ReadFailureCode,
-  now: Date,
-  httpStatus?: number,
-  retryAfterMs: number | null = null,
-): Promise<Date | null> {
-  return deps.db.transaction(async (tx) => {
-    const site = await lockClaimed(tx, claim);
-    if (!site) return null;
-    const error = failureMessage(code, httpStatus);
-    let nextReadAt: Date | null = null;
-    if (site.current && site.ownsLease) {
-      const failures = site.consecutiveFailures + 1;
-      nextReadAt = nextReadAfterFailure(now, failures, deps.readIntervalMs, retryAfterMs);
-      await tx
-        .update(siteConnections)
-        .set({
-          lastReadAt: now,
-          lastResult: code,
-          lastError: error,
-          consecutiveFailures: failures,
-          nextReadAt,
-          leaseUntil: null,
-          updatedAt: now,
-        })
-        .where(eq(siteConnections.id, claim.id));
-    } else {
-      await releaseLease(tx, claim);
+  for (;;) {
+    if (tally.counts().pages >= MAX_PASS_PAGES) return stop(failed("too_many_pages"));
+    const response = await session.get(pageUrl(claim.feedEndpoint, PAGE_LIMIT, cursor), deadlineAt);
+    if (response.stop) {
+      const { stop: reason } = response;
+      if (reason.kind !== "failed" || reason.code !== "invalid_cursor" || restarted) {
+        return stop(reason);
+      }
+      // O cursor deixou de valer (a instalação foi atualizada, por exemplo).
+      restarted = true;
+      cursor = null;
+      cursors = new Set();
+      start = await passStart(db, claim.id, session.now());
+      covered = await snapshot();
+      waiting = covered;
+      tally.restart();
+      deps.log.info({ siteId: claim.id }, "cursor recusado: a leitura recomeça do início");
+      continue;
     }
-    await recordRead(tx, {
-      siteId: claim.id,
-      startedAt: claim.startedAt,
-      finishedAt: now,
-      result: code,
-      httpStatus: httpStatus ?? null,
-      error,
-    });
-    return nextReadAt;
-  });
-}
 
-/**
- * 401 do feed (ADR-008, item 6; ADR-003, item 2): encerra a conexão, apaga a chave
- * cifrada (a instalação já a recusou: não há o que revogar) e retira as ofertas como
- * marcadores, na mesma transação, com auditoria system. Se a conexão fechou ou foi
- * reconectada no meio, o 401 era da chave anterior e nada muda. Se a concessão venceu e
- * outra leitura assumiu o site, esta é a mais antiga: também não muda nada (a outra
- * leitura recebe o 401, se a chave foi mesmo recusada).
- */
-async function endByFeed(
-  deps: FeedReadDependencies,
-  claim: Claim,
-  now: Date,
-): Promise<{ ended: true; offersRemoved: number } | { ended: false; reason: DiscardReason }> {
-  return deps.db.transaction(async (tx) => {
-    const site = await lockClaimed(tx, claim);
-    if (!site) return { ended: false, reason: "not_found" } as const;
-    if (!site.current || !site.ownsLease) {
-      await releaseLease(tx, claim);
-      const reason = !site.current
-        ? isReadable(site.status)
-          ? "reconnected"
-          : "closed"
-        : "lease_lost";
-      await recordRead(tx, {
-        siteId: claim.id,
-        startedAt: claim.startedAt,
-        finishedAt: now,
-        result: "discarded",
-        httpStatus: 401,
-        error: DISCARD_MESSAGES[reason],
-      });
-      return { ended: false, reason } as const;
+    let page: FeedPage;
+    try {
+      page = parseFeedPage(response.body);
+    } catch (err) {
+      if (err instanceof FeedError) return stop(failed(err.code));
+      throw err;
     }
-    await tx
-      .update(siteConnections)
-      .set({
-        status: "ended",
-        statusChangedAt: now,
-        statusMessage: null,
-        keyCiphertext: null,
-        keyLast4: null,
-        revocationPending: false,
-        revocationAttempts: 0,
-        revocationFailedAt: null,
-        nextReadAt: null,
-        leaseUntil: null,
-        lastReadAt: now,
-        lastResult: "unauthorized",
-        lastError: failureMessage("unauthorized"),
-        updatedAt: now,
-      })
-      .where(eq(siteConnections.id, claim.id));
-    const offersRemoved = await retireAllSiteOffers(tx, claim.id, now);
-    await recordAudit(tx, {
-      actor: { kind: "system" },
-      action: "site.ended_by_feed",
-      target: { type: "site", id: claim.id },
-      details: {
-        origin: claim.baseUrl,
-        previousStatus: site.status,
-        status: "ended",
-        httpStatus: 401,
-        offersRemoved,
-      },
-      at: now,
+    const now = session.now();
+    const checked = checkFeedOffers(page, {
+      siteBaseUrl: claim.baseUrl,
+      maxOfferBytes: deps.limits.maxOfferBytes,
+      now,
     });
-    await recordRead(tx, {
-      siteId: claim.id,
-      startedAt: claim.startedAt,
-      finishedAt: now,
-      result: "unauthorized",
-      httpStatus: 401,
-      offersRemoved,
-      error: failureMessage("unauthorized"),
-    });
-    return { ended: true, offersRemoved } as const;
-  });
-}
-
-/** Resultado descartado (a conexão mudou no meio): libera a concessão e registra. */
-async function recordDiscard(
-  deps: FeedReadDependencies,
-  claim: Claim,
-  reason: DiscardReason,
-  now: Date,
-): Promise<void> {
-  if (reason === "not_found") return;
-  await deps.db.transaction(async (tx) => {
-    await releaseLease(tx, claim);
-    await recordRead(tx, {
-      siteId: claim.id,
-      startedAt: claim.startedAt,
-      finishedAt: now,
-      result: "discarded",
-      error: DISCARD_MESSAGES[reason],
-    });
-  });
-}
-
-/** Lê o feed de um site já reivindicado e grava o resultado. */
-export async function readClaimed(deps: FeedReadDependencies, claim: Claim): Promise<ReadResult> {
-  const now = deps.now ?? (() => new Date());
-  const fail = async (
-    code: OtherFailureCode,
-    httpStatus?: number,
-    retryAfterMs: number | null = null,
-  ): Promise<ReadResult> => {
-    const nextReadAt = await recordFailure(deps, claim, code, now(), httpStatus, retryAfterMs);
-    deps.log.warn(
-      { siteId: claim.id, result: code, httpStatus, nextReadAt },
-      "leitura do feed sem sucesso",
-    );
-    return {
-      ok: false,
-      code,
-      ...(httpStatus === undefined ? {} : { httpStatus }),
-      ...(nextReadAt ? { nextReadAt } : {}),
-    };
-  };
-  const discard = async (reason: DiscardReason): Promise<ReadResult> => {
-    await recordDiscard(deps, claim, reason, now());
-    deps.log.warn(
-      { siteId: claim.id, reason },
-      "leitura descartada: a conexão mudou durante a leitura",
-    );
-    return { ok: false, code: "discarded", reason };
-  };
-
-  let key: string;
-  try {
-    key = deps.keyring.decrypt(claim.keyCiphertext, `site:${claim.id}`);
-  } catch (err) {
-    if (err instanceof CryptoError) return fail("undecryptable");
-    throw err;
-  }
-
-  let response: Awaited<ReturnType<SafeFetch>>;
-  try {
-    response = await deps.safeFetch({
-      url: claim.feedEndpoint,
-      method: "GET",
-      headers: { authorization: `Bearer ${key}`, accept: "application/json" },
-      timeoutMs: deps.limits.timeoutMs,
-      maxBytes: deps.limits.maxResponseBytes,
-    });
-  } catch (err) {
-    if (err instanceof SafeFetchError) return fail(err.code);
-    throw err;
-  }
-  if (response.status === 401) {
-    const ended = await endByFeed(deps, claim, now());
-    if (!ended.ended) {
-      // endByFeed já liberou a concessão e registrou o histórico.
-      deps.log.warn(
-        { siteId: claim.id, reason: ended.reason },
-        "401 descartado: a conexão mudou durante a leitura",
-      );
-      return { ok: false, code: "discarded", reason: ended.reason };
+    for (const { offerId, reason } of checked.rejected) {
+      deps.log.warn({ siteId: claim.id, offerId, reason }, "oferta do feed recusada");
     }
-    deps.log.warn(
-      { siteId: claim.id, offersRemoved: ended.offersRemoved },
-      "o feed recusou a chave (401): conexão encerrada",
+    const answered = waiting;
+    const stored = await storeOffers(db, {
+      lease: session.lease,
+      version: page.version,
+      advertiser: page.advertiser,
+      checked,
+      now,
+      passStart: start,
+      onStored: (tx) => settleByResponse(tx, answered, now),
+    });
+    if (!stored.stored) return stop({ kind: "lost", reason: stored.reason });
+    tally.add(checked, stored);
+
+    if (page.nextCursor === null) break;
+    if (cursors.has(page.nextCursor)) return stop(failed("repeated_cursor"));
+    cursors.add(page.nextCursor);
+    cursor = page.nextCursor;
+
+    // Depois de uma falha, esta passada também pode não terminar: os avisos cobertos são
+    // buscados já, para uma oferta retirada no site não ficar no ar a cada nova tentativa. O
+    // que já falhou numa busca fica para o fim, para a busca não impedir a passada.
+    const leftToPass = covered.filter((n) => !claim.afterFailure || n.attempts > 0);
+    const between = await readNoticesBetweenPages(
+      session,
+      leftToPass.map((notice) => notice.id),
+      start,
     );
-    return { ok: false, code: "unauthorized", httpStatus: 401, offersRemoved: ended.offersRemoved };
-  }
-  if (response.status === 429) {
-    const retryAfterMs = parseRetryAfter(response.headers.get("retry-after"), now());
-    return fail("http_status", 429, retryAfterMs);
-  }
-  if (response.status !== 200) return fail("http_status", response.status);
-
-  let envelope: ReturnType<typeof parseEnvelope>;
-  try {
-    envelope = parseEnvelope(response.body);
-  } catch (err) {
-    if (err instanceof FeedError) return fail(err.code);
-    throw err;
-  }
-  const checked = checkFeedOffers(envelope, {
-    siteBaseUrl: claim.baseUrl,
-    maxOfferBytes: deps.limits.maxOfferBytes,
-    now: now(),
-  });
-  for (const { offerId, reason } of checked.rejected) {
-    deps.log.warn({ siteId: claim.id, offerId, reason }, "oferta do feed recusada");
+    if (between.stop) return stop(between.stop);
+    waiting = between.waiting;
   }
 
-  const storedAt = now();
-  const nextReadAt = nextReadAfterSuccess(claim.id, storedAt, deps.readIntervalMs);
-  const stored = await storeFeed(deps.db, {
-    siteId: claim.id,
-    keyVersion: claim.keyVersion,
-    leaseUntil: claim.leaseUntil,
-    version: envelope.version,
-    advertiser: envelope.advertiser,
-    checked,
-    now: storedAt,
+  const counts = tally.counts();
+  const warning = tally.summary();
+  const result = counts.rejected > 0 ? "partial" : "ok";
+  const finishedAt = session.now();
+  const nextReadAt = nextReadAfterSuccess(claim.id, finishedAt, deps.readIntervalMs);
+  const finished = await finishPass(db, {
+    lease: session.lease,
+    passStart: start,
+    now: finishedAt,
     nextReadAt,
-    onStored: async (tx, result) => {
-      const warnings: ReadWarning[] = [
-        ...checked.rejected.map(({ offerId, reason }) => ({
-          kind: "rejected" as const,
-          offerId,
-          reason,
-        })),
-        ...result.unresolvedOfferIds.map((offerId) => ({
-          kind: "unresolved_city" as const,
-          offerId,
-        })),
-      ];
+    result,
+    warning,
+    onFinished: async (tx, { removed }) => {
+      const ids = covered.map((notice) => notice.id);
+      await resolveNotices(tx, ids, "covered", finishedAt);
       await recordRead(tx, {
-        siteId: claim.id,
-        startedAt: claim.startedAt,
-        finishedAt: storedAt,
-        result: result.result,
+        ...readRecord(session, pass, finishedAt),
+        result,
         httpStatus: 200,
-        offersSeen: result.counts.seen,
-        offersUpserted: result.counts.inserted + result.counts.updated,
-        offersRemoved: result.counts.removed,
-        offersRejected: result.counts.rejected,
-        warnings,
-        error: result.warning,
+        offersRemoved: removed,
+        error: warning,
       });
     },
   });
-  if (!stored.stored) return discard(stored.reason);
-  deps.log.info({ siteId: claim.id, result: stored.result, ...stored.counts }, "feed gravado");
-  return {
-    ok: true,
-    result: stored.result,
-    counts: stored.counts,
-    warning: stored.warning,
-    nextReadAt,
-  };
+  if (!finished.stored) return stop({ kind: "lost", reason: finished.reason });
+  session.end(pass);
+  const { removed, active } = finished;
+  deps.log.info({ siteId: claim.id, result, ...counts, removed, active }, "feed gravado");
+  return { ok: true, result, counts: { ...counts, removed, active }, warning, nextReadAt };
+}
+
+/** Faz uma passada completa num site já reivindicado. */
+export async function readClaimed(deps: FeedReadDependencies, claim: Claim): Promise<ReadResult> {
+  return runPass(new SiteSession(deps, claim));
+}
+
+/**
+ * Atende um site reivindicado pela fila: a passada, se venceu (ela cobre os avisos
+ * pendentes), ou os avisos, que também podem antecipá-la.
+ */
+export async function serveClaimed(
+  deps: FeedReadDependencies,
+  claim: Claim,
+): Promise<ReadResult | NoticesResult> {
+  const session = new SiteSession(deps, claim);
+  if (claim.passDue) return runPass(session);
+  const result = await readNotices(session);
+  return result === "pass_due" ? runPass(session) : result;
 }
 
 export interface ReadSiteOptions {
@@ -557,7 +351,7 @@ export interface ReadSiteOptions {
   requester?: Actor | null;
 }
 
-/** Lê o feed de um site uma vez, já (CLI), respeitando a concessão. */
+/** Faz uma passada completa num site, já (CLI), respeitando a concessão. */
 export async function readSite(
   deps: FeedReadDependencies,
   siteId: string,

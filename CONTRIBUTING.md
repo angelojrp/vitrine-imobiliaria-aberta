@@ -15,7 +15,7 @@ Ao participar, você concorda com o [Código de Conduta](CODE_OF_CONDUCT.md). Vu
 - **Correção pequena ou documentação:** abra o PR direto.
 - **Funcionalidade, mudança de comportamento ou de escopo:** abra uma **issue antes** e espere o alinhamento. Evita trabalho perdido.
 - **Decisão que afeta vários componentes** (stack, segurança, contrato do tema, dados): escreva um **ADR** a partir do [modelo](docs/adr/_ADR-TEMPLATE.md). Um ADR aceito não é reescrito: a mudança vira um ADR novo. Atualize no mesmo PR o blueprint e o handbook afetados.
-- A vitrine depende só do **contrato público do feed v1**. Não importe código do Imobiliária Aberta.
+- A vitrine depende só do **contrato público do feed v2** ([ADR-009](docs/adr/adr-009-leitura-pelo-feed-v2.md)). Não importe código do Imobiliária Aberta.
 
 ## Fluxo de branches
 

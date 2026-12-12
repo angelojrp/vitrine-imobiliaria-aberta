@@ -92,6 +92,8 @@ export const siteConnections = pgTable(
     reconnectedAt: timestamp("reconnected_at", { withTimezone: true }),
     nextReadAt: timestamp("next_read_at", { withTimezone: true }),
     leaseUntil: timestamp("lease_until", { withTimezone: true }),
+    // Espera comum do site depois de uma falha: adia a passada e os avisos (ADR-009, item 7).
+    retryAt: timestamp("retry_at", { withTimezone: true }),
     consecutiveFailures: integer("consecutive_failures").notNull().default(0),
     lastReadAt: timestamp("last_read_at", { withTimezone: true }),
     lastSuccessAt: timestamp("last_success_at", { withTimezone: true }),
@@ -173,11 +175,11 @@ const tsvector = customType<{ data: string }>({
 export const OFFER_STATUSES = ["active", "removed"] as const;
 export type OfferStatus = (typeof OFFER_STATUSES)[number];
 
-/** Tipos de imóvel do feed v1 (ADR-004: casas, apartamentos, terrenos, comerciais, rurais). */
+/** Tipos de imóvel do feed (ADR-004: casas, apartamentos, terrenos, comerciais, rurais). */
 export const PROPERTY_TYPES = ["house", "apartment", "land", "commercial", "rural"] as const;
 export type PropertyType = (typeof PROPERTY_TYPES)[number];
 
-/** Finalidade da oferta no feed v1. */
+/** Finalidade da oferta no feed. */
 export const PURPOSES = ["sale", "rent"] as const;
 export type Purpose = (typeof PURPOSES)[number];
 
@@ -202,6 +204,10 @@ export const offers = pgTable(
     removedAt: timestamp("removed_at", { withTimezone: true }),
     firstSeenAt: timestamp("first_seen_at", { withTimezone: true }).notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),
+    // Última vez que o feed trouxe a oferta válida, mesmo sem mudança: é por aqui que o
+    // fim da passada sabe o que retirar (ADR-009, item 4). Sem índice, para a gravação
+    // não mexer nos outros. null no marcador e no que foi gravado antes do feed v2.
+    confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
     // null quando o município não foi resolvido (ADR-005): a página usa o city do payload.
     cityCode: integer("city_code").references(() => municipalities.code),
     state: char("state", { length: 2 }),
@@ -257,10 +263,19 @@ export interface ReadWarning {
 }
 
 /**
- * Histórico de leituras por site (ADR-003, item 3; #5): uma linha por leitura feita
- * (a que reivindicou a conexão), guardada por READ_LOG_RETENTION_DAYS e apagada com o
- * site. `result` é ok, partial, unauthorized (401), discarded (a conexão mudou no meio)
- * ou o código da falha; `error` é o texto sem URL, cabeçalho, chave nem corpo.
+ * Tipos de leitura do histórico (ADR-009, item 8): `full` é a passada completa;
+ * `notices`, o atendimento de um grupo de avisos (#94).
+ */
+export const READ_KINDS = ["full", "notices"] as const;
+export type ReadKind = (typeof READ_KINDS)[number];
+
+/**
+ * Histórico de leituras por site (ADR-003, item 3; #5; ADR-009, item 8): uma linha por
+ * leitura feita (a que reivindicou a conexão), guardada por READ_LOG_RETENTION_DAYS e
+ * apagada com o site. `result` é ok, partial, unauthorized (401), discarded (a conexão
+ * mudou no meio), interrupted (o worker encerrou) ou o código da falha; `error` é o
+ * texto sem URL, cabeçalho, chave, cursor nem corpo. A passada interrompida registra o
+ * que fez até parar.
  */
 export const siteReads = pgTable(
   "site_reads",
@@ -269,10 +284,15 @@ export const siteReads = pgTable(
     siteId: uuid("site_id")
       .notNull()
       .references(() => siteConnections.id, { onDelete: "cascade" }),
+    kind: text("kind").$type<ReadKind>().notNull().default("full"),
     startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
     finishedAt: timestamp("finished_at", { withTimezone: true }).notNull(),
     result: text("result").notNull(),
     httpStatus: integer("http_status"),
+    // Páginas lidas e gravadas; null no histórico de antes do feed v2.
+    pages: integer("pages"),
+    // Buscas por ids respondidas; só nas linhas `notices`.
+    lookups: integer("lookups"),
     offersSeen: integer("offers_seen"),
     offersUpserted: integer("offers_upserted"),
     offersRemoved: integer("offers_removed"),
@@ -283,6 +303,79 @@ export const siteReads = pgTable(
   (t) => [
     index("site_reads_site_id_idx").on(t.siteId, t.startedAt),
     index("site_reads_started_at_idx").on(t.startedAt),
+    check("site_reads_kind_check", sql`${t.kind} in ('full', 'notices')`),
+  ],
+);
+
+/** Tipos do aviso de mudança (protocolo de marketplace v1, fechados na versão 1). */
+export const NOTICE_TYPES = [
+  "offers.changed",
+  "advertiser.changed",
+  "catalog.reset",
+  "connection.revoked",
+] as const;
+export type NoticeType = (typeof NOTICE_TYPES)[number];
+
+/**
+ * Resultado de um aviso (ADR-009, itens 7 e 8): `done`, atendido; `covered`, coberto por
+ * uma passada que começou depois dele; `gave_up`, saiu da fila na quinta falha. Os demais
+ * são descartes: `not_confirmed` (connection.revoked com o feed respondendo),
+ * `connection_closed` e `reconnected`.
+ */
+export const NOTICE_RESULTS = [
+  "done",
+  "covered",
+  "gave_up",
+  "not_confirmed",
+  "connection_closed",
+  "reconnected",
+] as const;
+export type NoticeResult = (typeof NOTICE_RESULTS)[number];
+
+/**
+ * Avisos de mudança recebidos (ADR-009, itens 7 e 8): a fila do worker e o registro do que
+ * chegou. O aviso é só uma pista de quais ofertas buscar, sem dado delas. Único por site e
+ * `event_id`: o repetido só soma em `repeats`. Pendente é `processed_at` nulo, e um
+ * pendente nunca é apagado; os demais seguem READ_LOG_RETENTION_DAYS. Some com o site.
+ */
+export const changeNotices = pgTable(
+  "change_notices",
+  {
+    id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    siteId: uuid("site_id")
+      .notNull()
+      .references(() => siteConnections.id, { onDelete: "cascade" }),
+    eventId: uuid("event_id").notNull(),
+    // key_version da conexão no recebimento: outra significa que o site foi reconectado.
+    keyVersion: integer("key_version").notNull(),
+    type: text("type").$type<NoticeType>().notNull(),
+    offerIds: uuid("offer_ids").array().notNull().default(sql`'{}'::uuid[]`),
+    // Só para registro: não serve para descartar nem ordenar (protocolo v1).
+    occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
+    receivedAt: timestamp("received_at", { withTimezone: true }).notNull(),
+    repeats: integer("repeats").notNull().default(0),
+    attempts: integer("attempts").notNull().default(0),
+    processedAt: timestamp("processed_at", { withTimezone: true }),
+    result: text("result").$type<NoticeResult>(),
+  },
+  (t) => [
+    uniqueIndex("change_notices_site_event_key").on(t.siteId, t.eventId),
+    index("change_notices_pending_idx")
+      .on(t.siteId, t.receivedAt)
+      .where(sql`${t.processedAt} is null`),
+    index("change_notices_received_at_idx").on(t.receivedAt),
+    check(
+      "change_notices_type_check",
+      sql`${t.type} in ('offers.changed', 'advertiser.changed', 'catalog.reset', 'connection.revoked')`,
+    ),
+    check(
+      "change_notices_offer_ids_check",
+      sql`case when ${t.type} = 'offers.changed' then cardinality(${t.offerIds}) between 1 and 100 else cardinality(${t.offerIds}) = 0 end`,
+    ),
+    check(
+      "change_notices_result_check",
+      sql`(${t.processedAt} is null) = (${t.result} is null) and (${t.result} is null or ${t.result} in ('done', 'covered', 'gave_up', 'not_confirmed', 'connection_closed', 'reconnected'))`,
+    ),
   ],
 );
 
