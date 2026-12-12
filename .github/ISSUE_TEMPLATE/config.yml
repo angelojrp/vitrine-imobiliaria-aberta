@@ -1,5 +1,8 @@
 blank_issues_enabled: false
 contact_links:
+  - name: Tirar uma dúvida de instalação ou operação
+    url: https://github.com/angelojrp/vitrine-imobiliaria-aberta/discussions
+    about: Pergunte no GitHub Discussions. Ajuda da comunidade, sem prazo. Não inclua chaves, senhas nem dados pessoais.
   - name: Relatar uma vulnerabilidade
     url: https://github.com/angelojrp/vitrine-imobiliaria-aberta/security/advisories/new
     about: Reporte em privado. Não abra issue pública.

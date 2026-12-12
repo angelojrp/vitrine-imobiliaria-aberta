@@ -5,6 +5,8 @@ body:
   - type: markdown
     attributes:
       value: |
+        Dúvida de instalação ou operação? Pergunte no [GitHub Discussions](https://github.com/angelojrp/vitrine-imobiliaria-aberta/discussions).
+
         Vulnerabilidade de segurança? **Não use este formulário**: veja o [SECURITY.md](https://github.com/angelojrp/vitrine-imobiliaria-aberta/blob/develop/SECURITY.md).
         Não inclua chaves, credenciais nem dados pessoais reais.
   - type: textarea

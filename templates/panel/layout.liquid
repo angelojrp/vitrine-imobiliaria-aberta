@@ -42,6 +42,11 @@
       </div>
     </aside>
     <main id="conteudo" class="panel-main" tabindex="-1">
+      {%- if shell.localMode %}
+      <div class="notice notice-warning" role="status">
+        <p><strong>Modo local ligado.</strong> <code>FEED_ALLOW_PRIVATE=true</code> aceita sites desta máquina por <code>http</code> e endereços privados. Use só para avaliar ou desenvolver, nunca numa vitrine publicada.</p>
+      </div>
+      {%- endif %}
       {% block content %}{% endblock %}
     </main>
   </div>

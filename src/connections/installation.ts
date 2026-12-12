@@ -1,5 +1,6 @@
 import type { StoredInstallationMetadata } from "../db/schema.js";
 import { type SafeFetch, SafeFetchError } from "../net/safe-fetch.js";
+import { parseSiteUrl } from "../net/site-url.js";
 
 /**
  * Metadados da instalação (RFC 8414, especificação v1): a vitrine os busca em
@@ -57,17 +58,14 @@ function listContains(doc: JsonObject, field: string, expected: string, optional
   return isStringList(value) && value.includes(expected);
 }
 
-/** Endpoint `https` na origem do issuer, sem credenciais nem fragmento. */
-function endpointOnIssuer(value: unknown, issuer: string): string | null {
+/**
+ * Endpoint com o esquema aceito (src/net/site-url.ts), na origem do issuer, sem credenciais
+ * nem fragmento.
+ */
+function endpointOnIssuer(value: unknown, issuer: string, localMode: boolean): string | null {
   if (typeof value !== "string" || value.length > 2000) return null;
-  let url: URL;
-  try {
-    url = new URL(value);
-  } catch {
-    return null;
-  }
-  if (url.protocol !== "https:" || url.origin !== issuer) return null;
-  if (url.username || url.password || url.hash) return null;
+  const url = parseSiteUrl(value, localMode);
+  if (!url || url.origin !== issuer || url.hash) return null;
   return url.href;
 }
 
@@ -88,7 +86,11 @@ function isFeedV1(feedEndpoint: string): boolean {
  * presença do objeto imobiliaria_aberta, a versão do protocolo, o issuer e o resto do
  * esquema (uma versão futura pode mudar o esquema) e, por fim, a versão do feed.
  */
-export function checkInstallationMetadata(doc: unknown, origin: string): InstallationMetadata {
+export function checkInstallationMetadata(
+  doc: unknown,
+  origin: string,
+  localMode = false,
+): InstallationMetadata {
   if (!isObject(doc) || !isObject(doc.imobiliaria_aberta)) {
     throw new DiscoveryError("no_metadata");
   }
@@ -100,10 +102,10 @@ export function checkInstallationMetadata(doc: unknown, origin: string): Install
 
   if (doc.issuer !== origin) throw new DiscoveryError("invalid_metadata");
   const issuer = origin;
-  const authorization = endpointOnIssuer(doc.authorization_endpoint, issuer);
-  const token = endpointOnIssuer(doc.token_endpoint, issuer);
-  const revocation = endpointOnIssuer(doc.revocation_endpoint, issuer);
-  const feed = endpointOnIssuer(extension.feed_endpoint, issuer);
+  const authorization = endpointOnIssuer(doc.authorization_endpoint, issuer, localMode);
+  const token = endpointOnIssuer(doc.token_endpoint, issuer, localMode);
+  const revocation = endpointOnIssuer(doc.revocation_endpoint, issuer, localMode);
+  const feed = endpointOnIssuer(extension.feed_endpoint, issuer, localMode);
   const conforms =
     listContains(doc, "response_types_supported", "code") &&
     listContains(doc, "grant_types_supported", "authorization_code") &&
@@ -130,6 +132,7 @@ export function checkInstallationMetadata(doc: unknown, origin: string): Install
 export async function discoverInstallation(
   safeFetch: SafeFetch,
   origin: string,
+  localMode = false,
 ): Promise<InstallationMetadata> {
   let response: Awaited<ReturnType<SafeFetch>>;
   try {
@@ -153,5 +156,5 @@ export async function discoverInstallation(
   } catch {
     throw new DiscoveryError("no_metadata");
   }
-  return checkInstallationMetadata(doc, origin);
+  return checkInstallationMetadata(doc, origin, localMode);
 }

@@ -6,6 +6,9 @@
  *   decisions, file e qualquer valor ./ ou ../ terminado em .md, .yaml ou .yml) existem.
  * - Seções com `status: implemented`: os caminhos de `layout`, `expected`, `module`,
  *   `modules` e `entry` existem, exceto os itens marcados "(planned".
+ * - Landing page (site/*.html): arquivos e âncoras das páginas, e os links para este
+ *   repositório no GitHub, conferidos contra os arquivos locais. Outros endereços são
+ *   conferidos pela rede em .github/workflows/pages.yml.
  *
  * Uso: tsx scripts/check-docs.ts [raiz]. Sai com código 1 se houver erro.
  */
@@ -160,6 +163,50 @@ function checkBlueprint(file: string, root: string, errorList: string[]): void {
   checkYamlNode(doc, { file, root, errors: errorList, key: "", implemented: false });
 }
 
+// ── Landing page ─────────────────────────────────────────────────────────────
+
+const REPOSITORY = "https://github.com/angelojrp/vitrine-imobiliaria-aberta";
+
+/** Arquivo local de um link para este repositório no GitHub; null se não aponta para um arquivo. */
+function repositoryFile(url: string): string | null {
+  if (url === REPOSITORY) return "README.md";
+  const match = /^\/(?:blob|tree)\/develop\/(.+)$/.exec(url.slice(REPOSITORY.length));
+  return url.startsWith(REPOSITORY) && match ? decodeURIComponent(match[1] ?? "") : null;
+}
+
+function checkPage(file: string, root: string, errors: string[]): void {
+  const html = readFileSync(file, "utf8").replace(/<!--[\s\S]*?-->/g, (c) =>
+    c.replace(/[^\n]/g, " "),
+  );
+  const rel = path.relative(root, file);
+  for (const match of html.matchAll(/\s(?:href|src)="([^"]*)"/g)) {
+    const target = match[1] ?? "";
+    const line = html.slice(0, match.index).split("\n").length;
+    const [address = "", anchor] = target.split("#", 2);
+    let resolved: string;
+    if (/^[a-z][a-z0-9+.-]*:/i.test(target)) {
+      const local = repositoryFile(address);
+      if (local === null) continue;
+      resolved = path.resolve(root, local);
+    } else if (address.startsWith("/")) {
+      errors.push(`${rel}:${line}: caminho absoluto não funciona na subpasta do Pages: ${target}`);
+      continue;
+    } else {
+      resolved = address === "" ? file : path.resolve(path.dirname(file), address);
+      if (address.endsWith("/")) resolved = path.join(resolved, "index.html");
+    }
+    if (!existsSync(resolved)) {
+      errors.push(`${rel}:${line}: link quebrado: ${target}`);
+      continue;
+    }
+    if (anchor === undefined || !statSync(resolved).isFile()) continue;
+    const found = resolved.endsWith(".md")
+      ? anchorsOf(resolved).has(decodeURIComponent(anchor).toLowerCase())
+      : readFileSync(resolved, "utf8").includes(` id="${anchor}"`);
+    if (!found) errors.push(`${rel}:${line}: âncora inexistente: ${target}`);
+  }
+}
+
 // ── Entrada ──────────────────────────────────────────────────────────────────
 
 export function checkDocs(root: string): string[] {
@@ -174,6 +221,12 @@ export function checkDocs(root: string): string[] {
       checkBlueprint(file, root, errorList);
     }
   }
+  const site = path.join(root, "site");
+  if (existsSync(site)) {
+    for (const file of walk(site, (name) => name.endsWith(".html"))) {
+      checkPage(file, root, errorList);
+    }
+  }
   return errorList;
 }
 
@@ -185,5 +238,5 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     console.error(`\ndocs-check: ${problems.length} problema(s).`);
     process.exit(1);
   }
-  console.log("docs-check: links, âncoras e caminhos dos blueprints em ordem.");
+  console.log("docs-check: links, âncoras, landing page e caminhos dos blueprints em ordem.");
 }

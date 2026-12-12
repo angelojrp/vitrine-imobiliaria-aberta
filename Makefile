@@ -12,7 +12,7 @@ export HOST_GID := $(shell id -g)
 
 .DEFAULT_GOAL := help
 
-.PHONY: help up down logs ps install lint format typecheck test build docs-check check image ibge db-generate clean
+.PHONY: help up down logs ps install lint format typecheck test build docs-check site-check check image demo demo-check ibge db-generate clean
 
 help: ## Lista os alvos
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
@@ -64,13 +64,24 @@ test: .env node_modules ## Testes com cobertura contra PostgreSQL real (banco de
 build: .env node_modules ## Compila para dist/
 	$(RUN) npm run build
 
-docs-check: .env node_modules ## Links relativos, âncoras e caminhos dos blueprints
+docs-check: .env node_modules ## Links relativos, âncoras, landing page e caminhos dos blueprints
 	$(RUN) npm run docs-check
+
+site-check: docs-check ## Confere a landing page (site/): links, contraste, CSP e textos
+	$(RUN) npx vitest run test/site.test.ts
 
 check: lint typecheck test docs-check ## Tudo o que o CI roda, menos a imagem
 
 image: ## Constrói a imagem da aplicação
 	docker build --target runtime -t vitrine-imobiliaria-aberta:dev .
+
+# ── Demonstração ────────────────────────────────────────────────────────────────
+
+demo: image ## Monta a imagem de demonstração, com três imobiliárias fictícias conectadas
+	docker build -t vitrine-imobiliaria-aberta-demo:dev demo
+
+demo-check: ## Sobe a imagem de demonstração e a confere (rode `make demo` antes)
+	demo/check.sh
 
 # ── Banco ───────────────────────────────────────────────────────────────────────
 

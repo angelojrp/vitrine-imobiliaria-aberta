@@ -1,8 +1,8 @@
 # Handbook infra
 
-Guia prático para a imagem, o Docker Compose, a configuração, o CI e a operação. Fonte normativa: [`../blueprint/blueprint-infra.yaml`](../blueprint/blueprint-infra.yaml). Leia este handbook **antes** de mexer em `Dockerfile`, `compose*.yaml`, `Caddyfile`, `Makefile`, `.github/` ou `scripts/`.
+Guia prático para a imagem, o Docker Compose, a configuração, o CI e a operação. Fonte normativa: [`../blueprint/blueprint-infra.yaml`](../blueprint/blueprint-infra.yaml). Leia este handbook **antes** de mexer em `Dockerfile`, `compose*.yaml`, `Caddyfile`, `Makefile`, `.github/`, `scripts/`, `demo/` ou `site/`.
 
-> **Status:** o esqueleto (#3) implementou a imagem, o Compose, o ambiente local, os comandos e o CI, e a #93, a publicação da imagem. Os demais artefatos da versão e a operação (#11) seguem *planned*.
+> **Status:** o esqueleto (#3) implementou a imagem, o Compose, o ambiente local, os comandos e o CI; a #93, a publicação da imagem; a #108 e a #109, a imagem de demonstração e a publicação dela; e a #107, a landing page. Os demais artefatos da versão e a operação (#11) seguem *planned*.
 
 ---
 
@@ -75,7 +75,7 @@ A página inicial responde em `http://localhost:3000`. O passo a passo para quem
 - O banco de testes (`db-test`, sem volume) é separado do banco de desenvolvimento (`db`, volume `db-data`). Os dois ficam no projeto `vitrine-dev`.
 - O contêiner `tools` (perfil `tools`) roda o Node.js 24 com o usuário do host e a pasta do projeto montada. Os alvos de qualidade rodam nele.
 - O `.env` criado pelo `make` já traz uma chave mestra gerada na hora (`FEED_KEYS=k1:…` e `FEED_KEY_ACTIVE=k1`).
-- Para ler um Imobiliária Aberta local, use `FEED_ALLOW_PRIVATE=true`, só no ambiente local. Depois de conectar o site em `/conectar`, o worker lê o feed na hora e depois a cada `FEED_READ_INTERVAL` (padrão `4h`, de `1m` a `6h`); `docker compose run --rm --no-deps web node dist/cli.js read-site <id ou origem do site>` lê uma vez, na hora, pelo mesmo código (#44). Para acompanhar, `make logs` mostra `feed gravado` ou `leitura do feed sem sucesso`, e o detalhe do site no painel mostra o histórico.
+- Para ler um site local, use `FEED_ALLOW_PRIVATE=true`, só no ambiente local. Esse modo também aceita sites por `http` em `localhost`, `127.0.0.1`, `*.localhost` e `*.test` ([ADR-010](../../docs/adr/adr-010-sites-locais-por-http.md)). Depois de conectar o site em `/conectar`, o worker lê o feed na hora e depois a cada `FEED_READ_INTERVAL` (padrão `4h`, de `1m` a `6h`); `docker compose run --rm --no-deps web node dist/cli.js read-site <id ou origem do site>` lê uma vez, na hora, pelo mesmo código (#44). Para acompanhar, `make logs` mostra `feed gravado` ou `leitura do feed sem sucesso`, e o detalhe do site no painel mostra o histórico.
 - Teste de ponta a ponta com uma **instalação real**: os dois lados precisam de `https` público (um túnel), porque a instalação só aceita endereço privado nos dublês de teste dela e busca o documento do cliente da vitrine pela internet ([ADR-008](../../docs/adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md), item 9). Os testes automáticos usam uma instalação simulada.
 
 ### Comandos
@@ -90,9 +90,11 @@ O [`Makefile`](../../Makefile) é a fonte única dos comandos. A variável `RUN`
 | `lint`, `format` | Biome (TypeScript e JSON) |
 | `typecheck` | `tsc --noEmit` |
 | `test` | Vitest com cobertura contra o `db-test` (`TEST_DATABASE_URL`) |
-| `docs-check` | [`scripts/check-docs.ts`](../../scripts/check-docs.ts) |
+| `docs-check` | [`scripts/check-docs.ts`](../../scripts/check-docs.ts): links, âncoras, landing page e caminhos dos blueprints |
+| `site-check` | `docs-check` e os testes da landing page ([seção 10](#10-landing-page)) |
 | `check` | `lint`, `typecheck`, `test` e `docs-check` |
 | `build`, `image` | `dist/` e a imagem `runtime` |
+| `demo`, `demo-check` | Monta a imagem de demonstração; sobe e confere ([seção 9](#9-imagem-de-demonstração)) |
 | `db-generate`, `ibge` | Migração a partir do schema; atualização de `data/ibge/` com a migração dos municípios |
 
 ### Armadilhas
@@ -109,14 +111,19 @@ O [`Makefile`](../../Makefile) é a fonte única dos comandos. A variável `RUN`
 
 ## 5. CI
 
-O workflow [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) roda em PR para `develop` e para `wip/**` (branches de épico) em push para `develop` e nas tags `v*`. O `GITHUB_TOKEN` só tem `contents: read`, menos no job `publish`, e as ações são fixadas por SHA.
+O workflow [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) roda em PR para `develop` e para `wip/**` (branches de épico) em push para `develop` e nas tags `v*`. O `GITHUB_TOKEN` só tem `contents: read`, menos nos jobs de publicação (`publish`, `demo-build` e `demo-publish`), e as ações são fixadas por SHA.
 
 | Job | Passos |
 | --- | --- |
 | `checks` | `npm ci`, `make lint`, `make typecheck`, `make docs-check` |
 | `test` | Serviço `postgres:18`, `npm ci`, `make test` (cobertura com metas) |
 | `image` | `make up` (build da imagem, migrações, web e worker saudáveis), `curl` em `/` e `/healthz`, `make clean` |
-| `publish` | Só em push, depois dos outros três: publica a imagem ([seção 6](#6-publicação-de-versões)) |
+| `demo` | Só em PR: `make demo` e `make demo-check`, em amd64 e arm64, cada um no próprio runner, sem publicar ([seção 9](#9-imagem-de-demonstração)) |
+| `publish` | Só em push, depois de `checks`, `test` e `image`: publica a imagem ([seção 6](#6-publicação-de-versões)) |
+| `demo-build` | Só em push, depois de `publish`, em amd64 e arm64: monta a demonstração, confere e a envia sem tag |
+| `demo-publish` | Só em push, depois de `demo-build`: junta as duas arquiteturas e aplica as tags |
+
+A landing page tem o próprio workflow, o `pages.yml` ([seção 10](#10-landing-page)).
 
 Metas de cobertura ([`vitest.config.ts`](../../vitest.config.ts)): 70% de linhas, funções, instruções e ramos no geral; 90% (85% de ramos) em `src/crypto/`, `src/net/`, `src/feed/`, `src/auth/` e `src/authz/`. Os arquivos de entrada (`web.ts`, `worker.ts`, `cli.ts`) ficam fora da conta e são exercitados pelo job `image`.
 
@@ -158,7 +165,19 @@ docker pull --platform linux/arm64 ghcr.io/angelojrp/vitrine-imobiliaria-aberta:
 ```
 
 **Faça:** em produção, fixe a versão em `VITRINE_IMAGE`; use `develop` e `sha-<commit>` só para testes.
-**Não faça:** mover ou reaproveitar uma tag `v*` já publicada (corrija com uma versão nova); dar `packages: write` a outro job.
+**Não faça:** mover ou reaproveitar uma tag `v*` já publicada (corrija com uma versão nova); dar `packages: write` a um job que não publica.
+
+### Imagem de demonstração
+
+Nos mesmos pushes, depois do `publish`, o CI publica `ghcr.io/angelojrp/vitrine-imobiliaria-aberta-demo` com **as mesmas tags** da tabela acima, fixas e móveis.
+
+1. O `demo-build` monta a demonstração a partir do digest que o `publish` acabou de publicar, num runner de cada arquitetura. A montagem inicia o MariaDB, que falha sob QEMU.
+2. `make demo-check` sobe a imagem e confere as ofertas dos três anunciantes. Só depois as camadas conferidas vão para o registro, ainda sem tag.
+3. O `demo-publish` espera as duas arquiteturas e aplica a tag fixa e, por último, as móveis.
+
+Se algo falhar, a execução fica vermelha, as tags da demonstração continuam na versão anterior e a imagem de produção já está publicada. Corrija e use *Re-run failed jobs*; uma falha na própria receita pede um commit novo.
+
+Na primeira publicação, torne este pacote **público** também e confira, sem login no registro, o comando do [roteiro de avaliação](../../docs/avaliacao.md).
 
 ### Demais artefatos *(planned)*
 
@@ -197,6 +216,89 @@ Use este checklist em todo PR que toque a imagem, o Compose, o CI, a publicaçã
 - [ ] `web`, `worker` e `migrate` mantêm `read_only`, `cap_drop: [ALL]` e `no-new-privileges`.
 - [ ] O tema é montado somente leitura e só no `web`.
 - [ ] As ações do GitHub estão fixadas por SHA, e o `GITHUB_TOKEN` tem permissões mínimas.
-- [ ] `FEED_ALLOW_PRIVATE` não aparece ligado em nenhum arquivo de produção.
+- [ ] `FEED_ALLOW_PRIVATE` não aparece ligado em nenhum arquivo de produção (só na imagem de demonstração).
+- [ ] Nada de `demo/` entra em `src/`, em `templates/` ou na imagem de produção, e a demonstração continua recusando endereço público.
 - [ ] A rotação de logs está ativa, e o guia recomenda rotação curta no proxy (ADR-003).
 - [ ] O guia trata o backup da chave mestra como obrigatório e separado do banco.
+
+---
+
+## 9. Imagem de demonstração
+
+A imagem `vitrine-imobiliaria-aberta-demo` deixa quem quer montar uma vitrine avaliar o conjunto na própria máquina: a vitrine, o painel do operador e três imobiliárias fictícias já conectadas, num contêiner só. A receita fica em [`demo/`](../../demo/Dockerfile), separada da imagem de produção. Quem avalia usa a imagem publicada ([seção 6](#imagem-de-demonstração)) e segue o [roteiro de avaliação](../../docs/avaliacao.md). Para mexer na receita:
+
+```sh
+make demo                                                                                  # monta
+docker run --rm -p 127.0.0.1:3000-3003:3000-3003 vitrine-imobiliaria-aberta-demo:dev       # abre em http://localhost:3000
+make demo-check                                                                            # confere, sem publicar portas
+```
+
+As portas precisam ser 3000 a 3003, porque os links e as fotos apontam para elas.
+
+| Porta | Serviço | Painel |
+| --- | --- | --- |
+| 3000 | Vitrine (`web`; o `worker` lê os feeds a cada minuto) | `/demonstracao/operador` |
+| 3001 | Imobiliária Exemplo, em Cidade Exemplo | `/demonstracao` |
+| 3002 | Litoral Modelo Imóveis, em Porto Modelo | `/demonstracao` |
+| 3003 | Serra Fictícia Imóveis, em Vila Fictícia | `/demonstracao` |
+
+O PostgreSQL da vitrine e o MariaDB das três imobiliárias rodam no mesmo contêiner, sem porta publicada. O conjunto funciona com 2 GB de memória. O `make demo-check` termina mostrando o tamanho, a memória e o tempo até ficar pronta: se mudarem muito, atualize o roteiro.
+
+### Como é montada
+
+1. A base é a imagem de produção (`VITRINE_IMAGE`), sem mudanças. Da Imobiliária Aberta vêm a imagem publicada, fixada por digest, e a pasta `demo/` do repositório dela, no commit da mesma versão.
+2. [`build.ts`](../../demo/build.ts) faz uma cópia da aplicação por imobiliária, com os imóveis que [`sites.ts`](../../demo/sites.ts) dá a cada uma, e ajusta o que a Imobiliária Aberta ainda não deixa configurar (abaixo).
+3. [`prepare.sh`](../../demo/prepare.sh) cria os bancos, cadastra os municípios fictícios, carrega os dados e conecta as três. A montagem falha se alguma não conectar ou não tiver ofertas.
+
+A cada início, [`start.sh`](../../demo/start.sh) recarrega os dados com as datas contadas de hoje, troca todas as chaves e lê os três feeds antes de abrir a vitrine. Se um serviço parar, o contêiner termina e mostra qual foi, o processador, a memória e o fim do log dele.
+
+A conexão segue o contrato do protocolo ([`connect.ts`](../../demo/connect.ts)): descobre a instalação pelos metadados, emite a chave pela função da Imobiliária Aberta e a guarda cifrada pela da vitrine. Só a tela de autorização é pulada, porque a Imobiliária Aberta não aceita um marketplace em `localhost`. Por isso, o aviso imediato de mudança e a consulta de status não funcionam na demonstração.
+
+### Ajustes no código compilado da Imobiliária Aberta
+
+Cada trecho precisa existir exatamente uma vez. Se uma versão nova mudar algum, a montagem falha.
+
+| Arquivo de `dist/` | Ajuste | Por quê |
+| --- | --- | --- |
+| `demo/restore.js` | Município próprio | Três cidades fictícias |
+| `demo/restore.js` | A restauração de 2 em 2 horas não apaga as conexões | Sem isso, a vitrine perde o acesso ao feed |
+| `demo/sample.js` | Contatos, visitas e números citam imóveis da própria imobiliária | O movimento fictício original cita imóveis que só a primeira tem |
+| `auth/auth.js`, `app.js` | Prefixo próprio nos cookies | `localhost` divide os cookies entre as portas, e entrar num painel encerraria a sessão do outro |
+| `routes/demo.js` | Nome da imobiliária na entrada do painel | O texto é fixo no código |
+
+**Para trocar a versão da Imobiliária Aberta:** mude no `demo/Dockerfile` a tag, o digest e o commit juntos, rode `make demo demo-check` e corrija os ajustes que a montagem acusar. Se os nomes de telas, botões ou imóveis mudarem, atualize o [roteiro](../../docs/avaliacao.md).
+
+**Faça:** ponha tudo o que for só da demonstração em `demo/`; use `make demo-check` depois de mexer na conexão, na leitura do feed, nas sessões ou no layout do painel, porque `demo/` usa essas partes de `src/`.
+**Não faça:** levar o atalho do operador para `src/`; publicar a demonstração por túnel ou proxy, porque os painéis abrem sem senha (ela recusa outro `PUBLIC_URL` e todo pedido cujo `Host` não seja local); tirar `--innodb-buffer-pool-size-max` e `--innodb-use-native-aio=OFF` do MariaDB, que sem eles é encerrado sob emulação num Mac.
+
+---
+
+## 10. Landing page
+
+A pasta [`site/`](../../site/index.html) é a página que apresenta a vitrine a quem quer montar a sua, em <https://angelojrp.github.io/vitrine-imobiliaria-aberta/>. É um HTML só, sem JavaScript e sem etapa de montagem. Ela usa a identidade do projeto Imobiliária Aberta, que não vale para o tema padrão nem para o painel.
+
+```sh
+make site-check                          # links, contraste, CSP, metadados, comando e capturas
+python3 -m http.server -d site 8080      # abre em http://localhost:8080
+```
+
+| Arquivo | De onde vem |
+| --- | --- |
+| `tokens.css`, `landing.css`, `favicon.*`, `brand/`, `fonts/`, `icons/` | Cópia fiel da Imobiliária Aberta, na versão registrada no [`NOTICE`](../../NOTICE). Não edite aqui |
+| `vitrine.css` | Só o que esta página acrescenta |
+| `img/` | Capturas da demonstração. `busca`, `oferta` e `painel` são iguais às de `docs/imagens/`; as duas de celular são recortes de `docs/imagens/celular.webp` |
+| `og-image.png` | Imagem de compartilhamento, 1200 × 630 |
+
+**Publicação:** o [`pages.yml`](../../.github/workflows/pages.yml) confere a página em todo PR que muda `site/` e publica a cada push no `develop` que muda a pasta. Para publicar de novo, acione o workflow à mão na branch `develop`.
+
+**Preparação, uma vez só (mantenedor):** em **Settings › Pages**, escolha a fonte **GitHub Actions**. Enquanto isso não for feito, o job `publish` falha. Depois da primeira publicação, ponha o endereço no campo **Website** da página do repositório.
+
+**Para atualizar a identidade:** copie os arquivos da versão nova da Imobiliária Aberta, atualize o commit e a versão no `NOTICE`, rode `make site-check` e confira a página.
+
+### Checklist antes de mexer na página
+
+- [ ] O texto descreve só o que já existe. Ao publicar o guia de instalação (#11) ou a primeira versão, atualize a abertura, **Instalar** e as perguntas.
+- [ ] Captura nova só da demonstração, com a legenda de dados fictícios, trocada também em `docs/imagens/`.
+- [ ] Nenhum script, formulário, `style=` ou recurso de outro domínio. A CSP continua restritiva.
+- [ ] Cor e medida só por token, e par novo de texto e fundo em `test/site.test.ts`.
+- [ ] Página conferida em 360 px e 1280 px e só com o teclado.

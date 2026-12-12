@@ -33,12 +33,15 @@ export interface PanelLayoutView {
   storefrontUrl: string;
   /** Token de CSRF da sessão (formulário de sair e demais formulários). */
   csrf: string | null;
+  /** Modo local ligado (FEED_ALLOW_PRIVATE): aviso em toda tela com sessão (ADR-010). */
+  localMode: boolean;
 }
 
 export interface PanelChrome {
   siteName: string;
   cssUrl: string;
   faviconUrl: string;
+  localMode: boolean;
 }
 
 interface NavEntry {
@@ -113,6 +116,7 @@ export function buildLayout(
       : [],
     storefrontUrl: STOREFRONT_URL,
     csrf,
+    localMode: chrome.localMode,
   };
 }
 

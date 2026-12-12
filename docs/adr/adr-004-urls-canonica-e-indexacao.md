@@ -25,7 +25,7 @@ As forças em jogo:
 
 ### 1. Canônica da oferta no site do corretor
 
-- A página da oferta declara `<link rel="canonical">` com a **`url` da oferta no feed**. Esse endereço é validado na gravação: `https:` e no mesmo domínio da URL cadastrada do site.
+- A página da oferta declara `<link rel="canonical">` com a **`url` da oferta no feed**. Esse endereço é validado na gravação: `https:` e no mesmo domínio da URL cadastrada do site. [Nota do [ADR-010](adr-010-sites-locais-por-http.md): no modo local, também `http:` de um host local.]
 - A página traz também um link visível "Ver no site do anunciante" para o mesmo endereço.
 - Os **dados estruturados** schema.org continuam na página da oferta, com o `url` do anúncio original, como pede a #8.
 - O **sitemap não lista ofertas**.

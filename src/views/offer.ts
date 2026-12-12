@@ -1,4 +1,5 @@
 import type { PropertyType } from "../db/schema.js";
+import { parseSiteUrl } from "../net/site-url.js";
 import { typeSlug } from "../search/params.js";
 import { shortText } from "../seo/head.js";
 import { money } from "../theme/filters.js";
@@ -96,6 +97,8 @@ export interface OfferSource {
   type?: PropertyType | null;
   /** Município resolvido (tabela do IBGE), para a trilha; null quando não foi resolvido. */
   city?: { name: string; state: string; slug: string } | null;
+  /** Modo local (FEED_ALLOW_PRIVATE): aceita links e fotos `http:` de hosts locais. */
+  localMode?: boolean;
 }
 
 export const TYPE_LABELS: Readonly<Record<string, string>> = {
@@ -159,17 +162,13 @@ export function count(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
 }
 
-/** Endereço https sem credenciais, ou null (nunca `javascript:`, `data:` ou http). */
-export function safeHttpsUrl(value: unknown): string | null {
+/**
+ * Endereço de site aceito (src/net/site-url.ts), ou null: nunca `javascript:` nem `data:`, e
+ * `http:` só de um host local, no modo local.
+ */
+export function safeSiteUrl(value: unknown, localMode = false): string | null {
   const raw = text(value);
-  if (!raw) return null;
-  try {
-    const url = new URL(raw);
-    if (url.protocol !== "https:" || url.username || url.password || !url.hostname) return null;
-    return url.href;
-  } catch {
-    return null;
-  }
+  return raw ? (parseSiteUrl(raw, localMode)?.href ?? null) : null;
 }
 
 export function formatDate(value: Date | string | null): string | null {
@@ -219,12 +218,12 @@ export function buildLocation(raw: unknown, cityFallback: string | null): OfferL
   };
 }
 
-export function buildPhotos(raw: unknown, title: string): OfferPhotoView[] {
+export function buildPhotos(raw: unknown, title: string, localMode = false): OfferPhotoView[] {
   if (!Array.isArray(raw)) return [];
   const photos: OfferPhotoView[] = [];
   for (const item of raw) {
     const photo = obj(item);
-    const url = photo ? safeHttpsUrl(photo.url) : null;
+    const url = photo ? safeSiteUrl(photo.url, localMode) : null;
     if (!photo || !url) continue;
     const position = count(photo.position) ?? photos.length + 1;
     photos.push({
@@ -296,12 +295,14 @@ export function buildOfferView(source: OfferSource): OfferView | null {
   const property = obj(payload.property);
   const title = property ? text(property.title) : null;
   const priceCents = count(payload.priceCents);
-  const listingUrl = safeHttpsUrl(payload.url);
+  const listingUrl = safeSiteUrl(payload.url, source.localMode);
   if (!property || !title || priceCents === null) return null;
 
   const advertiser = obj(source.advertiser) ?? {};
   const advertiserName = text(advertiser.name) ?? "Anunciante";
-  const advertiserUrl = safeHttpsUrl(advertiser.url) ?? safeHttpsUrl(source.siteBaseUrl);
+  const advertiserUrl =
+    safeSiteUrl(advertiser.url, source.localMode) ??
+    safeSiteUrl(source.siteBaseUrl, source.localMode);
   const link = listingUrl ?? advertiserUrl;
   if (!link || !advertiserUrl) return null;
 
@@ -346,7 +347,7 @@ export function buildOfferView(source: OfferSource): OfferView | null {
     },
     attributes: buildAttributes(payload.attributes),
     location: buildLocation(payload.location, null),
-    photos: buildPhotos(payload.photos, title),
+    photos: buildPhotos(payload.photos, title, source.localMode),
     responsible: responsibleName
       ? { name: responsibleName, creci: text(responsibleRaw?.creci) }
       : null,

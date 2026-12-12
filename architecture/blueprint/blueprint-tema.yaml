@@ -178,7 +178,7 @@ view_models:
       - "(1.4, #59) 'Disponível' no cartão de contato só aparece com availabilityCheckedAtLabel (disponibilidade confirmada pelo feed); sem confirmação, nenhum selo."
       - "(1.4, #61) breadcrumbs: Início (/), o município (/<uf>/<municipio>), o tipo no município (/<uf>/<municipio>/<tipo>, ou /busca?tipo=<tipo> sem município resolvido) e o título da oferta, a página atual (url null). A oferta é visível, então as páginas do município e do tipo existem."
       - "contact.listingUrl é sempre a url da oferta no site do corretor; whatsappUrl é do responsável ou do anunciante; nunca da vitrine."
-      - "Sem responsible, o template mostra advertiser (nome e CRECI). description e conditions desconhecidas não aparecem; photos só com https; os modelos nunca trazem o payload cru."
+      - "Sem responsible, o template mostra advertiser (nome e CRECI). description e conditions desconhecidas não aparecem; photos e links só com https (no modo local, também http de um host local, ADR-010); os modelos nunca trazem o payload cru."
       - "page.seo.headHtml da oferta traz a canônica na url da oferta no site do corretor (ADR-004); traz também Open Graph e o JSON-LD RealEstateListing (#8), sem mudar os campos do modelo."
   gone:
     fields: "searchUrl, cityUrl | null, typeUrl | null"

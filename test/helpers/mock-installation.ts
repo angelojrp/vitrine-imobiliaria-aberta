@@ -109,6 +109,20 @@ export class MockInstallation {
   }
 
   /**
+   * Responde um pedido feito por um servidor HTTP de verdade (sites locais, ADR-010).
+   * Devolve null para um caminho que não é do protocolo.
+   */
+  handle(method: string, path: string, headers: unknown, body: string): Reply | null {
+    if (method === "GET" && path === "/.well-known/oauth-authorization-server") {
+      this.metadataRequests++;
+      return { statusCode: 200, data: this.metadata() };
+    }
+    if (method === "POST" && path === "/oauth/token") return this.token(headers, body);
+    if (method === "POST" && path === "/oauth/revoke") return this.revoke(headers, body);
+    return null;
+  }
+
+  /**
    * O dono abre o pedido de autorização e decide. Confere os parâmetros como a
    * instalação e devolve o endereço de retorno (code, state e iss, ou error).
    */
@@ -137,7 +151,9 @@ export class MockInstallation {
     if (!(p.get("scope") ?? "").split(" ").includes("feed.read")) throw new Error("sem feed.read");
     const clientId = new URL(p.get("client_id") as string);
     const redirect = new URL(p.get("redirect_uri") as string);
-    if (clientId.protocol !== "https:" || redirect.origin !== clientId.origin) {
+    // Só uma instalação local por http: aceita uma vitrine também por http:.
+    const secure = clientId.protocol === "https:" || this.origin.startsWith("http:");
+    if (!secure || redirect.origin !== clientId.origin) {
       throw new Error("redirect_uri fora da origem do client_id");
     }
 

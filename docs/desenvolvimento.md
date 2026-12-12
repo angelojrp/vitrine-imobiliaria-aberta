@@ -53,10 +53,12 @@ O comando imprime um link de ativação de uso único, válido por 24 horas. Abr
 | `make lint` / `make format` | Biome: confere ou corrige lint e formatação |
 | `make typecheck` | `tsc --noEmit` |
 | `make test` | Vitest com cobertura, contra o banco de testes `db-test` |
-| `make docs-check` | Links relativos e âncoras dos Markdown e caminhos citados nos blueprints |
+| `make docs-check` | Links relativos e âncoras dos Markdown, links da landing page (`site/`) e caminhos citados nos blueprints |
+| `make site-check` | `docs-check` e os testes da landing page |
 | `make check` | `lint`, `typecheck`, `test` e `docs-check`, como no CI |
 | `make build` | Compila para `dist/` |
 | `make image` | Constrói só a imagem |
+| `make demo`, `make demo-check` | Monta a [imagem de demonstração](../architecture/handbook/handbook-infra.md#9-imagem-de-demonstração), com três imobiliárias fictícias conectadas; sobe e confere. Para só avaliar, siga o [roteiro](avaliacao.md) |
 | `make db-generate` | Gera a migração SQL a partir do schema Drizzle |
 | `make ibge` | Atualiza `data/ibge/` e gera a migração dos municípios ([ADR-005](adr/adr-005-municipios-pela-tabela-do-ibge.md)) |
 
@@ -89,6 +91,12 @@ make up
 ```
 
 Sem eles, `/conectar` diz que a conexão está indisponível e o log do `web` lista o que falta.
+
+### Sites locais por `http`
+
+Com `FEED_ALLOW_PRIVATE=true` no `.env`, a vitrine aceita sites da própria máquina por `http`, sem certificado ([ADR-010](adr/adr-010-sites-locais-por-http.md)). Vale para `localhost`, `127.0.0.1`, `*.localhost` e `*.test`, em qualquer porta. Escreva o `http://` no endereço: sem ele, `/conectar` supõe `https`. Enquanto o modo estiver ligado, o painel mostra um aviso.
+
+O nome precisa levar ao site tanto no navegador quanto nos contêineres `web` e `worker`. Dentro do contêiner, `localhost` é o próprio contêiner. Para um site que roda em outro contêiner, use um nome `.test` como apelido de rede no Compose e o mesmo nome no `/etc/hosts` da máquina, com a mesma porta nos dois lados.
 
 ### Teste manual com uma instalação real
 

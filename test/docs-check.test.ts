@@ -101,4 +101,33 @@ describe("docs-check", () => {
     ]);
     expect(githubSlug("4. Leitura do [feed](x.md) `v1`")).toBe("4-leitura-do-feed-v1");
   });
+
+  it("confere os arquivos, as âncoras e os links da landing page para o repositório", () => {
+    const repository = "https://github.com/angelojrp/vitrine-imobiliaria-aberta";
+    write("README.md", "## Instalar\n");
+    write("site/icons.svg", '<svg><symbol id="ok"/></svg>');
+    write(
+      "site/index.html",
+      [
+        '<main id="topo"><a href="#topo">ok</a><a href="./">ok</a>',
+        '<use href="icons.svg#ok" /><a href="https://example.com/nada">fora da conferência</a>',
+        `<a href="${repository}#instalar">ok</a><a href="${repository}/issues/1">ok</a>`,
+        `<a href="${repository}/blob/develop/docs/alvo.md#alvo">ok</a>`,
+        '<a href="#nada">a</a>',
+        '<img src="nada.webp" />',
+        '<use href="icons.svg#nada" />',
+        `<a href="${repository}#nada">b</a>`,
+        `<a href="${repository}/blob/develop/docs/nada.md">c</a>`,
+        '<a href="/nada">d</a>',
+      ].join("\n"),
+    );
+    expect(checkDocs(root)).toEqual([
+      "site/index.html:5: âncora inexistente: #nada",
+      "site/index.html:6: link quebrado: nada.webp",
+      "site/index.html:7: âncora inexistente: icons.svg#nada",
+      `site/index.html:8: âncora inexistente: ${repository}#nada`,
+      `site/index.html:9: link quebrado: ${repository}/blob/develop/docs/nada.md`,
+      "site/index.html:10: caminho absoluto não funciona na subpasta do Pages: /nada",
+    ]);
+  });
 });

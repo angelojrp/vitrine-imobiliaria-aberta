@@ -21,6 +21,8 @@ export interface RevocationDependencies {
   safeFetch: SafeFetch;
   /** client_id da vitrine (PUBLIC_URL + /oauth/client.json). */
   clientId: string;
+  /** Modo local (FEED_ALLOW_PRIVATE): aceita sites locais por `http:` (ADR-010). */
+  localMode?: boolean;
 }
 
 /**
@@ -116,7 +118,7 @@ export async function revokeSiteKey(
   }
 
   try {
-    await revokeKeyAtOrigin(claimed.baseUrl, deps.clientId, key, deps.safeFetch);
+    await revokeKeyAtOrigin(claimed.baseUrl, deps.clientId, key, deps.safeFetch, deps.localMode);
   } catch (err) {
     if (!(err instanceof RevocationError)) throw err;
     if (attempts < MAX_REVOCATION_ATTEMPTS) return { result: "retry", reason: err.kind };

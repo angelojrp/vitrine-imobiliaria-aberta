@@ -123,7 +123,7 @@ Saem `sites:write` (não há cadastro nem troca de chave pelo operador), `sites:
 
 - Toda chamada a um endereço informado ou descoberto de terceiros usa o **`safe_fetch`** (ADR-001, item 6): só `https`, sem seguir redirecionamentos, IP público conferido depois da resolução do DNS, prazo e limite de tamanho. Isso vale para a busca dos metadados da instalação, a troca do código e a revogação.
 - Os metadados da instalação têm limite de **16 KiB** e prazo de **5 s**, como os documentos da especificação.
-- `FEED_ALLOW_PRIVATE` continua só para desenvolvimento e testes. Um **teste de ponta a ponta com uma instalação real** exige `https` público dos dois lados (um túnel): a instalação só aceita endereço privado nos dublês de teste dela, e busca o `client.json` da vitrine em `PUBLIC_URL`.
+- `FEED_ALLOW_PRIVATE` continua só para desenvolvimento e testes. [Nota do [ADR-010](adr-010-sites-locais-por-http.md): e para avaliação na própria máquina; nesse modo, sites locais conectam por `http`.] Um **teste de ponta a ponta com uma instalação real** exige `https` público dos dois lados (um túnel): a instalação só aceita endereço privado nos dublês de teste dela, e busca o `client.json` da vitrine em `PUBLIC_URL`.
 
 ### 10. Biblioteca
 

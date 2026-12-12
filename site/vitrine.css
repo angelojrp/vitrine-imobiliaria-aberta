@@ -1,0 +1,74 @@
+/*
+ * Só o que a landing da vitrine acrescenta à landing.css, que é cópia fiel da
+ * Imobiliária Aberta (NOTICE). Cores, fonte e medidas só pelos tokens de tokens.css.
+ */
+
+/* Símbolo da marca com o nome da vitrine ao lado */
+.logo,
+.foot .logo {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--site-space-2);
+  color: var(--site-text);
+  font-size: var(--site-size-h3);
+  letter-spacing: var(--site-tracking-title);
+  line-height: 1.15;
+  text-decoration: none;
+}
+.logo strong {
+  font-weight: var(--site-weight-title);
+}
+.logo img,
+.foot .logo img {
+  flex: none;
+  margin: 0;
+}
+.foot .logo {
+  margin-bottom: var(--site-space-4);
+  color: var(--site-band-title);
+}
+@media (max-width: 29.99em) {
+  .top .logo {
+    max-width: 11rem;
+    font-size: var(--site-size-body);
+  }
+}
+
+.hero .note {
+  max-width: var(--site-measure);
+  margin: var(--site-space-5) auto 0;
+  font-size: var(--site-size-small);
+}
+.gap-none {
+  margin-bottom: 0;
+}
+
+/* Comando e trecho de arquivo. O comando quebra a linha, mas é copiado inteiro. */
+.code {
+  margin: 0;
+  padding: var(--site-space-5);
+  background: var(--site-band);
+  color: var(--site-band-title);
+  border-radius: var(--site-radius);
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: var(--site-size-small);
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.window .code {
+  font-size: var(--site-size-caption);
+  border-radius: 0;
+}
+.try {
+  margin-bottom: var(--site-space-5);
+}
+.try .note {
+  margin-top: var(--site-space-3);
+}
+.card .list {
+  margin-top: var(--site-space-4);
+}
+p code {
+  font-size: 0.9em;
+}

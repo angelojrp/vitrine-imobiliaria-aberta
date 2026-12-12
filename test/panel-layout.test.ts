@@ -75,7 +75,7 @@ describe("estrutura do painel (menu lateral)", () => {
       account: { displayName: "Ana", username: "ana", role: "operator" },
     } as unknown as Parameters<typeof buildLayout>[3];
     const layout = buildLayout(
-      { siteName: "Vitrine", cssUrl: "/a.css", faviconUrl: "/f.svg" },
+      { siteName: "Vitrine", cssUrl: "/a.css", faviconUrl: "/f.svg", localMode: false },
       "Início",
       "/painel/sites/abc",
       session,

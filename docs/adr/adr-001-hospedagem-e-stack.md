@@ -133,7 +133,7 @@ Node.js, TypeScript, Fastify, Drizzle, Vitest e Biome são a mesma base do Imobi
 - Só `https:`, **sem seguir redirecionamentos**, porta 443 ou a da origem do site, tempo limite de conexão e de resposta e **limite de tamanho da resposta** (padrão de 20 MB, configurável).
 - A chave vai só no cabeçalho `Authorization`, nunca na URL.
 - O mesmo cliente seguro atende a busca dos metadados da instalação, a troca do código e a revogação da chave ([ADR-008](adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md), item 9).
-- A liberação de endereços privados existe só para desenvolvimento e testes (`FEED_ALLOW_PRIVATE=true`), desligada por padrão, e gera um aviso no log de inicialização.
+- A liberação de endereços privados existe só para desenvolvimento e testes (`FEED_ALLOW_PRIVATE=true`), desligada por padrão, e gera um aviso no log de inicialização. [Nota do [ADR-010](adr-010-sites-locais-por-http.md): nesse modo, o `http` de um host local também é aceito.]
 
 ### 7. Busca
 
