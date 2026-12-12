@@ -1,8 +1,8 @@
 # Handbook infra
 
-Guia prático para a imagem, o Docker Compose, a configuração, o CI e a operação. Fonte normativa: [`../blueprint/blueprint-infra.yaml`](../blueprint/blueprint-infra.yaml). Leia este handbook **antes** de mexer em `Dockerfile`, `compose*.yaml`, `Caddyfile`, `Makefile`, `.github/` ou `scripts/`.
+Guia prático para a imagem, o Docker Compose, a configuração, o CI e a operação. Fonte normativa: [`../blueprint/blueprint-infra.yaml`](../blueprint/blueprint-infra.yaml). Leia este handbook **antes** de mexer em `Dockerfile`, `compose*.yaml`, `Caddyfile`, `Makefile`, `.github/`, `scripts/` ou `site/`.
 
-> **Status:** o esqueleto (#3) implementou a imagem, o Compose, o ambiente local, os comandos e o CI, a #93, a publicação da imagem, e a #108 e a #109, a imagem de demonstração e a publicação dela. Os demais artefatos da versão e a operação (#11) seguem *planned*.
+> **Status:** o esqueleto (#3) implementou a imagem, o Compose, o ambiente local, os comandos e o CI, a #93, a publicação da imagem, a #108 e a #109, a imagem de demonstração e a publicação dela, e a #107, a landing page. Os demais artefatos da versão e a operação (#11) seguem *planned*.
 
 ---
 
@@ -90,7 +90,8 @@ O [`Makefile`](../../Makefile) é a fonte única dos comandos. A variável `RUN`
 | `lint`, `format` | Biome (TypeScript e JSON) |
 | `typecheck` | `tsc --noEmit` |
 | `test` | Vitest com cobertura contra o `db-test` (`TEST_DATABASE_URL`) |
-| `docs-check` | [`scripts/check-docs.ts`](../../scripts/check-docs.ts) |
+| `docs-check` | [`scripts/check-docs.ts`](../../scripts/check-docs.ts): links, âncoras, landing page e caminhos dos blueprints |
+| `site-check` | `docs-check` e os testes da landing page ([seção 10](#10-landing-page)) |
 | `check` | `lint`, `typecheck`, `test` e `docs-check` |
 | `build`, `image` | `dist/` e a imagem `runtime` |
 | `demo`, `demo-check` | Monta a imagem de demonstração; sobe e confere ([seção 9](#9-imagem-de-demonstração)) |
@@ -121,6 +122,8 @@ O workflow [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) roda em 
 | `publish` | Só em push, depois de `checks`, `test` e `image`: publica a imagem ([seção 6](#6-publicação-de-versões)) |
 | `demo-build` | Só em push, depois de `publish`, em amd64 e arm64: monta a demonstração, confere e a envia sem tag |
 | `demo-publish` | Só em push, depois de `demo-build`: junta as duas arquiteturas e aplica as tags |
+
+A landing page tem o próprio workflow, o `pages.yml` ([seção 10](#10-landing-page)).
 
 Metas de cobertura ([`vitest.config.ts`](../../vitest.config.ts)): 70% de linhas, funções, instruções e ramos no geral; 90% (85% de ramos) em `src/crypto/`, `src/net/`, `src/feed/`, `src/auth/` e `src/authz/`. Os arquivos de entrada (`web.ts`, `worker.ts`, `cli.ts`) ficam fora da conta e são exercitados pelo job `image`.
 
@@ -267,3 +270,35 @@ Cada trecho precisa existir exatamente uma vez. Se uma versão nova mudar algum,
 
 **Faça:** ponha tudo o que for só da demonstração em `demo/`; use `make demo-check` depois de mexer na conexão, na leitura do feed, nas sessões ou no layout do painel, porque `demo/` usa essas partes de `src/`.
 **Não faça:** levar o atalho do operador para `src/`; publicar a demonstração por túnel ou proxy, porque os painéis abrem sem senha (ela recusa outro `PUBLIC_URL` e todo pedido cujo `Host` não seja local); tirar `--innodb-buffer-pool-size-max` e `--innodb-use-native-aio=OFF` do MariaDB, que sem eles é encerrado sob emulação num Mac.
+
+---
+
+## 10. Landing page
+
+A pasta [`site/`](../../site/index.html) é a página que apresenta a vitrine a quem quer montar a sua, em <https://angelojrp.github.io/vitrine-imobiliaria-aberta/>. É um HTML só, sem JavaScript e sem etapa de montagem. Ela usa a identidade do projeto Imobiliária Aberta, que não vale para o tema padrão nem para o painel.
+
+```sh
+make site-check                          # links, contraste, CSP, metadados, comando e capturas
+python3 -m http.server -d site 8080      # abre em http://localhost:8080
+```
+
+| Arquivo | De onde vem |
+| --- | --- |
+| `tokens.css`, `landing.css`, `favicon.*`, `brand/`, `fonts/`, `icons/` | Cópia fiel da Imobiliária Aberta, na versão registrada no [`NOTICE`](../../NOTICE). Não edite aqui |
+| `vitrine.css` | Só o que esta página acrescenta |
+| `img/` | Capturas da demonstração. `busca`, `oferta` e `painel` são iguais às de `docs/imagens/`; as duas de celular são recortes de `docs/imagens/celular.webp` |
+| `og-image.png` | Imagem de compartilhamento, 1200 × 630 |
+
+**Publicação:** o [`pages.yml`](../../.github/workflows/pages.yml) confere a página em todo PR que muda `site/` e publica a cada push no `develop` que muda a pasta. Para publicar de novo, acione o workflow à mão na branch `develop`.
+
+**Preparação, uma vez só (mantenedor):** em **Settings › Pages**, escolha a fonte **GitHub Actions**. Enquanto isso não for feito, o job `publish` falha. Depois da primeira publicação, ponha o endereço no campo **Website** da página do repositório.
+
+**Para atualizar a identidade:** copie os arquivos da versão nova da Imobiliária Aberta, atualize o commit e a versão no `NOTICE`, rode `make site-check` e confira a página.
+
+### Checklist antes de mexer na página
+
+- [ ] O texto descreve só o que já existe. Ao publicar o guia de instalação (#11) ou a primeira versão, atualize a abertura, **Instalar** e as perguntas.
+- [ ] Captura nova só da demonstração, com a legenda de dados fictícios, trocada também em `docs/imagens/`.
+- [ ] Nenhum script, formulário, `style=` ou recurso de outro domínio. A CSP continua restritiva.
+- [ ] Cor e medida só por token, e par novo de texto e fundo em `test/site.test.ts`.
+- [ ] Página conferida em 360 px e 1280 px e só com o teclado.

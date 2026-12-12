@@ -53,7 +53,8 @@ O comando imprime um link de ativação de uso único, válido por 24 horas. Abr
 | `make lint` / `make format` | Biome: confere ou corrige lint e formatação |
 | `make typecheck` | `tsc --noEmit` |
 | `make test` | Vitest com cobertura, contra o banco de testes `db-test` |
-| `make docs-check` | Links relativos e âncoras dos Markdown e caminhos citados nos blueprints |
+| `make docs-check` | Links relativos e âncoras dos Markdown, links da landing page (`site/`) e caminhos citados nos blueprints |
+| `make site-check` | `docs-check` e os testes da landing page |
 | `make check` | `lint`, `typecheck`, `test` e `docs-check`, como no CI |
 | `make build` | Compila para `dist/` |
 | `make image` | Constrói só a imagem |

@@ -1,0 +1,109 @@
+/*
+ * Tokens da identidade do projeto Imobiliária Aberta, para a landing page (ADR-015).
+ * Guia: docs/design/marca-do-projeto.md. Não vale para os sites instalados, que
+ * seguem o ADR-008 (assets/site.css e /tema.css).
+ * test/site-brand.test.ts confere o contraste dos pares usados.
+ */
+
+@font-face {
+  font-family: "Inter";
+  src: url("fonts/inter.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  /* Marca: índigo */
+  --site-brand: #4338ca;
+  --site-brand-strong: #372fa8;
+  --site-brand-deep: #2b2584;
+  --site-brand-bright: #5b50e6;
+  --site-brand-soft: #eeedfc;
+  --site-brand-line: #d0cdf7;
+  --site-brand-night: #a9a3f7;
+
+  /* Apoio: verde, só em confirmações e selos */
+  --site-support: #157347;
+  --site-support-soft: #e8f5ee;
+
+  /* Neutros frios */
+  --site-bg: #f7f8fa;
+  --site-surface: #ffffff;
+  --site-surface-alt: #f1f3f6;
+  --site-text: #0b1220;
+  --site-text-soft: #475467;
+  --site-text-faint: #5d6679;
+  --site-line: #e4e7ec;
+  --site-line-strong: #d0d5dd;
+
+  /* Faixa escura */
+  --site-band: #100e26;
+  --site-band-alt: #1a1738;
+  --site-band-line: #2f2b57;
+  --site-band-title: #ffffff;
+  --site-band-text: #b6b4cc;
+  --site-band-accent: var(--site-brand-night);
+
+  /* Papéis */
+  --site-link: var(--site-brand-strong);
+  --site-link-hover: var(--site-brand-deep);
+  --site-focus: var(--site-brand);
+  --site-focus-on-dark: var(--site-brand-night);
+  --site-button-text: #ffffff;
+  --site-button-from: #4b40d4;
+  --site-button-to: var(--site-brand-strong);
+  --site-button-hover: var(--site-brand-deep);
+  --site-header: #ffffffd6;
+
+  /* Degradês: botão principal, destaque do título, chamada final e brilho do topo */
+  --site-gradient-button: linear-gradient(180deg, var(--site-button-from), var(--site-button-to));
+  --site-gradient-title: linear-gradient(90deg, var(--site-brand-strong), var(--site-brand-bright));
+  --site-gradient-cta: linear-gradient(135deg, var(--site-brand-strong), var(--site-brand-deep));
+  --site-glow-brand: #4338ca1a;
+  --site-glow-support: #15734714;
+
+  /* Tipografia */
+  --site-font: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --site-size-hero: clamp(2.375rem, 1.6rem + 3.6vw, 4.25rem);
+  --site-size-h1: clamp(2rem, 1.5rem + 2.2vw, 3rem);
+  --site-size-h2: clamp(1.75rem, 1.35rem + 1.8vw, 2.75rem);
+  --site-size-h3: 1.125rem;
+  --site-size-lead: clamp(1.125rem, 1.05rem + 0.4vw, 1.25rem);
+  --site-size-body: 1rem;
+  --site-size-small: 0.9375rem;
+  --site-size-caption: 0.8125rem;
+  --site-weight-body: 400;
+  --site-weight-medium: 500;
+  --site-weight-semibold: 600;
+  --site-weight-title: 750;
+  --site-leading-body: 1.6;
+  --site-leading-title: 1.1;
+  --site-tracking-title: -0.03em;
+  --site-measure: 68ch;
+
+  /* Espaço */
+  --site-space-1: 0.25rem;
+  --site-space-2: 0.5rem;
+  --site-space-3: 0.75rem;
+  --site-space-4: 1rem;
+  --site-space-5: 1.5rem;
+  --site-space-6: 2rem;
+  --site-space-7: 3rem;
+  --site-space-8: 4rem;
+  --site-space-9: 6rem;
+  --site-space-section: clamp(4rem, 3rem + 4vw, 7rem);
+  --site-width: 75rem;
+  --site-header-height: 4.25rem;
+
+  /* Raio, borda, foco e sombra */
+  --site-radius-small: 10px;
+  --site-radius: 16px;
+  --site-radius-large: 24px;
+  --site-radius-pill: 999px;
+  --site-border: 1px;
+  --site-focus-width: 3px;
+  --site-shadow: 0 1px 2px #1018280f, 0 1px 3px #1018280f;
+  --site-shadow-large: 0 24px 48px -12px #1018282e;
+  --site-shadow-button: 0 6px 16px -6px #372fa866;
+}

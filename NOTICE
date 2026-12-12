@@ -1,0 +1,20 @@
+Vitrine Imobiliária Aberta
+
+Este produto é distribuído sob a Apache License, Version 2.0 (arquivo LICENSE).
+
+A landing page (site/), que não faz parte da imagem da aplicação, inclui:
+
+- Arquivos da Imobiliária Aberta (https://github.com/angelojrp/imobiliaria-aberta),
+  Copyright 2026 Os autores da Imobiliária Aberta, sob a Apache License,
+  Version 2.0, copiados da pasta site/ no commit
+  854d651ba5c7af6b3ddc97df7764b58aed15a369 (versão 0.11.0). Sem mudanças:
+  tokens.css, landing.css, favicon.ico, favicon.svg, brand/, fonts/ e icons/.
+  Com mudanças: site.webmanifest (nome da vitrine). index.html segue a estrutura
+  da página de lá, com outro texto, e og-image.png segue o desenho da imagem de lá.
+- Fonte Inter (site/fonts/inter.woff2), Copyright 2020 The Inter Project Authors
+  (https://github.com/rsms/inter), sob a SIL Open Font License, Version 1.1
+  (site/fonts/OFL.txt).
+- Desenhos dos ícones de site/icons/lucide.svg, do Lucide 0.469.0
+  (https://lucide.dev), Copyright (c) Lucide Icons and Contributors, sob a licença
+  ISC; parte deles deriva do Feather, Copyright (c) 2013-present Cole Bemis, sob a
+  licença MIT (site/icons/LICENSE.txt).
