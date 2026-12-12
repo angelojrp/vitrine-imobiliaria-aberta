@@ -116,9 +116,14 @@ async function checkConnect(): Promise<void> {
   expect(!/<form[^>]+action="\/conectar"/.test(html), "/conectar ainda tem o formulário");
 }
 
-/** Um pedido que chega por outro nome (túnel, proxy) é recusado nas quatro portas. */
+/**
+ * Um pedido que chega por outro nome (túnel, proxy) é recusado nas quatro portas e nas
+ * entradas sem senha.
+ */
 async function checkLocalOnly(): Promise<void> {
-  for (const url of [VITRINE_URL, ...SITES.map(siteUrl)]) {
+  const sites = SITES.map(siteUrl);
+  const entries = [VITRINE_URL + OPERATOR_PATH, ...sites.map((url) => `${url}/demonstracao`)];
+  for (const url of [VITRINE_URL, ...sites, ...entries]) {
     // fetch não deixa trocar o Host.
     const status = await new Promise<number | undefined>((resolve, reject) => {
       http
@@ -130,7 +135,7 @@ async function checkLocalOnly(): Promise<void> {
     });
     expect(status === 403, `${url} respondeu ${status} a um endereço público`);
   }
-  console.log("endereço público recusado nas quatro portas");
+  console.log("endereço público recusado nas quatro portas e nas entradas dos painéis");
 }
 
 await checkOffers();

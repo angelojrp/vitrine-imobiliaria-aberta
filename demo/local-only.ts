@@ -20,22 +20,32 @@ export function isLocalHost(host: string | undefined): boolean {
 /** Trata o pedido antes da aplicação; true quando já respondeu. */
 export type Handler = (request: IncomingMessage, response: ServerResponse) => boolean;
 
-/** Põe um tratamento na frente de todo servidor HTTP deste processo. */
-export function intercept(handle: Handler): void {
-  const emit = http.Server.prototype.emit;
-  http.Server.prototype.emit = function (this: http.Server, ...args: unknown[]) {
-    const [event, request, response] = args;
-    if (event === "request" && handle(request as IncomingMessage, response as ServerResponse)) {
-      return true;
-    }
-    return Reflect.apply(emit, this, args);
-  } as typeof emit;
-}
-
-intercept((request, response) => {
+/** Recusa o pedido que não chega por um endereço desta máquina. */
+const refusePublicHost: Handler = (request, response) => {
   if (isLocalHost(request.headers.host)) return false;
   response
     .writeHead(403, { "content-type": "text/plain; charset=utf-8" })
     .end("Esta demonstração só funciona em localhost, na máquina em que está rodando.\n");
   return true;
-});
+};
+
+/** Na frente da aplicação, em ordem: a recusa é sempre a primeira. */
+const handlers: Handler[] = [refusePublicHost];
+
+/** Acrescenta um tratamento, que só vê pedidos já aceitos pela recusa. */
+export function intercept(handle: Handler): void {
+  handlers.push(handle);
+}
+
+// Vale para todo servidor HTTP deste processo.
+const emit = http.Server.prototype.emit;
+http.Server.prototype.emit = function (this: http.Server, ...args: unknown[]) {
+  const [event, request, response] = args;
+  if (
+    event === "request" &&
+    handlers.some((handle) => handle(request as IncomingMessage, response as ServerResponse))
+  ) {
+    return true;
+  }
+  return Reflect.apply(emit, this, args);
+} as typeof emit;

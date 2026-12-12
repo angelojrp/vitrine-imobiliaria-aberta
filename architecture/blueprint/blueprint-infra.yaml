@@ -96,7 +96,7 @@ demo_image:
     - "demo/sites.ts — as três imobiliárias, os municípios fictícios e os imóveis de cada uma"
     - "demo/build.ts — uma cópia da Imobiliária Aberta por imobiliária, com os ajustes conferidos no código compilado"
     - "demo/connect.ts — conexão com chaves novas e primeira leitura, na montagem e a cada início"
-    - "demo/local-only.ts — recusa de pedidos com Host que não seja local, em todos os serviços"
+    - "demo/local-only.ts — recusa de pedidos com Host que não seja local, em todos os serviços e antes de qualquer atalho"
     - "demo/operator.ts — entrada do painel do operador sem senha"
     - "demo/prepare.sh, demo/start.sh, demo/common.sh — preparação dos bancos na montagem e processos do contêiner"
     - "demo/theme/ — tema da demonstração, com o aviso de dados fictícios e a página /conectar explicativa"

@@ -13,7 +13,7 @@ import {
   splitPackage,
   swap,
 } from "../demo/build.js";
-import { isLocalHost } from "../demo/local-only.js";
+import { intercept, isLocalHost } from "../demo/local-only.js";
 import { type DemoSite, SAMPLE_SLOTS, SITES } from "../demo/sites.js";
 
 /** Imagem de demonstração (#108). A imagem montada é conferida por demo/check.sh. */
@@ -160,10 +160,10 @@ describe("a demonstração só atende em localhost", () => {
   });
   afterAll(() => server.close());
 
-  const status = (host: string) =>
+  const status = (host: string, path = "/") =>
     new Promise<number | undefined>((resolve, reject) => {
       http
-        .get({ host: "127.0.0.1", port, headers: { host } }, (response) => {
+        .get({ host: "127.0.0.1", port, path, headers: { host } }, (response) => {
           response.resume();
           resolve(response.statusCode);
         })
@@ -187,6 +187,20 @@ describe("a demonstração só atende em localhost", () => {
   ])("recusa o Host %s antes da aplicação", async (host) => {
     expect(isLocalHost(host)).toBe(false);
     expect(await status(host)).toBe(403);
+  });
+
+  it("recusa o Host público também no que é tratado antes da aplicação", async () => {
+    let calls = 0;
+    intercept((request, response) => {
+      if (request.url !== "/atalho") return false;
+      calls += 1;
+      response.writeHead(204).end();
+      return true;
+    });
+    expect(await status("vitrine.example.com", "/atalho")).toBe(403);
+    expect(calls).toBe(0);
+    expect(await status("localhost", "/atalho")).toBe(204);
+    expect(calls).toBe(1);
   });
 
   it("recusa a falta do Host", () => {
