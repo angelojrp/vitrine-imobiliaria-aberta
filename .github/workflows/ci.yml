@@ -1,5 +1,5 @@
 # CI: lint, tipos, docs-check, testes com PostgreSQL real e build da imagem com o teste
-# de fumaça do Compose. Em push no develop e nas tags v*, depois de tudo passar, o job
+# de fumaça do Compose. Em PR, monta e confere a imagem de demonstração, sem publicar. Em push no develop e nas tags v*, depois de tudo passar, o job
 # `publish` publica a imagem no GHCR. Os jobs chamam os mesmos alvos do Makefile que o
 # desenvolvedor usa; `RUN=` roda os comandos direto no Node.js do job.
 name: CI
@@ -94,6 +94,20 @@ jobs:
       - name: Derruba o ambiente
         if: always()
         run: make clean
+
+  demo:
+    name: Imagem de demonstração
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Monta a imagem (amd64), com as três imobiliárias conectadas
+        run: make demo
+      - name: Sobe a demonstração e confere as ofertas dos três anunciantes
+        run: make demo-check
 
   publish:
     name: Publica a imagem no GHCR

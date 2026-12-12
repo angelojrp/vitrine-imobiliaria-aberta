@@ -65,8 +65,9 @@ describe("job publish do CI", () => {
     readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8"),
   );
 
-  it("só roda em push e depois de todos os outros jobs", () => {
-    const { publish, ...others } = workflow.jobs;
+  it("só roda em push e depois de todos os outros jobs que rodam em push", () => {
+    const { publish, demo, ...others } = workflow.jobs;
+    expect(demo.if).toBe("github.event_name == 'pull_request'");
     expect(publish.if).toContain("github.event_name == 'push' &&");
     expect([...publish.needs].sort()).toEqual(Object.keys(others).sort());
     expect(workflow.on.push).toEqual({ branches: ["develop"], tags: ["v*"] });

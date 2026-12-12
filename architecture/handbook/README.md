@@ -18,7 +18,7 @@ Os **handbooks** são a versão prática do blueprint [`vitrine-regional`](../bl
 | Escopo | Para quem | Handbook | Blueprint (normativo) |
 | --- | --- | --- | --- |
 | Backend | Quem mexe em `src/`, `templates/panel/`, `drizzle/` e `test/`: web, painel, worker, banco, busca, SEO e segurança | [handbook-backend.md](handbook-backend.md) | [blueprint-backend.yaml](../blueprint/blueprint-backend.yaml) |
-| Infra | Quem mexe em `Dockerfile`, `compose*.yaml`, `Makefile`, `.github/`, `scripts/` e no guia de operação | [handbook-infra.md](handbook-infra.md) | [blueprint-infra.yaml](../blueprint/blueprint-infra.yaml) |
+| Infra | Quem mexe em `Dockerfile`, `compose*.yaml`, `Makefile`, `.github/`, `scripts/`, `demo/` e no guia de operação | [handbook-infra.md](handbook-infra.md) | [blueprint-infra.yaml](../blueprint/blueprint-infra.yaml) |
 | Tema | Quem mexe em `templates/public/`, `assets/` e `src/views/`, ou cria um tema para uma vitrine | [handbook-tema.md](handbook-tema.md) | [blueprint-tema.yaml](../blueprint/blueprint-tema.yaml) |
 
 ## Precedência

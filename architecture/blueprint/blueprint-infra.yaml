@@ -10,6 +10,7 @@ decisions:
   - ../../docs/adr/adr-006-contrato-do-tema.md
   - ../../docs/adr/adr-007-autenticacao-local-ou-oidc.md
   - ../../docs/adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md
+  - ../../docs/adr/adr-010-sites-locais-por-http.md
 
 description: >
   Escopo infra: requisitos de hospedagem, imagem OCI, Docker Compose de
@@ -17,8 +18,8 @@ description: >
   atualização, CI, publicação e verificação da documentação. A documentação
   descreve requisitos e não cita provedores de hospedagem pelo nome. Todas as
   seções de layout, imagem, Compose, ambiente e CI foram implementadas pelo
-  esqueleto (#3), e a publicação da imagem, pela #93; os demais artefatos da
-  versão e a operação (#11) seguem planned.
+  esqueleto (#3), a publicação da imagem, pela #93, e a imagem de
+  demonstração, pela #108; os demais artefatos da versão e a operação (#11) seguem planned.
 
 # ─────────────────────────────────────────────────────────────────────────────
 # HOSPEDAGEM
@@ -57,6 +58,7 @@ root_layout:
     - "scripts/image-tags.ts — tags da imagem publicada (image_publication)"
     - "scripts/check-docs.ts — docs-check: links relativos, âncoras e caminhos citados nos blueprints"
     - "scripts/ibge-localidades.ts — atualização de data/ibge/ (ADR-005)"
+    - "demo/ — receita da imagem de demonstração (demo_image); fora do contexto da imagem de produção"
     - "docs/desenvolvimento.md — guia de desenvolvimento local"
     - "scripts/carga/ — (planned: #11) gerador de feeds e scripts do teste de volume; ferramentas de carga só aqui"
     - "docs/operacao/ — (planned: #11) guia de instalação e operação"
@@ -75,6 +77,38 @@ image:
     - "Mesma imagem para web (node dist/web.js), worker (node dist/worker.js) e migrate (node dist/cli.js migrate)."
     - "Sem curl na imagem: o HEALTHCHECK usa node dist/cli.js healthcheck web|worker."
     - "A imagem não contém tema de operador, .env nem chaves."
+    - "A imagem não contém nada de demo/: nem o atalho de acesso ao painel, nem os dados fictícios (demo_image)."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# IMAGEM DE DEMONSTRAÇÃO
+# ─────────────────────────────────────────────────────────────────────────────
+
+demo_image:
+  status: implemented # #108; publicação, arm64 e roteiro de avaliação na segunda parte da #104
+  name: vitrine-imobiliaria-aberta-demo
+  purpose: "Avaliação na própria máquina: a vitrine e três imobiliárias fictícias já conectadas, num contêiner só. Nunca em produção nem publicada na internet."
+  layout:
+    - "demo/Dockerfile — parte da imagem de produção (VITRINE_IMAGE), da imagem da Imobiliária Aberta por digest e dos dados de demonstração dela, no commit da mesma versão"
+    - "demo/sites.ts — as três imobiliárias, os municípios fictícios e os imóveis de cada uma"
+    - "demo/build.ts — uma cópia da Imobiliária Aberta por imobiliária, com os ajustes conferidos no código compilado"
+    - "demo/connect.ts — conexão com chaves novas e primeira leitura, na montagem e a cada início"
+    - "demo/local-only.ts — recusa de pedidos com Host que não seja local, em todos os serviços"
+    - "demo/operator.ts — entrada do painel do operador sem senha"
+    - "demo/prepare.sh, demo/start.sh, demo/common.sh — preparação dos bancos na montagem e processos do contêiner"
+    - "demo/theme/ — tema da demonstração, com o aviso de dados fictícios e a página /conectar explicativa"
+    - "demo/check.sh, demo/check.ts — conferência da imagem no ar (make demo-check)"
+  ports: { vitrine: 3000, imobiliarias: [3001, 3002, 3003] }
+  rules:
+    - "O código da vitrine é o da imagem de produção, sem mudanças: o que é só da demonstração fica em demo/ e entra por node --import, pelo tema ou pelo template do painel ajustado na montagem. Nada disso entra em src/ nem em templates/."
+    - "A versão da Imobiliária Aberta é fixa (tag, digest e commit). O código dela não é copiado para o repositório, e cada ajuste no código compilado exige o trecho exatamente uma vez: a montagem falha se ele mudar."
+    - "Dados e conexões são preparados na montagem, que falha se uma imobiliária não conectar ou não tiver ofertas. A conexão segue o contrato do protocolo (ADR-008), menos a tela de autorização; gravação direta nos bancos, só nesta imagem."
+    - "A cada início, datas contadas de hoje e chaves novas (FEED_KEYS, AUTH_SECRET e as chaves dos feeds). Nenhuma chave da montagem vale numa execução."
+    - "Só funciona em localhost: não inicia com outro PUBLIC_URL, e os quatro servidores respondem 403 a um Host que não seja desta máquina."
+    - "Todas as páginas avisam que as imobiliárias, os imóveis e as imagens são fictícios. Os municípios usam códigos que o IBGE não usa e só existem nesta imagem."
+    - "A restauração de 2 em 2 horas da Imobiliária Aberta continua, sem apagar a conexão com a vitrine. Cada imobiliária tem o próprio prefixo de cookies."
+    - "MariaDB com innodb_buffer_pool_size_max limitado e innodb_use_native_aio desligado, para funcionar sob emulação."
+    - "Funciona com 2 GB de memória. Se um serviço parar, o contêiner termina e mostra qual foi, o processador, a memória e o fim do log dele."
+    - "Nada fica guardado entre execuções, e conectar outro site não faz parte da demonstração."
 
 compose:
   status: implemented # #3
@@ -180,6 +214,7 @@ ci:
     checks: "npm ci, make lint, make typecheck, make docs-check"
     test: "serviço postgres:18, npm ci, make test"
     image: "make up, curl em / e /healthz, make clean"
+    demo: "só em PR: make demo e make demo-check, em amd64, sem publicar; falha se faltar a oferta de algum anunciante"
     publish: "só em push, depois de checks, test e image; ver image_publication"
   coverage: "70% global (linhas, funções, instruções, ramos); 90% (ramos 85%) em src/crypto/, src/net/, src/feed/, src/auth/ e src/authz/; entradas web.ts, worker.ts e cli.ts fora da conta"
   on_pull_request_to_develop:
