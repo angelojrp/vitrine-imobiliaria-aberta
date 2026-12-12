@@ -25,7 +25,6 @@ import {
   BACKOFF_BASE_MS,
   backoffDelay,
   MAX_RETRY_AFTER_MS,
-  nextReadAfterFailure,
   nextReadAfterSuccess,
   parseRetryAfter,
   sitePhase,
@@ -205,7 +204,7 @@ describe("agenda das leituras", () => {
     expect(nextReadAfterSuccess(id, onPhase, INTERVAL).getTime()).toBe(next.getTime() + INTERVAL);
   });
 
-  it("espera crescente limitada a 1 hora, ou ao intervalo; o Retry-After pode alongar", () => {
+  it("espera crescente limitada a 1 hora, ou ao intervalo, se for menor", () => {
     expect([5, 6, 7, 8, 50].map((n) => backoffDelay(n, 4 * HOUR) / MINUTE)).toEqual([
       16, 32, 60, 60, 60,
     ]);
@@ -213,11 +212,6 @@ describe("agenda das leituras", () => {
       1, 2, 4, 8, 16, 30, 30, 30,
     ]);
     expect(backoffDelay(0, INTERVAL)).toBe(BACKOFF_BASE_MS);
-    const now = new Date("2026-12-10T12:00:00Z");
-    expect(nextReadAfterFailure(now, 1, INTERVAL, 120_000).getTime() - now.getTime()).toBe(120_000);
-    expect(nextReadAfterFailure(now, 3, INTERVAL, 10_000).getTime() - now.getTime()).toBe(
-      4 * MINUTE,
-    );
   });
 
   it("Retry-After em segundos ou data HTTP, com teto", () => {

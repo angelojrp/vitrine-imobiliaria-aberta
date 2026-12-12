@@ -59,14 +59,3 @@ export function parseRetryAfter(value: string | null | undefined, now: Date): nu
   }
   return Math.min(delay, MAX_RETRY_AFTER_MS);
 }
-
-/** Próxima leitura depois de uma falha temporária. */
-export function nextReadAfterFailure(
-  now: Date,
-  failures: number,
-  intervalMs: number,
-  retryAfterMs: number | null = null,
-): Date {
-  const delay = Math.max(backoffDelay(failures, intervalMs), retryAfterMs ?? 0);
-  return new Date(now.getTime() + delay);
-}
