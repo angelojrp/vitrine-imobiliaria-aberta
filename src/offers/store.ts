@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, getTableColumns, isNull, lt, max, or, type SQL, sql } from "drizzle-orm";
+import { and, eq, getTableColumns, isNull, lt, max, not, or, type SQL, sql } from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import { offers, type PropertyType, siteConnections } from "../db/schema.js";
 import type { Advertiser, CheckedFeed, ValidOffer } from "../feed/contract.js";
@@ -13,11 +13,13 @@ import { offerSlug } from "./slug.js";
  *
  * - `storeOffers`, uma transação por resposta do feed: insere e atualiza as ofertas que
  *   mudaram (`payload_hash`), anota em `confirmed_at` **todas** as que vieram válidas e
- *   atualiza o `advertiser`. Não retira nada: numa página, a ausência não quer dizer nada.
+ *   atualiza o `advertiser`. Numa página, não retira nada: a ausência não quer dizer nada.
+ *   Numa busca por ids (`requestedIds`), retira só as **pedidas** que não voltaram válidas.
  * - `finishPass`, só depois da última página: transforma em marcador as ofertas que a
  *   passada não confirmou e grava o sucesso do site.
  *
- * As duas travam a conexão e conferem o estado, a `key_version` e a concessão: se a
+ * `storeAdvertiser` grava só o anunciante, para a página pedida sem interesse nas ofertas.
+ * As três travam a conexão e conferem o estado, a `key_version` e a concessão: se a
  * conexão foi fechada ou reconectada durante a leitura, ou se outra leitura assumiu o
  * site, nada é gravado.
  */
@@ -108,7 +110,7 @@ const UPSERT_SET = Object.fromEntries(
 );
 
 /** Ofertas com estes ids do feed. A lista vai como um só parâmetro jsonb, sem limite de itens. */
-function offerIdIn(ids: string[]): SQL {
+function offerIdIn(ids: readonly string[]): SQL {
   return sql`${offers.offerId} in (select jsonb_array_elements_text(${JSON.stringify(ids)}::jsonb))`;
 }
 
@@ -143,10 +145,19 @@ export interface StoreOffersInput {
    * do relógio não retirar o que acabou de chegar. Sem passada em andamento, vale `now`.
    */
   passStart?: Date;
+  /**
+   * Ids pedidos numa busca por ids (#94). As ofertas ativas com estes ids que não vieram
+   * válidas são retiradas; nenhuma outra é. Sem isto, é uma página, e nada é retirado.
+   */
+  requestedIds?: readonly string[];
+  /** Chamado dentro da transação depois de gravar (o resultado dos avisos entra junto). */
+  onStored?: (tx: Tx) => Promise<void>;
 }
 
 export interface StoredOffers {
   stored: true;
+  /** Viraram marcador: só numa busca por ids. */
+  removed: number;
   inserted: number;
   /** Alteradas, inclusive marcadores que voltaram ao feed. */
   updated: number;
@@ -165,8 +176,8 @@ export interface NotStored {
 /**
  * Grava as ofertas de uma resposta do feed e as confirma. Vale igual para uma página da
  * leitura completa e para uma busca por ids (#94). A oferta recusada não é gravada nem
- * confirmada: se já estava na vitrine, sai no fim da passada, para não ficar no ar uma
- * versão que o site já mudou.
+ * confirmada: se já estava na vitrine, sai no fim da passada, ou na hora quando foi pedida
+ * por id, para não ficar no ar uma versão que o site já mudou.
  */
 export async function storeOffers(
   db: Db,
@@ -247,6 +258,22 @@ export async function storeOffers(
         .set({ confirmedAt })
         .where(and(eq(offers.siteId, siteId), offerIdIn(unchanged)));
     }
+    let removed = 0;
+    if (input.requestedIds) {
+      const missing = await tx
+        .update(offers)
+        .set(markerColumns(now))
+        .where(
+          and(
+            eq(offers.siteId, siteId),
+            eq(offers.status, "active"),
+            offerIdIn(input.requestedIds),
+            not(offerIdIn(checked.valid.map((o) => o.offerId))),
+          ),
+        )
+        .returning({ id: offers.id });
+      removed = missing.length;
+    }
 
     await tx
       .update(siteConnections)
@@ -256,13 +283,32 @@ export async function storeOffers(
         updatedAt: now,
       })
       .where(eq(siteConnections.id, siteId));
+    await input.onStored?.(tx);
     return {
       stored: true,
+      removed,
       inserted,
       updated,
       unchanged: unchanged.length,
       unresolvedOfferIds,
     } as const;
+  });
+}
+
+/** Grava só o anunciante de uma resposta do feed (aviso advertiser.changed, #94). */
+export async function storeAdvertiser(
+  db: Db,
+  input: Pick<StoreOffersInput, "lease" | "advertiser" | "now" | "onStored">,
+): Promise<{ stored: true } | NotStored> {
+  return db.transaction(async (tx) => {
+    const { loss } = await lockLeased(tx, input.lease);
+    if (loss !== null) return { stored: false, reason: loss } as const;
+    await tx
+      .update(siteConnections)
+      .set({ advertiser: input.advertiser, updatedAt: input.now })
+      .where(eq(siteConnections.id, input.lease.siteId));
+    await input.onStored?.(tx);
+    return { stored: true } as const;
   });
 }
 
@@ -328,6 +374,7 @@ export async function finishPass(
         lastError: input.warning,
         consecutiveFailures: 0,
         nextReadAt: input.nextReadAt,
+        retryAt: null,
         leaseUntil: null,
         updatedAt: now,
       })

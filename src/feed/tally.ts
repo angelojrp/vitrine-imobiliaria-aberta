@@ -19,16 +19,22 @@ export interface PassCounts {
   discardedPhotos: number;
 }
 
+/** O que conta de uma gravação, sem as retiradas (que só existem nas buscas). */
+type StoredCounts = Omit<StoredOffers, "removed">;
+
 function plural(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`;
 }
 
 /**
- * O que uma passada fez até agora, página a página (ADR-009, item 8). Só contagens, ids e
- * motivos: nenhum dado das ofertas fica em memória entre as páginas.
+ * O que uma leitura fez até agora, resposta a resposta (ADR-009, item 8): as páginas de uma
+ * passada ou as buscas de um grupo de avisos. Só contagens, ids e motivos: nenhum dado das
+ * ofertas fica em memória entre os pedidos.
  */
 export class PassTally {
   private pages = 0;
+  private lookupCount = 0;
+  private removedCount = 0;
   private inserted = 0;
   private updated = 0;
   private seen = 0;
@@ -39,9 +45,35 @@ export class PassTally {
   private rejections: ReadWarning[] = [];
   private unresolved: ReadWarning[] = [];
 
+  /** Buscas por ids respondidas. */
+  get lookups(): number {
+    return this.lookupCount;
+  }
+
+  /** Ofertas retiradas pelas buscas por ids. */
+  get removed(): number {
+    return this.removedCount;
+  }
+
   /** Soma uma página gravada. */
-  add(checked: CheckedFeed, stored: StoredOffers): void {
+  add(checked: CheckedFeed, stored: StoredCounts): void {
     this.pages += 1;
+    this.addOffers(checked, stored);
+  }
+
+  /** Soma uma página pedida só pelo anunciante ou para conferir a chave, sem as ofertas. */
+  addProbe(): void {
+    this.pages += 1;
+  }
+
+  /** Soma uma busca por ids gravada. */
+  addLookup(checked: CheckedFeed, stored: StoredOffers): void {
+    this.lookupCount += 1;
+    this.removedCount += stored.removed;
+    this.addOffers(checked, stored);
+  }
+
+  private addOffers(checked: CheckedFeed, stored: StoredCounts): void {
     this.inserted += stored.inserted;
     this.updated += stored.updated;
     this.unchanged += stored.unchanged;
@@ -94,19 +126,19 @@ export class PassTally {
   }
 
   /**
-   * Colunas do histórico. Sem nenhuma página lida, as contagens das ofertas ficam nulas:
+   * Colunas do histórico. Sem nenhuma resposta lida, as contagens das ofertas ficam nulas:
    * "0 no feed" pareceria um catálogo vazio.
    */
   record(): Pick<
     ReadRecord,
     "pages" | "offersSeen" | "offersUpserted" | "offersRemoved" | "offersRejected" | "warnings"
   > {
-    if (this.pages === 0) return { pages: 0 };
+    if (this.pages === 0 && this.lookupCount === 0) return { pages: 0 };
     return {
       pages: this.pages,
       offersSeen: this.seen,
       offersUpserted: this.inserted + this.updated,
-      offersRemoved: 0,
+      offersRemoved: this.removedCount,
       offersRejected: this.rejected,
       warnings: [...this.rejections, ...this.unresolved],
     };

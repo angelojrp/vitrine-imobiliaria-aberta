@@ -5,7 +5,8 @@ import { type ReadKind, type ReadWarning, siteReads } from "../db/schema.js";
 /**
  * Histórico de leituras por site (ADR-003, item 3; #5; ADR-009, item 8). Cada leitura que
  * reivindicou a conexão deixa uma linha, gravada na mesma transação do resultado; a
- * passada interrompida registra o que fez até parar. Guarda contagens, o código do
+ * passada interrompida registra o que fez até parar. Cada grupo de avisos atendido deixa
+ * uma linha `notices`, inclusive no meio de uma passada (#94). Guarda contagens, o código do
  * resultado, o texto do erro e avisos com o id da oferta e o motivo: nunca dados da
  * oferta, URL, cabeçalho, chave, cursor ou corpo da resposta. A limpeza do worker apaga
  * as linhas além de READ_LOG_RETENTION_DAYS, e a remoção do site, as dele.
@@ -26,6 +27,8 @@ export interface ReadRecord {
   httpStatus?: number | null;
   /** Páginas lidas e gravadas. */
   pages?: number | null;
+  /** Buscas por ids respondidas (só em `notices`). */
+  lookups?: number | null;
   offersSeen?: number | null;
   offersUpserted?: number | null;
   offersRemoved?: number | null;
@@ -43,6 +46,7 @@ export async function recordRead(executor: Executor, record: ReadRecord): Promis
     result: record.result,
     httpStatus: record.httpStatus ?? null,
     pages: record.pages ?? null,
+    lookups: record.lookups ?? null,
     offersSeen: record.offersSeen ?? null,
     offersUpserted: record.offersUpserted ?? null,
     offersRemoved: record.offersRemoved ?? null,

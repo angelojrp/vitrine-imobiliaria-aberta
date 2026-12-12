@@ -172,6 +172,11 @@ export interface SiteDetailView extends SiteRowView {
   maxMessageLength: number;
 }
 
+/** A espera depois de uma falha (`retry_at`) adia também a passada já vencida. */
+function nextReadOf({ nextReadAt, retryAt }: SiteDetail): Date | null {
+  return nextReadAt && retryAt && retryAt > nextReadAt ? retryAt : nextReadAt;
+}
+
 export function siteDetail(site: SiteDetail, now: Date, staleAfterMs: number): SiteDetailView {
   const closed = CLOSED_STATUSES.includes(site.status);
   const keyState: SiteDetailView["keyState"] = !closed
@@ -202,7 +207,7 @@ export function siteDetail(site: SiteDetail, now: Date, staleAfterMs: number): S
     termsAcceptedAt: formatDate(site.termsAcceptedAt),
     connectedAt: formatDate(site.connectedAt),
     reconnectedAt: formatDate(site.reconnectedAt),
-    nextReadAt: isReadable(site.status) ? formatDate(site.nextReadAt) : null,
+    nextReadAt: isReadable(site.status) ? formatDate(nextReadOf(site)) : null,
     readingUntil: leased ? formatDate(site.leaseUntil) : null,
     lastReadAt: formatDate(site.lastReadAt),
     lastResult: site.lastResult,

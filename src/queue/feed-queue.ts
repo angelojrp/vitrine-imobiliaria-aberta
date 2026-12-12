@@ -1,23 +1,25 @@
+import type { NoticesResult } from "../feed/notices.js";
 import {
   type Claim,
   claimDueSites,
   type FeedReadDependencies,
   type ReadResult,
-  readClaimed,
+  serveClaimed,
 } from "../feed/read.js";
 
 /**
  * Fila de leitura dos feeds no worker (ADR-001, item 4; #5). A fila é a própria tabela
- * site_connections: o pool reivindica as conexões vencidas (`claimDueSites`, com
- * `FOR UPDATE SKIP LOCKED` e concessão) e lê até `concurrency` sites ao mesmo tempo,
- * cada um por uma só leitura, que pede as páginas do feed em sequência (ADR-009).
+ * site_connections: o pool reivindica as conexões com a passada vencida ou com aviso
+ * pendente (`claimDueSites`, com `SKIP LOCKED` e concessão) e lê até `concurrency` sites ao
+ * mesmo tempo, cada um por uma só leitura, que faz os pedidos ao feed em sequência
+ * (ADR-009, itens 6 e 7).
  *
  * A tarefa do ciclo do worker só chama `fill()`: as leituras correm fora do ciclo,
  * para uma leitura lenta (até 10 minutos) não atrasar o batimento, a limpeza nem as
  * revogações. Quando uma leitura termina, o pool reivindica a próxima na hora.
  *
  * No encerramento, cada leitura termina o pedido em andamento e para antes do seguinte:
- * libera a concessão e continua vencida na fila, sem contar falha.
+ * libera a concessão, e o site continua na fila, sem contar falha.
  */
 
 export interface FeedQueueLog {
@@ -32,7 +34,7 @@ export interface FeedQueueOptions {
   concurrency: number;
   log: FeedQueueLog;
   /** Chamado ao fim de cada leitura (testes e métricas). */
-  onRead?: (claim: Claim, result: ReadResult | { error: unknown }) => void;
+  onRead?: (claim: Claim, result: ReadResult | NoticesResult | { error: unknown }) => void;
 }
 
 export interface FeedQueue {
@@ -56,7 +58,7 @@ export function createFeedQueue(options: FeedQueueOptions): FeedQueue {
   let again = false;
 
   const start = (claim: Claim) => {
-    const reading: Promise<void> = readClaimed(deps, claim)
+    const reading: Promise<void> = serveClaimed(deps, claim)
       .then(
         (result) => options.onRead?.(claim, result),
         (err: unknown) => {

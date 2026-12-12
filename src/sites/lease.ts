@@ -43,11 +43,13 @@ const guardColumns = {
   keyVersion: siteConnections.keyVersion,
   leaseUntil: siteConnections.leaseUntil,
   consecutiveFailures: siteConnections.consecutiveFailures,
+  nextReadAt: siteConnections.nextReadAt,
+  lastReadAt: siteConnections.lastReadAt,
 };
 
 type GuardRow = Pick<
   typeof siteConnections.$inferSelect,
-  "status" | "keyVersion" | "leaseUntil" | "consecutiveFailures"
+  "status" | "keyVersion" | "leaseUntil" | "consecutiveFailures" | "nextReadAt" | "lastReadAt"
 >;
 
 function lossOf(site: GuardRow | undefined, lease: Lease): LeaseLoss | null {
