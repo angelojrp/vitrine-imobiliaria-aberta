@@ -107,12 +107,17 @@ Se não resolver, pergunte no [GitHub Discussions](https://github.com/angelojrp/
 
 ## Medidas
 
-Feitas pelo `make demo-check`, com o contêiner limitado a 2 GB de memória.
+Feitas em 12/12/2026 pelo `make demo-check`, no CI, em máquinas Linux com 4 CPUs e o contêiner limitado a 2 GB de memória.
 
-| | amd64 |
-| --- | --- |
-| Download | 318 MB |
+| | amd64 | arm64 |
+| --- | --- | --- |
+| Download | 317 MB | 313 MB |
+| Espaço dos arquivos em disco | 1,2 GB | 1,2 GB |
+| Memória dos processos | 909 MB | 911 MB |
+| Pico de memória, com o cache de disco | 1,2 GB | 1,2 GB |
+| Tempo até ficar pronta, sem contar o download | 7 s | 8 s |
 
+Conforme a versão, o Docker também guarda a imagem comprimida, e o total chega a 1,6 GB. Numa máquina mais lenta, ou no Docker Desktop, a demonstração pode demorar mais para ficar pronta.
 
 ## O que é diferente de uma vitrine real
 
