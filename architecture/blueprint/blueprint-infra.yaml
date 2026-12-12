@@ -19,7 +19,7 @@ description: >
   descreve requisitos e não cita provedores de hospedagem pelo nome. Todas as
   seções de layout, imagem, Compose, ambiente e CI foram implementadas pelo
   esqueleto (#3), a publicação da imagem, pela #93, e a imagem de
-  demonstração, pela #108; os demais artefatos da versão e a operação (#11) seguem planned.
+  demonstração, pela #108 e pela #109 (publicação); os demais artefatos da versão e a operação (#11) seguem planned.
 
 # ─────────────────────────────────────────────────────────────────────────────
 # HOSPEDAGEM
@@ -60,6 +60,7 @@ root_layout:
     - "scripts/ibge-localidades.ts — atualização de data/ibge/ (ADR-005)"
     - "demo/ — receita da imagem de demonstração (demo_image); fora do contexto da imagem de produção"
     - "docs/desenvolvimento.md — guia de desenvolvimento local"
+    - "docs/avaliacao.md — roteiro de avaliação com a imagem de demonstração publicada"
     - "scripts/carga/ — (planned: #11) gerador de feeds e scripts do teste de volume; ferramentas de carga só aqui"
     - "docs/operacao/ — (planned: #11) guia de instalação e operação"
     - "docs/modelos/ — (planned: #10) modelos de política e termos"
@@ -84,7 +85,7 @@ image:
 # ─────────────────────────────────────────────────────────────────────────────
 
 demo_image:
-  status: implemented # #108; publicação, arm64 e roteiro de avaliação na segunda parte da #104
+  status: implemented # #108 (montagem) e #109 (publicação, arm64 e roteiro de avaliação)
   name: vitrine-imobiliaria-aberta-demo
   purpose: "Avaliação na própria máquina: a vitrine e três imobiliárias fictícias já conectadas, num contêiner só. Nunca em produção nem publicada na internet."
   layout:
@@ -214,8 +215,10 @@ ci:
     checks: "npm ci, make lint, make typecheck, make docs-check"
     test: "serviço postgres:18, npm ci, make test"
     image: "make up, curl em / e /healthz, make clean"
-    demo: "só em PR: make demo e make demo-check, em amd64, sem publicar; falha se faltar a oferta de algum anunciante"
+    demo: "só em PR: make demo e make demo-check, em amd64 e arm64, cada um no próprio runner, sem publicar; falha se faltar a oferta de algum anunciante"
     publish: "só em push, depois de checks, test e image; ver image_publication"
+    demo-build: "só em push, depois de publish, em amd64 e arm64: monta, confere e envia a demonstração sem tag; ver demo_image_publication"
+    demo-publish: "só em push, depois de demo-build: junta as duas arquiteturas e aplica as tags"
   coverage: "70% global (linhas, funções, instruções, ramos); 90% (ramos 85%) em src/crypto/, src/net/, src/feed/, src/auth/ e src/authz/; entradas web.ts, worker.ts e cli.ts fora da conta"
   on_pull_request_to_develop:
     - "lint e formatação (Biome)"
@@ -239,12 +242,25 @@ image_publication:
     git_tag_prerelease: "vX.Y.Z-rc.1 publica só X.Y.Z-rc.1"
   rules:
     - "Publica só em push no develop e nas tags v*, depois de checks, test e image passarem. PR, inclusive de fork, nunca publica."
-    - "Só o job publish tem packages: write; os demais ficam com contents: read."
+    - "Só os jobs de publicação (publish, demo-build e demo-publish) têm packages: write; os demais ficam com contents: read."
     - "As tags são calculadas por scripts/image-tags.ts. Uma tag móvel não volta para trás: develop só aponta para o último commit da branch, e X.Y, X e latest, para a maior versão de cada faixa."
     - "O job publish roda uma execução por vez (concurrency com queue: max, que não descarta as que esperam), para a conferência das refs e a troca das tags móveis não se misturarem entre execuções."
     - "A tag fixa é publicada primeiro; as móveis só mudam depois de a imagem iniciar nas duas arquiteturas."
     - "Uma tag do git fora de vX.Y.Z (ou vX.Y.Z-sufixo) falha o job e não publica nada."
     - "O mantenedor cria a tag da versão e mantém o pacote público, para o docker pull funcionar sem login."
+
+demo_image_publication:
+  status: implemented # #109, jobs demo-build e demo-publish do .github/workflows/ci.yml
+  repository: ghcr.io/angelojrp/vitrine-imobiliaria-aberta-demo
+  platforms: [linux/amd64, linux/arm64]
+  tags: "as mesmas da imagem de produção, fixas e móveis, pelas mesmas regras (image_publication.tags)"
+  rules:
+    - "Publica nos mesmos pushes da imagem de produção, depois dela e a partir do digest que ela acabou de publicar. PR, inclusive de fork, só monta e confere."
+    - "Cada arquitetura é montada e conferida num runner dela, nunca por QEMU: a montagem inicia o MariaDB, que falha sob emulação."
+    - "A imagem só é enviada ao registro depois de make demo-check, com as camadas conferidas e sem tag. As tags são aplicadas no fim, com as duas arquiteturas prontas: primeiro a fixa, depois as móveis."
+    - "Uma falha na demonstração não impede nem desfaz a publicação da imagem de produção: o job publish não depende dos jobs dela."
+    - "O job demo-publish roda uma execução por vez (concurrency com queue: max), no próprio grupo."
+    - "O mantenedor mantém o pacote público. O tamanho, a memória e o tempo até ficar pronta saem no fim de make demo-check e ficam em docs/avaliacao.md."
 
 release:
   status: planned # épico #30; a imagem já é publicada (image_publication)
