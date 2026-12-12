@@ -102,6 +102,11 @@ jobs:
     if: github.event_name == 'push' && github.repository == 'angelojrp/vitrine-imobiliaria-aberta'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # Uma publicação por vez, sem descartar as que esperam: a conferência das refs e a
+    # troca das tags móveis não se misturam com as de outra execução.
+    concurrency:
+      group: publish-image
+      queue: max
     permissions:
       contents: read
       packages: write

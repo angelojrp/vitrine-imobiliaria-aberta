@@ -137,7 +137,7 @@ O job `publish` do CI publica `ghcr.io/angelojrp/vitrine-imobiliaria-aberta` par
 | Tag `v1.2.3` do git | `1.2.3` | `1.2`, `1` e `latest` |
 | Tag de pré-lançamento, como `v1.2.3-rc.1` | `1.2.3-rc.1` | Nenhuma |
 
-- As tags saem de [`scripts/image-tags.ts`](../../scripts/image-tags.ts). Uma tag móvel não volta para trás: publicar a `1.2.4` depois da `1.3.0` só move a `1.2`.
+- As tags saem de [`scripts/image-tags.ts`](../../scripts/image-tags.ts). Uma tag móvel não volta para trás: publicar a `1.2.4` depois da `1.3.0` só move a `1.2`. Para isso valer com pushes seguidos, o job `publish` roda uma execução por vez, em fila.
 - Antes da `1.0.0` não existe a tag `0`, porque uma versão menor ainda pode ser incompatível.
 - As tags móveis só mudam depois de a imagem iniciar nas duas arquiteturas.
 

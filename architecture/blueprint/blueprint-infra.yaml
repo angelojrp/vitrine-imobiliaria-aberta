@@ -206,6 +206,7 @@ image_publication:
     - "Publica só em push no develop e nas tags v*, depois de checks, test e image passarem. PR, inclusive de fork, nunca publica."
     - "Só o job publish tem packages: write; os demais ficam com contents: read."
     - "As tags são calculadas por scripts/image-tags.ts. Uma tag móvel não volta para trás: develop só aponta para o último commit da branch, e X.Y, X e latest, para a maior versão de cada faixa."
+    - "O job publish roda uma execução por vez (concurrency com queue: max, que não descarta as que esperam), para a conferência das refs e a troca das tags móveis não se misturarem entre execuções."
     - "A tag fixa é publicada primeiro; as móveis só mudam depois de a imagem iniciar nas duas arquiteturas."
     - "Uma tag do git fora de vX.Y.Z (ou vX.Y.Z-sufixo) falha o job e não publica nada."
     - "O mantenedor cria a tag da versão e mantém o pacote público, para o docker pull funcionar sem login."

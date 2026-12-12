@@ -73,6 +73,10 @@ describe("job publish do CI", () => {
     expect(Object.keys(workflow.on).sort()).toEqual(["pull_request", "push"]);
   });
 
+  it("publica uma execução por vez, sem descartar as que esperam", () => {
+    expect(workflow.jobs.publish.concurrency).toEqual({ group: "publish-image", queue: "max" });
+  });
+
   it("é o único com permissão de escrita", () => {
     expect(workflow.permissions).toEqual({ contents: "read" });
     for (const [name, job] of Object.entries<{ permissions?: object }>(workflow.jobs)) {
