@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, isNotNull, isNull, type SQL, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, type SQL, sql } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
 import type { Db } from "../db/client.js";
 import { offerPhotos, offers, siteConnections } from "../db/schema.js";
@@ -169,7 +169,9 @@ export async function releaseOfferPhotos(tx: Tx, offerIds: readonly string[]): P
 
 /**
  * Uma passada completa terminou bem, então o site está no ar: as fotos que desistiram voltam
- * à fila. O último erro fica, para o painel mostrar o aviso até a foto ser copiada.
+ * à fila. O último erro fica, para o painel mostrar o aviso até a foto ser copiada. Na oferta
+ * que ainda não estreou (`photos_settled` falso), elas esperam o desfecho das outras: voltar
+ * antes disso poderia manter sempre uma pendente, e a oferta nunca apareceria.
  */
 export async function requeueFailedPhotos(tx: Tx, siteId: string): Promise<void> {
   await tx
@@ -179,7 +181,7 @@ export async function requeueFailedPhotos(tx: Tx, siteId: string): Promise<void>
       and(
         eq(offerPhotos.siteId, siteId),
         eq(offerPhotos.status, "failed"),
-        isNotNull(offerPhotos.offerId),
+        sql`exists (select 1 from ${offers} where ${offers.id} = ${offerPhotos.offerId} and ${offers.photosSettled})`,
       ),
     );
 }

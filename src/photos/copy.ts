@@ -11,10 +11,10 @@ import {
   PHOTO_TIMEOUT_MS,
   type PhotoFailure,
 } from "./download.js";
-import { planPhotos } from "./plan.js";
+import { type PlannedPhoto, planPhotos } from "./plan.js";
 import type { PhotoSpace, SpaceProblem } from "./space.js";
 import { refreshPhotosReady } from "./state.js";
-import { type PhotoStorage, photoFileName } from "./storage.js";
+import { type PhotoStorage, PhotoStorageError, photoFileName } from "./storage.js";
 
 /**
  * Cópia das fotos de um site (ADR-011, item 4): o worker reivindica o site por uma concessão
@@ -43,6 +43,9 @@ export const PHOTO_WAITS_MS: readonly number[] = [60_000, 5 * 60_000, 15 * 60_00
 
 /** Falhas até desistir da foto por ora. */
 export const MAX_PHOTO_ATTEMPTS = PHOTO_WAITS_MS.length + 1;
+
+/** Espera da foto cuja subpasta não aceitou a gravação. */
+export const WRITE_WAIT_MS = 15 * 60_000;
 
 /** Cobre uma foto inteira (até 3 versões em sequência) e a gravação dela. */
 const LEASE_MS = 3 * PHOTO_TIMEOUT_MS + 60_000;
@@ -138,6 +141,20 @@ interface DuePhoto {
   photos: unknown;
 }
 
+/** O que copiar de uma foto, segundo o payload; undefined se ela não tem mais o que copiar. */
+function plannedPhoto(photos: unknown, sourceHash: string): PlannedPhoto | undefined {
+  return planPhotos(photos, Number.POSITIVE_INFINITY).find(
+    (planned) => planned.sourceHash === sourceHash,
+  );
+}
+
+/** Erros ao gravar que podem ser só da subpasta da foto, e não do disco todo. */
+function isFolderError(err: unknown): boolean {
+  if (err instanceof PhotoStorageError) return true;
+  const { code } = (err ?? {}) as NodeJS.ErrnoException;
+  return ["EACCES", "EPERM", "EISDIR", "ENOTDIR"].includes(code ?? "");
+}
+
 class PhotoTurn {
   readonly result: PhotoTurnResult = { copied: 0, failed: 0, discarded: 0, halted: null };
   private readonly now: () => Date;
@@ -149,6 +166,8 @@ class PhotoTurn {
   private stopped = false;
   /** O site já falhou neste turno: a outra foto em andamento não dobra a espera de novo. */
   private siteFailed = false;
+  /** Gravações que falharam em seguida. */
+  private writeFailures = 0;
   private taking: Promise<unknown> = Promise.resolve();
 
   constructor(
@@ -273,9 +292,7 @@ class PhotoTurn {
 
   /** Copia uma foto: todas as versões que faltam, ou nenhuma. */
   private async copy(photo: DuePhoto): Promise<void> {
-    const planned = planPhotos(photo.photos, Number.POSITIVE_INFINITY).find(
-      ({ sourceHash }) => sourceHash === photo.sourceHash,
-    );
+    const planned = plannedPhoto(photo.photos, photo.sourceHash);
     if (!planned) {
       return this.fail(photo, { code: "no_variant", scope: "photo", retryAfterMs: null });
     }
@@ -290,7 +307,7 @@ class PhotoTurn {
       if (download.failure) return this.fail(photo, download.failure);
       versions.push(download.version);
     }
-    if (!(await this.write(photo.id, versions))) return;
+    if (!(await this.write(photo, versions))) return;
     await this.record(photo, versions);
   }
 
@@ -315,20 +332,40 @@ class PhotoTurn {
     }
   }
 
-  /** Grava os arquivos. Um erro do disco não é culpa da foto: o turno para, sem tentativa. */
-  private async write(id: string, versions: DownloadedVersion[]): Promise<boolean> {
+  /**
+   * Grava os arquivos. Um erro do disco não é culpa da foto: nenhuma tentativa é contada, e o
+   * turno para. Se o erro pode ser só da subpasta dela (o dono errado depois de uma
+   * restauração, por exemplo), ela espera, para não travar as outras, e o turno só para na
+   * segunda falha seguida.
+   */
+  private async write(photo: DuePhoto, versions: DownloadedVersion[]): Promise<boolean> {
     try {
       for (const { width, content } of versions) {
-        await this.deps.storage.write(photoFileName(id, width), content);
+        await this.deps.storage.write(photoFileName(photo.id, width), content);
       }
+      this.writeFailures = 0;
       return true;
     } catch (err) {
-      this.stopped = true;
-      this.result.halted = "storage";
+      this.writeFailures += 1;
+      const ofFolder = isFolderError(err);
+      if (!ofFolder || this.writeFailures > 1) {
+        this.stopped = true;
+        this.result.halted = "storage";
+      }
       this.deps.log.error({ err, siteId: this.siteId }, "falha ao gravar a foto no disco");
-      await this.remove(id, versions).catch(() => {});
+      await this.remove(photo.id, versions).catch(() => {});
+      if (ofFolder) await this.postpone(photo);
       return false;
     }
+  }
+
+  /** Adia a foto sem contar tentativa. */
+  private async postpone(photo: DuePhoto): Promise<void> {
+    const nextAttemptAt = new Date(this.now().getTime() + WRITE_WAIT_MS);
+    await this.deps.db.transaction(async (tx) => {
+      if (!(await this.lockPhoto(tx, photo))) return;
+      await tx.update(offerPhotos).set({ nextAttemptAt }).where(eq(offerPhotos.id, photo.id));
+    });
   }
 
   private async remove(id: string, versions: DownloadedVersion[]): Promise<void> {
@@ -355,6 +392,7 @@ class PhotoTurn {
         status: offerPhotos.status,
         attempts: offerPhotos.attempts,
         files: offerPhotos.files,
+        photos: sql<unknown>`${offers.payload}->'photos'`,
       })
       .from(offerPhotos)
       .innerJoin(offers, eq(offers.id, offerPhotos.offerId))
@@ -377,9 +415,10 @@ class PhotoTurn {
       const added = versions.map(({ width, height, bytes }) => ({ width, height, bytes }));
       const widths = new Set(added.map((file) => file.width));
       const files = [...row.files.filter((file) => !widths.has(file.width)), ...added];
-      // A conferência do disco (check.ts) deu por perdida uma versão que a foto tinha no
-      // começo deste download: a foto segue na fila, para baixá-la no turno seguinte.
-      const incomplete = photo.files.some(({ width }) => !files.some((f) => f.width === width));
+      // Durante o download, a foto pode ter virado a principal, ou a conferência do disco
+      // (check.ts) pode ter dado uma versão por perdida: a que falta fica para o próximo turno.
+      const planned = plannedPhoto(row.photos, photo.sourceHash)?.versions ?? [];
+      const incomplete = planned.some(({ width }) => !files.some((f) => f.width === width));
       await tx
         .update(offerPhotos)
         .set({

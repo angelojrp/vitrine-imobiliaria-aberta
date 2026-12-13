@@ -24,12 +24,13 @@ import {
   PHOTO_CHECK_RETRY_MS,
   photoCheckTask,
 } from "../src/photos/check.js";
-import { deleteReleasedPhotos } from "../src/photos/cleanup.js";
+import { deleteReleasedPhotos, RELEASED_BATCH } from "../src/photos/cleanup.js";
 import {
   claimPhotoSites,
   copySitePhotos,
   MAX_PHOTO_ATTEMPTS,
   type PhotoCopyDependencies,
+  WRITE_WAIT_MS,
 } from "../src/photos/copy.js";
 import { PHOTO_MAX_BYTES } from "../src/photos/download.js";
 import { photoSpaceStatus, sitePhotoSummary } from "../src/photos/report.js";
@@ -37,7 +38,7 @@ import { createPhotoSpace, MIN_FREE_BYTES, storedPhotoBytes } from "../src/photo
 import { queueStoredOffers } from "../src/photos/state.js";
 import { createDiskStorage, type PhotoStorage, photoFileName } from "../src/photos/storage.js";
 import { createPhotoQueue } from "../src/queue/photo-queue.js";
-import { changeStatus, deleteSite } from "../src/sites/moderation.js";
+import { changeStatus, deleteSite, requestReadNow } from "../src/sites/moderation.js";
 import { resetTestDatabase } from "./helpers/db.js";
 import { type FixtureOffer, feedFixture, feedPage, mockFeed } from "./helpers/feed.js";
 import { activeAccount } from "./helpers/panel-app.js";
@@ -506,6 +507,52 @@ describe("falhas", () => {
     },
   );
 
+  it("na estreia, a passada não devolve à fila a foto que desistiu antes das outras", async () => {
+    const site = await approvedSite();
+    mockPhotos(ctx.agent, site.origin, (url) =>
+      url.includes("/b-") ? { status: 404 } : undefined,
+    );
+    const { db } = ctx.database;
+    const offer = offerWith(site, ["a", "b", "c"]);
+    await read(site, [offer]);
+    const [, , c] = await photoRows();
+    const later = new Date(ctx.clock.now().getTime() + 60 * MINUTE);
+    await db
+      .update(offerPhotos)
+      .set({ nextAttemptAt: later })
+      .where(eq(offerPhotos.id, c?.id as string));
+    for (const minutes of [0, 1, 5, 15]) {
+      ctx.clock.advance(minutes * MINUTE);
+      await copyAll();
+    }
+    await read(site, [offer]);
+    expect((await photoRows()).map((r) => r.status)).toEqual(["copied", "failed", "pending"]);
+
+    ctx.clock.advance(60 * MINUTE);
+    await copyAll();
+    expect(await visible()).toEqual([offer.id]);
+    // Depois da estreia, ela volta como as outras.
+    await read(site, [offer]);
+    expect((await photoRows()).map((r) => r.status)).toEqual(["copied", "pending", "copied"]);
+  });
+
+  it("Ler agora e Reativar limpam a espera das fotos", async () => {
+    const site = await approvedSite();
+    const { db } = ctx.database;
+    const wait = () =>
+      db.update(siteConnections).set({
+        photosFailures: 3,
+        photosRetryAt: new Date(ctx.clock.now().getTime() + 60 * MINUTE),
+      });
+    await wait();
+    await requestReadNow(db, CLI, site.id, ctx.clock.now());
+    expect(await siteRow(site)).toMatchObject({ photosFailures: 0, photosRetryAt: null });
+    await act(site, "suspend");
+    await wait();
+    await act(site, "reactivate");
+    expect(await siteRow(site)).toMatchObject({ photosFailures: 0, photosRetryAt: null });
+  });
+
   it("429 respeita o Retry-After maior que a espera", async () => {
     const site = await approvedSite();
     mockPhotos(ctx.agent, site.origin, () => ({ status: 429, headers: { "retry-after": "600" } }));
@@ -549,6 +596,24 @@ describe("o que muda durante o download", () => {
     await door.arrived;
     return { site, door, requests, queue };
   }
+
+  it("a foto que vira principal continua na fila pela versão de 1200", async () => {
+    const site = await approvedSite();
+    const door = gate();
+    mockPhotos(ctx.agent, site.origin, (url) => (url.includes("/b-") ? door.reply() : undefined));
+    await read(site, [offerWith(site, ["a", "b"])]);
+    const queue = createPhotoQueue({ deps: deps() });
+    await queue.fill();
+    await door.arrived;
+    await read(site, [offerWith(site, ["b", "a"])]);
+    door.open();
+    await queue.idle();
+    await copyAll();
+    expect((await photoRows())[0]).toMatchObject({
+      files: [{ width: 480 }, { width: 800 }, { width: 1200 }],
+      nextAttemptAt: null,
+    });
+  });
 
   it("oferta retirada: nenhum arquivo fica", async () => {
     const { site, door, queue } = await downloading();
@@ -770,6 +835,72 @@ describe("espaço", () => {
     expect(await files()).toEqual([]);
     expect((await photoRows())[0]).toMatchObject({ attempts: 0, status: "pending" });
     expect(logs.some((entry) => entry.level === "error")).toBe(true);
+  });
+
+  /** Um armazenamento que não grava nas subpastas destas fotos. */
+  const denying = (denied: (name: string) => boolean): PhotoStorage => ({
+    ...storage,
+    write: async (name, content) => {
+      if (denied(name)) throw Object.assign(new Error("sem permissão"), { code: "EACCES" });
+      return storage.write(name, content);
+    },
+  });
+
+  it("uma subpasta sem permissão adia só a foto dela, sem contar tentativa", async () => {
+    const site = await approvedSite();
+    mockPhotos(ctx.agent, site.origin);
+    await read(site, [offerWith(site, ["a", "b", "c"])]);
+    const [a] = await photoRows();
+    await copyAll({ storage: denying((name) => name.startsWith(a?.id as string)) });
+    expect(await photoRows()).toMatchObject([
+      {
+        status: "pending",
+        attempts: 0,
+        nextAttemptAt: new Date(ctx.clock.now().getTime() + WRITE_WAIT_MS),
+      },
+      { status: "copied" },
+      { status: "copied" },
+    ]);
+    ctx.clock.advance(WRITE_WAIT_MS);
+    await copyAll();
+    expect(await visible()).toHaveLength(1);
+  });
+
+  it("se nenhuma subpasta aceita, o turno para na segunda falha", async () => {
+    const site = await approvedSite();
+    mockPhotos(ctx.agent, site.origin);
+    await read(site, [offerWith(site, ["a", "b", "c", "d"])]);
+    await copyAll({ storage: denying(() => true) });
+    const rows = await photoRows();
+    expect(rows.filter((row) => row.nextAttemptAt !== null).length).toBeLessThan(4);
+    expect(rows.every((row) => row.attempts === 0 && row.status === "pending")).toBe(true);
+    expect(logs.some((entry) => entry.msg.includes("MEDIA_DIR"))).toBe(true);
+  });
+
+  it("um lote inteiro que não dá para apagar não trava os seguintes", async () => {
+    const { db } = ctx.database;
+    const released = Array.from({ length: RELEASED_BATCH + 1 }, () => ({
+      id: randomUUID(),
+      siteId: randomUUID(),
+      sourceHash: "0".repeat(64),
+      position: 1,
+      status: "copied" as const,
+      files: [{ width: 480, height: 320, bytes: 1 }],
+    }));
+    await db.insert(offerPhotos).values(released);
+    const last = released
+      .map((row) => row.id)
+      .sort()
+      .at(-1) as string;
+    const failing: PhotoStorage = {
+      ...storage,
+      delete: async (name) => {
+        if (!name.startsWith(last)) throw new Error("sem permissão");
+      },
+    };
+    expect(await deleteReleasedPhotos(db, failing, log)).toBe(1);
+    expect((await photoRows()).some((row) => row.id === last)).toBe(false);
+    expect(logs.at(-2)).toMatchObject({ level: "error", data: { left: RELEASED_BATCH } });
   });
 
   it("um arquivo que não dá para apagar fica para o ciclo seguinte, sem travar os outros", async () => {

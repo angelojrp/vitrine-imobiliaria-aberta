@@ -1,4 +1,4 @@
-import { asc, inArray, isNull } from "drizzle-orm";
+import { and, asc, gt, inArray, isNull } from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import { offerPhotos } from "../db/schema.js";
 import { type PhotoStorage, photoFileName } from "./storage.js";
@@ -24,15 +24,18 @@ export async function deleteReleasedPhotos(
   log: CleanupLog,
 ): Promise<number> {
   let deleted = 0;
+  let left = 0;
+  let error: unknown = null;
+  // Cada lote começa depois do anterior: os arquivos que não dá para apagar não travam o resto.
+  let last: string | undefined;
   for (let batch = 0; batch < MAX_BATCHES; batch++) {
     const rows = await db
       .select({ id: offerPhotos.id, files: offerPhotos.files })
       .from(offerPhotos)
-      .where(isNull(offerPhotos.offerId))
+      .where(and(isNull(offerPhotos.offerId), last ? gt(offerPhotos.id, last) : undefined))
       .orderBy(asc(offerPhotos.id))
       .limit(RELEASED_BATCH);
     const done: string[] = [];
-    let error: unknown = null;
     for (const { id, files } of rows) {
       try {
         for (const { width } of files) await storage.delete(photoFileName(id, width));
@@ -43,12 +46,11 @@ export async function deleteReleasedPhotos(
     }
     if (done.length > 0) await db.delete(offerPhotos).where(inArray(offerPhotos.id, done));
     deleted += done.length;
-    if (error) {
-      log.error({ err: error, left: rows.length - done.length }, "falha ao apagar fotos retiradas");
-      break;
-    }
+    left += rows.length - done.length;
+    last = rows.at(-1)?.id;
     if (rows.length < RELEASED_BATCH) break;
   }
+  if (left > 0) log.error({ err: error, left }, "falha ao apagar fotos retiradas");
   if (deleted > 0) log.info({ deleted }, "fotos retiradas apagadas");
   return deleted;
 }

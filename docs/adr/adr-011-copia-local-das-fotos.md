@@ -84,7 +84,7 @@ A vitrine passa a pedir a **Imobiliária Aberta v0.11.0 ou superior** (feed 2.1)
 | Da foto: `404`, tipo, tamanho ou dimensões erradas, redirecionamento, endereço recusado | Só a foto: 1, 5 e 15 minutos |
 | Do site: rede, prazo, `429`, `5xx` | Todas as fotos do site: 1 minuto, dobrando até 1 hora, ou o `Retry-After`, se for maior. A tentativa seguinte começa por outra foto |
 
-Toda falha conta uma tentativa da foto. Na quarta, a vitrine **desiste** dela por ora e registra o aviso. A foto que desistiu volta à fila sempre que uma leitura completa do site termina bem: é o sinal de que ele está no ar.
+Toda falha conta uma tentativa da foto. Na quarta, a vitrine **desiste** dela por ora e registra o aviso. A foto que desistiu volta à fila sempre que uma leitura completa do site termina bem: é o sinal de que ele está no ar. Numa oferta que ainda não estreou, ela espera o desfecho das outras fotos, para a estreia não ser adiada sem fim.
 
 ### 5. Quando a oferta aparece
 

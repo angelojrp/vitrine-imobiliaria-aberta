@@ -215,7 +215,7 @@ Na entrega, a consulta da página traz as fotos `copied`, `src/views/photos.ts` 
 | --- | --- |
 | Da foto: `4xx`, tipo, tamanho, dimensões, redirecionamento, endereço recusado | Só a foto: 1, 5 e 15 minutos; na quarta, desiste até a próxima passada completa |
 | Do site: rede, prazo, `429`, `5xx` | Todas as fotos do site: 1 minuto, dobrando até 1 hora, ou o `Retry-After` |
-| Falta de espaço, erro ao gravar ou encerramento do worker | Nada: não conta tentativa |
+| Falta de espaço, erro ao gravar ou encerramento do worker | Nada: não conta tentativa. Se a subpasta da foto não aceita gravação, a foto espera 15 minutos |
 
 **Conferência** *(#81)*: ao iniciar e a cada 24 h, o worker apaga o arquivo sem linha (ou a sobra de gravação) com mais de 1 hora, e devolve à fila a foto `copied` sem arquivo. A oferta que ficou sem nenhuma foto é ocultada até a nova cópia; se só uma versão sumiu, a foto continua no ar. Ela corre fora do ciclo, uma subpasta por vez.
 
@@ -301,9 +301,9 @@ Os sites se conectam pelo **protocolo de marketplace v1** da Imobiliária Aberta
 | Aprovar | `sites:approve` | `pending` | `approved` | As ofertas passam a aparecer |
 | Recusar | `sites:approve` | `pending` | `rejected` | Para a leitura e revoga a chave |
 | Suspender | `sites:suspend` | `approved` | `suspended` | Esconde as ofertas; a chave segue valendo |
-| Reativar | `sites:suspend` | `suspended` | `approved` | Agenda leitura imediata |
+| Reativar | `sites:suspend` | `suspended` | `approved` | Agenda leitura imediata e limpa as esperas do feed e das fotos |
 | Encerrar | `sites:end` | ativo | `ended` | Para a leitura e revoga a chave |
-| Ler agora | `sites:read_now` | ativo | — | Agenda `next_read_at`; recusa se a concessão está em vigor |
+| Ler agora | `sites:read_now` | ativo | — | Agenda `next_read_at` e limpa as esperas do feed e das fotos; recusa se a concessão está em vigor |
 | Remover | `sites:delete` | `rejected` ou `ended` | — | Apaga o registro, com confirmação e sem revogação pendente |
 
 - A ação trava a linha, confere o estado e audita na **mesma transação**. Estado errado responde `409`.

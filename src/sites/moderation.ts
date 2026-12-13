@@ -27,6 +27,9 @@ export class SiteError extends Error {
   }
 }
 
+/** Sem as esperas depois de uma falha, a do feed e a das fotos (ADR-011, item 4). */
+const NO_WAIT = { retryAt: null, photosRetryAt: null, photosFailures: 0 };
+
 /** Quem pede a ação: uma conta do painel (com o IP) ou o CLI. */
 export type SiteRequester = Extract<Actor, { kind: "account" } | { kind: "cli" }>;
 
@@ -143,7 +146,7 @@ export async function changeStatus(
               revocationFailedAt: null,
             }
           : {}),
-        ...(action === "reactivate" ? { nextReadAt: now, retryAt: null } : {}),
+        ...(action === "reactivate" ? { nextReadAt: now, ...NO_WAIT } : {}),
       })
       .where(eq(siteConnections.id, site.id));
     const offersRemoved = closing ? await retireAllSiteOffers(tx, site.id, now) : 0;
@@ -173,7 +176,7 @@ export async function changeStatus(
 
 /**
  * Ler agora: agenda a leitura para já (o worker a faz no próximo ciclo, #5) e limpa a
- * espera depois de uma falha. Respeita a concessão: um site que está sendo lido não é agendado de novo.
+ * espera depois de uma falha, do feed e das fotos. Respeita a concessão: um site que está sendo lido não é agendado de novo.
  */
 export async function requestReadNow(
   db: Db,
@@ -190,7 +193,7 @@ export async function requestReadNow(
     }
     await tx
       .update(siteConnections)
-      .set({ nextReadAt: now, retryAt: null, updatedAt: now })
+      .set({ nextReadAt: now, ...NO_WAIT, updatedAt: now })
       .where(eq(siteConnections.id, site.id));
     await recordAudit(tx, {
       actor: requester,
