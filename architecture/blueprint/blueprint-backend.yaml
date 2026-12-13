@@ -51,13 +51,13 @@ project_structure:
     - "src/views/ — page.ts, home.ts, offer.ts (offer e gone, #7), search.ts (search e OfferCard, #6) e connect.ts (connect, redirect e result, #33): tipos e montadores dos modelos de visão (API do tema); panel.ts e panel-engine.ts (#4) e panel-sites.ts (#34): modelos de visão e motor Liquid do painel, fora da API do tema"
     - "src/theme/ — engine.ts (motor Liquid público), identity.ts (theme.json), api.ts (versão da API do tema), filters.ts, static-files.ts, presentation.ts (/tema.css e SiteView), contrast.ts (WCAG) e derived.ts (derivadas de cor do tema padrão e pares de contraste, #55)"
     - "src/security/ — headers.ts (cabeçalhos e CSP por hook, PUBLIC_CSP, PANEL_CSP e STATIC_CSP) e csrf.ts (token HMAC do formulário, HKDF vitrine/csrf/v1) (#4)"
-    - "src/routes/ — public/home.ts (GET /), public/health.ts (GET /healthz), public/theme.ts (GET /tema.css, /tema/* e /assets/*), public/photos.ts (GET /fotos/<uuid>-<largura>.jpg, #80), public/connections.ts (documentos do protocolo, /conectar e /conectar/retorno, #33) e public/legal.ts (/privacidade e /termo-de-adesao, #33), public/offer.ts (GET /imovel/:slug, #7), public/connection-status.ts (GET /api/conexoes/status, #34), public/connection-notices.ts (POST /api/conexoes/avisos, #95); panel/ (#4): index.ts (formbody e limite por IP), context.ts, auth.ts (entrar, código, sair e ativar), home.ts, accounts.ts, audit.ts e sites.ts (moderação, #34); demais rotas públicas nas issues seguintes"
+    - "src/routes/ — public/home.ts (GET /), public/health.ts (GET /healthz), public/theme.ts (GET /tema.css, /tema/* e /assets/*), public/photos.ts (GET /fotos/<uuid>-<largura>.jpg, #80), public/connections.ts (documentos do protocolo, /conectar e /conectar/retorno, #33) e public/legal.ts (/privacidade e /termo-de-adesao, #33), public/offer.ts (GET /imovel/:slug, #7), public/connection-status.ts (GET /api/conexoes/status, #34), public/connection-notices.ts (POST /api/conexoes/avisos, #95); panel/ (#4): index.ts (formbody e limite por IP), context.ts, auth.ts (entrar, código, sair e ativar no modo local; o código e o sair valem nos dois modos), oidc.ts (entrada, retorno, cadastro do código e ativação no modo oidc, #32), home.ts, accounts.ts, audit.ts e sites.ts (moderação, #34); demais rotas públicas nas issues seguintes"
     - "src/crypto/ — keyring.ts (#33): cifragem v1 com as chaves mestras, subchave HKDF por finalidade, SHA-256, token aleatório e comparação em tempo constante; a rotação (reencrypt-keys) continua planned, sem issue definida"
     - "src/net/ — addresses.ts (endereços bloqueados, net.BlockList por família) e safe-fetch.ts (undici Agent com lookup conferido, sem redirecionamento, prazo e limite de bytes; adaptador customFetch do openid-client) (#33); site-url.ts (regra única do esquema dos sites: https, ou http de host local no modo local, e as fontes da CSP) (#103)"
     - "src/feed/ — contract.ts (#44, #75): contrato do feed v2 em TypeBox (página com nextCursor, erro do 400, busca por ids (#94), oferta, fotos, url no domínio do site, limite por oferta, hash do payload); read.ts (#44, #5, #75): reivindicação por id (CLI) e em lote (fila, claimDueSites), a passada completa de um site, página a página, e serveClaimed, que escolhe entre a passada e os avisos; notices.ts (#94): busca por ids e atendimento dos avisos de mudança, sozinhos ou entre duas páginas; session.ts (#94): SiteSession, por onde passa todo pedido ao feed (espaçamento, renovação da concessão, chave, 401, 429 e encerramento do worker); stop.ts (#94): o que se grava quando a leitura para antes do fim; tally.ts (#75): contagens e avisos da leitura, para o resultado e o histórico"
     - "src/connections/ — conexão pelo protocolo de marketplace v1 (ADR-008, #33): documents.ts (documento do cliente, descoberta e disponibilidade), site-origin.ts, installation.ts (metadados da instalação e recusas), oauth.ts (openid-client: autorização, troca do código e revogação), requests.ts (pedidos de conexão), store.ts (gravação e reconexão), flow.ts (início e retorno), messages.ts, status.ts (conexão pelo connection_token, status informado à instalação, #34, e limite por token) e change-notice.ts (#95): corpo do aviso de mudança no esquema change-notice-v1"
     - "src/sites/ — states.ts (estados lidos, fechados e que exibem ofertas; rótulos e textos padrão do status), moderation.ts (aprovar, recusar, suspender, reativar, encerrar, ler agora, remover e as consultas do painel) e revocation.ts (revogação na instalação e retentativas do worker) (#34); reads.ts (histórico de leituras site_reads, #5); lease.ts (#75): concessão de leitura do site (conferir, renovar e liberar); notices.ts (#94): gravações de change_notices (enqueueNotice, pendentes, resultado, falha e descarte)"
-    - "src/auth/ — (#4) password.ts (scrypt), totp.ts (RFC 6238 e base32), qr.ts (QR em SVG), sessions.ts, throttle.ts (espera por conta), login.ts (entrada em duas etapas) e accounts.ts (contas, ativação, bloqueio, papel e redefinição)"
+    - "src/auth/ — (#4) password.ts (scrypt), totp.ts (RFC 6238 e base32), qr.ts (QR em SVG), sessions.ts, throttle.ts (espera por conta), login.ts (entrada em duas etapas) e accounts.ts (contas, ativação, bloqueio, papel e redefinição); modo oidc (#32): oidc-client.ts (descoberta, pedido de autorização e conferência do ID token, com openid-client), oidc-transaction.ts (cookie assinado com state, nonce e PKCE) e oidc-login.ts (conta pelo emissor e sub, papel pelo claim, vínculo, sessão e cadastro do TOTP)"
     - "src/authz/ — (#4) permissions.ts (mapa de papéis e permissões) e guard.ts (hook da raiz que nega por padrão, Origin e CSRF, e a lista de rotas do painel para o teste)"
     - "src/terms/ — termo de adesão (ADR-012, #82): store.ts (rascunho, publicação, versões e CurrentTerms, o termo em vigor), markdown.ts (Markdown restrito para HTML escapado e campos por preencher) e model.ts (o modelo de docs/modelos/ como ponto de partida)"
     - "src/cities/ — publication.ts (#131, ADR-013): modo de publicação, municípios liberados e limite de referência, com trava, auditoria e revisão na mesma transação"
@@ -83,7 +83,7 @@ project_structure:
 # ─────────────────────────────────────────────────────────────────────────────
 
 config:
-  status: planned # #3 lê DATABASE_URL, PUBLIC_URL, PORT, LOG_LEVEL, THEME_DIR e SEARCH_TEXT_ENABLED; a #33, FEED_KEYS(_FILE), FEED_KEY_ACTIVE, FEED_ALLOW_PRIVATE, CONNECTION_APPROVAL, MARKETPLACE_* e TRUST_PROXY; a #4, AUTH_MODE (só local) e AUDIT_RETENTION_DAYS; a #44, FEED_TIMEOUT, FEED_MAX_RESPONSE_BYTES e FEED_MAX_OFFER_BYTES; a #5, FEED_READ_INTERVAL, FEED_CONCURRENCY, SITE_STALE_AFTER, SITE_STALE_RETIRE_AFTER, TOMBSTONE_RETENTION_DAYS e READ_LOG_RETENTION_DAYS; a #6, AVAILABILITY_MAX_AGE; a #8, ROBOTS_DISALLOW_ALL; a #118, MEDIA_DIR, PHOTOS_MAX_PER_OFFER e PHOTOS_MAX_BYTES; as demais entram com cada issue
+  status: planned # #3 lê DATABASE_URL, PUBLIC_URL, PORT, LOG_LEVEL, THEME_DIR e SEARCH_TEXT_ENABLED; a #33, FEED_KEYS(_FILE), FEED_KEY_ACTIVE, FEED_ALLOW_PRIVATE, CONNECTION_APPROVAL, MARKETPLACE_* e TRUST_PROXY; a #4, AUTH_MODE e AUDIT_RETENTION_DAYS; a #32, OIDC_*; a #44, FEED_TIMEOUT, FEED_MAX_RESPONSE_BYTES e FEED_MAX_OFFER_BYTES; a #5, FEED_READ_INTERVAL, FEED_CONCURRENCY, SITE_STALE_AFTER, SITE_STALE_RETIRE_AFTER, TOMBSTONE_RETENTION_DAYS e READ_LOG_RETENTION_DAYS; a #6, AVAILABILITY_MAX_AGE; a #8, ROBOTS_DISALLOW_ALL; a #118, MEDIA_DIR, PHOTOS_MAX_PER_OFFER e PHOTOS_MAX_BYTES; as demais entram com cada issue
   source: "Só variáveis de ambiente, validadas por um schema TypeBox em src/config.ts, e o THEME_DIR. Nada de configuração no banco: o painel gerencia só sites, contas, o termo de adesão, que é conteúdo com histórico (ADR-012), e a publicação por município, que é moderação com auditoria (ADR-013)."
   variables:
     DATABASE_URL: "obrigatória"
@@ -109,13 +109,13 @@ config:
     READ_LOG_RETENTION_DAYS: "padrão 30; de 1 a 3650"
     AUDIT_RETENTION_DAYS: "padrão 365; de 1 a 3650"
     TRUST_PROXY: "padrão vazio; endereços IP ou faixas CIDR do proxy confiável, separados por vírgula (trustProxy do Fastify; o limite por IP de /conectar depende dele)"
-    AUTH_MODE: "local (padrão) ou oidc (ADR-007); até a #32, oidc impede a inicialização com mensagem própria"
-    OIDC_ISSUER: "obrigatória com AUTH_MODE=oidc; https:// em produção"
+    AUTH_MODE: "local (padrão) ou oidc (ADR-007). As OIDC_* só são conferidas no modo oidc: um provedor mal configurado não impede a volta ao local"
+    OIDC_ISSUER: "obrigatória com AUTH_MODE=oidc; https:// (http:// só em host local, com PUBLIC_URL também local), sem query nem /.well-known/. Precisa ser igual ao issuer da descoberta: emissor de vários inquilinos é recusado"
     OIDC_CLIENT_ID: "obrigatória com AUTH_MODE=oidc"
-    OIDC_CLIENT_SECRET_FILE: "obrigatória com AUTH_MODE=oidc (ou OIDC_CLIENT_SECRET)"
-    OIDC_SCOPES: "padrão openid email profile"
-    OIDC_LABEL: "texto do botão de entrada"
-    OIDC_ROLE_CLAIM: "opcional; caminho do claim de papéis (ex.: groups, realm_access.roles)"
+    OIDC_CLIENT_SECRET_FILE: "obrigatória com AUTH_MODE=oidc (ou OIDC_CLIENT_SECRET, nunca as duas); a quebra de linha do fim do arquivo é ignorada"
+    OIDC_SCOPES: "padrão openid email profile; precisa ter openid"
+    OIDC_LABEL: "texto do botão de entrada, até 80 caracteres; padrão Entrar com o provedor de identidade. Na ativação, 'Entrar com X' vira 'Vincular com X'"
+    OIDC_ROLE_CLAIM: "opcional; nome ou caminho do claim de papéis no ID token (ex.: groups, realm_access.roles), com um texto ou uma lista de textos"
     OIDC_ROLE_ADMIN: "valor do claim que vira admin (obrigatória com OIDC_ROLE_CLAIM)"
     OIDC_ROLE_OPERATOR: "valor do claim que vira operator (obrigatória com OIDC_ROLE_CLAIM)"
     OIDC_ALLOWED_DOMAIN: "opcional; exige o claim hd (Google Workspace)"
@@ -231,13 +231,14 @@ database:
       columns:
         - "id uuid, username (único; CHECK ^[a-z0-9][a-z0-9._-]{2,63}$, gravado em minúsculas), display_name (CHECK 1 a 100 caracteres), role (CHECK admin | operator), status (CHECK pending | active | blocked)"
         - "password_hash (scrypt$N$r$p$sal$hash, sal e hash em base64url; null até a ativação e no modo oidc), totp_secret_ciphertext (formato v1, AAD account:<id>), totp_last_step (último passo aceito), activated_at (null até a ativação e depois de redefinir o acesso)"
-        - "CHECK: status active exige password_hash, totp_secret_ciphertext e activated_at"
-        - "(planned: #32) oidc_issuer, oidc_subject (únicos em conjunto; null no modo local), role_source (panel | claim) (ADR-007)"
+        - "oidc_issuer, oidc_subject (#32, ADR-007): únicos em conjunto, os dois nulos ou os dois preenchidos, sub de 1 a 255 caracteres; role_source (CHECK panel | claim)"
+        - "CHECK: status active exige activated_at e, além dele, o vínculo com o provedor ou password_hash e totp_secret_ciphertext"
         - "failed_attempts, retry_after, last_login_at, created_at, updated_at"
     sessions:
       columns:
-        - "token_hash (SHA-256 em hexadecimal, chave primária), account_id (cascade), stage (CHECK totp | active), created_at, last_seen_at, expires_at"
-        - "stage totp: senha conferida, código pendente; vale 5 minutos e não dá acesso. stage active: expires_at = entrada + 12 h; o limite de 1 h sem uso é conferido por last_seen_at"
+        - "token_hash (SHA-256 em hexadecimal, chave primária), account_id (cascade), stage (CHECK totp | totp_setup | active), totp_secret_ciphertext (só e sempre em totp_setup), created_at, last_seen_at, expires_at"
+        - "stage totp_setup (#32): provedor conferido, código por cadastrar; guarda o segredo ainda não confirmado (cifrado, AAD account:<id>), vale 15 minutos e não dá acesso."
+        - "stage totp: senha ou provedor conferido, código pendente; vale 5 minutos e não dá acesso. stage active: expires_at = entrada + 12 h; o limite de 1 h sem uso é conferido por last_seen_at"
       indexes: ["account_id (encerrar as sessões da conta)", "expires_at (limpeza)"]
     activation_tokens:
       columns: ["token_hash (SHA-256, chave primária), account_id (cascade), created_by (conta do admin; null quando veio do CLI), created_at, expires_at (24 h), used_at"]
@@ -530,9 +531,9 @@ sites:
     - "Nenhuma tela traz a chave, a chave cifrada nem o hash do connection_token."
 
 auth:
-  status: implemented # #4, modo local; o modo oidc (abaixo) entra na #32
+  status: implemented # #4, modo local; #32, modo oidc (abaixo)
   module: src/auth/
-  routes: "GET/POST /painel/entrar (senha, modo local), POST /painel/entrar/codigo (TOTP), POST /painel/sair, GET/POST /painel/ativar/:token e POST /painel/ativar/:token/codigo; modo oidc: GET /painel/oidc/iniciar e GET /painel/oidc/retorno (ADR-007, #32)"
+  routes: "GET/POST /painel/entrar (senha, modo local), POST /painel/entrar/codigo (TOTP), POST /painel/sair, GET/POST /painel/ativar/:token e POST /painel/ativar/:token/codigo; modo oidc (ADR-007, #32): GET /painel/entrar (botão), GET /painel/oidc/iniciar, GET /painel/oidc/retorno, GET/POST /painel/entrar/codigo e GET/POST /painel/entrar/cadastrar-codigo (só com OIDC_MFA=totp) e GET/POST /painel/ativar/:token (só sem OIDC_ROLE_CLAIM)"
   rules:
     - "scrypt (N=2^15, r=8, p=1) com sal de 16 bytes e parâmetros no hash; comparação com timingSafeEqual; senha de 12 a 128 caracteres (ADR-002). Hash com parâmetros mais fracos é refeito na entrada."
     - "TOTP RFC 6238 (SHA-1, 6 dígitos, 30 s, ±1 passo), segredo de 20 bytes cifrado (AAD account:<id>), recusa de passo igual ou anterior ao último aceito; o passo é gravado com UPDATE condicional, então dois envios do mesmo código não entram os dois."
@@ -545,21 +546,24 @@ auth:
     - "A tela de entrada põe um cookie __Host-vitrine-entrada (15 min) que dá o vínculo do CSRF antes de haver sessão."
     - "CLI: create-admin <usuario> e reset-access <usuario> imprimem só o link de ativação no stdout e entram na auditoria com ator cli. reset-access vale para qualquer conta e a desbloqueia; pelo painel, redefinir não vale para a própria conta nem para conta bloqueada."
   oidc: # ADR-007
-    status: planned # #32
+    status: implemented # #32
     rules:
       - "AUTH_MODE escolhido na instalação; modos exclusivos: no oidc não há rota de senha, no local não há rotas /painel/oidc/*."
-      - "Authorization code flow com PKCE S256, state e nonce, pelo servidor, com openid-client; descoberta pelo emissor; nenhum script do IdP na página."
-      - "state, nonce e verificador PKCE num cookie HMAC (HKDF, info vitrine/oidc/v1), SameSite=Lax, 10 minutos."
-      - "O retorno grava a sessão e responde com página que navega para /painel, não com 302 (o cookie SameSite=Strict não acompanha a cadeia vinda do IdP)."
-      - "Conta identificada por oidc_issuer + oidc_subject, nunca por e-mail; a vitrine não guarda o e-mail."
-      - "Com OIDC_ROLE_CLAIM: conta criada no primeiro login só se o claim mapear para admin ou operator (os dois: admin; nenhum: recusa auditada); papel sincronizado a cada login; o painel não muda o papel, mas o bloqueio da vitrine prevalece."
-      - "Sem OIDC_ROLE_CLAIM: conta criada pelo admin; o link de ativação vincula o IdP; sub desconhecido é recusado e auditado."
-      - "OIDC_ALLOWED_DOMAIN: token sem hd igual ao domínio é recusado."
-      - "OIDC_MFA=totp (padrão): TOTP da vitrine depois do IdP; OIDC_MFA=idp: sem TOTP, com aviso no log de inicialização."
+      - "Authorization code flow com PKCE S256, state e nonce, pelo servidor, com openid-client; descoberta pelo emissor, guardada em memória por 1 hora; nenhum script do IdP na página."
+      - "O openid-client confere emissor, público, validade e nonce; a assinatura do ID token só é conferida com enableNonRepudiationChecks, que fica ligado. Autenticação no token endpoint por client_secret_post quando o IdP a anuncia; senão, client_secret_basic."
+      - "state, nonce e verificador PKCE num cookie HMAC (HKDF, info vitrine/oidc/v1), SameSite=Lax, 10 minutos (__Host-vitrine-oidc), de uso único. Na ativação, leva o hash do link."
+      - "O retorno grava a sessão e responde com página que navega para /painel, não com 302 (o cookie SameSite=Strict não acompanha a cadeia vinda do IdP). O POST da ativação também sai por página de passagem, por causa do form-action 'self' da CSP."
+      - "Conta identificada por oidc_issuer + oidc_subject, nunca por e-mail; a vitrine não guarda o e-mail (um name ou preferred_username com @ é ignorado). O usuário da conta nova sai de preferred_username e, se já existir, ganha um sufixo: nunca entra na conta existente."
+      - "Com OIDC_ROLE_CLAIM: conta criada no primeiro login só se o claim mapear para admin ou operator (os dois: admin; nenhum: recusa auditada); papel sincronizado a cada login; o painel não muda o papel, mas o bloqueio da vitrine prevalece. Mudar ou perder o papel encerra as sessões abertas da conta. Conta nova pelo painel e link de ativação não existem neste modo."
+      - "Com OIDC_ROLE_CLAIM, redefinir o acesso (painel ou reset-access) apaga o TOTP e encerra as sessões, sem link: a pessoa cadastra o código na entrada seguinte."
+      - "Sem OIDC_ROLE_CLAIM: conta criada pelo admin; o link de ativação vincula o IdP; sub desconhecido é recusado e auditado. Uma pessoa não se vincula a duas contas. Redefinir o acesso desfaz o vínculo e gera outro link; feito no modo local (emergência), mantém o vínculo."
+      - "OIDC_ALLOWED_DOMAIN: token sem hd igual ao domínio é recusado, na entrada e na ativação."
+      - "OIDC_MFA=totp (padrão): TOTP da vitrine depois do IdP, cadastrado na primeira entrada (ou na seguinte, para a conta que ainda não tem); OIDC_MFA=idp: sem TOTP, com aviso no log de inicialização."
       - "Sair encerra só a sessão da vitrine."
-      - "create-admin recusado com OIDC_ROLE_CLAIM; emergência: AUTH_MODE=local, reiniciar e reset-access."
-      - "Erros de IdP mostram mensagem genérica; o log registra o motivo sem tokens nem segredo do cliente."
-      - "Descoberta e troca do código por cliente HTTP próprio, sem o bloqueio de endereços privados da leitura dos feeds (o emissor é configurado pelo operador); https obrigatório em produção."
+      - "create-admin recusado com OIDC_ROLE_CLAIM; emergência: AUTH_MODE=local, reiniciar e reset-access. A senha criada na emergência é apagada na primeira entrada pelo provedor."
+      - "Trocar de modo não encerra as sessões abertas, que duram até 12 horas."
+      - "Erros de IdP mostram mensagem genérica; o log registra o motivo (código da biblioteca, erro OAuth ou nome do claim) sem tokens nem segredo do cliente. As recusas vão para a auditoria como auth.login_failed, com stage oidc, o motivo e, quando conhecidos, o emissor e o sub."
+      - "Descoberta, JWKS e troca do código por uma instância própria do cliente de src/net/ (sem redirecionamento, com prazo e limite de bytes), sem o bloqueio de endereços privados da leitura dos feeds (o emissor é configurado pelo operador); https obrigatório em produção."
 
 authorization:
   status: implemented # #4
@@ -582,9 +586,9 @@ audit:
   status: implemented # #4; as ações de moderação de sites com a #34; o encerramento pelo 401 do feed com a #5
   module: src/audit/
   rules:
-    - "Ações auditadas: entrada, falha de entrada, entrada recusada pela espera, saída, criação, ativação, bloqueio, desbloqueio, mudança de papel e redefinição de contas; conexão e reconexão (#4); aprovação, recusa, suspensão, reativação, encerramento, revogação, revogação sem sucesso, leitura imediata e remoção de sites (#34); encerramento pelo 401 do feed (site.ended_by_feed, #5); rascunho salvo e publicação do termo de adesão (#82), sem o texto, só o tamanho ou a versão; município liberado e fechado, modo e limite alterados (#131). A conexão e a reconexão registram a versão do termo aceita. Os identificadores ficam em AUDIT_ACTIONS (auth.*, account.*, site.*, terms.*, city.*, publication.*), com o rótulo em português."
+    - "Ações auditadas: entrada, falha de entrada, entrada recusada pela espera, saída, criação, ativação, bloqueio, desbloqueio, mudança de papel, redefinição e cadastro do código de contas (#32); conexão e reconexão (#4); aprovação, recusa, suspensão, reativação, encerramento, revogação, revogação sem sucesso, leitura imediata e remoção de sites (#34); encerramento pelo 401 do feed (site.ended_by_feed, #5); rascunho salvo e publicação do termo de adesão (#82), sem o texto, só o tamanho ou a versão; município liberado e fechado, modo e limite alterados (#131). A conexão e a reconexão registram a versão do termo aceita. Os identificadores ficam em AUDIT_ACTIONS (auth.*, account.*, site.*, terms.*, city.*, publication.*), com o rótulo em português."
     - "Eventos sem conta (a conexão feita pelo corretor, o 401 do feed, as retentativas de revogação) entram com actor_kind system e sem IP."
-    - "Falha de entrada entra com actor_kind anonymous, o IP e, quando a conta existe, o alvo account; details traz só a etapa (password | totp) e o motivo. O usuário digitado não é gravado (pode ser uma senha colada no campo errado)."
+    - "Falha de entrada entra com actor_kind anonymous, o IP e, quando a conta existe, o alvo account; details traz a etapa (password | totp | oidc) e o motivo e, na etapa oidc, o emissor e o sub. A entrada pelo provedor também registra os dois (#32). O usuário digitado não é gravado (pode ser uma senha colada no campo errado)."
     - "A gravação acontece na mesma transação da ação, quando houver."
     - "details nunca guarda segredo: sem senha, código, token ou chave (no máximo key_last4); recordAudit recusa chaves de details com nome de segredo."
     - "Só audit:read consulta; a lista (/painel/auditoria) é paginada por chave (50 por página, ?antes=<id>) e filtrável por ator (conta, cli, system ou anonymous), ação e alvo (tipo e id)."
@@ -688,7 +692,7 @@ cli:
     reencrypt-keys: "recifra chaves do feed e segredos TOTP com FEED_KEY_ACTIVE"
     read-site: "read-site <id|origem> lê um site sob demanda (conexão pending, approved ou suspended), respeitando a concessão, audita site.read_requested com ator cli e imprime só o resumo (#44)"
     create-admin: "create-admin <usuario> cria um admin e imprime o link de ativação (ADR-002); recusado com OIDC_ROLE_CLAIM (ADR-007)"
-    reset-access: "reset-access <usuario> redefine o acesso, desbloqueia e imprime um link novo"
+    reset-access: "reset-access <usuario> redefine o acesso, desbloqueia e imprime um link novo; com OIDC_ROLE_CLAIM, apaga o código, sem link (ADR-007)"
     healthcheck: "healthcheck web|worker para o HEALTHCHECK do Compose"
   rules:
     - "Nenhum comando imprime segredo existente; só o que acabou de gerar (chave nova ou link de ativação)."
@@ -716,7 +720,7 @@ testing:
     - "Cifragem, SSRF, leitura do feed, cópia das fotos, autenticação e autorização têm meta de cobertura própria no CI (números na #3)."
     - "TOTP testado com os vetores da RFC 6238 (SHA-1, SHA-256 e SHA-512) e da RFC 4226."
     - "Painel (#4) testado com um navegador mínimo (test/helpers/panel-app.ts) e relógio controlado: criar, ativar e entrar; papel sem permissão (403) e visitante sem sessão (303); Origin e CSRF; espera por conta, limite por IP, repetição de código e auditoria das falhas; último admin; expiração da sessão; link e senha fora do log; e o teste que percorre as rotas do painel."
-    - "Modo oidc testado contra um IdP simulado: state, nonce e emissor errados, sub desconhecido, claim sem papel, hd errado e os dois valores de OIDC_MFA."
+    - "Modo oidc testado contra um IdP simulado (test/helpers/mock-idp.ts e test/oidc.test.ts, #32): state, nonce e emissor errados, sub desconhecido, claim sem papel, hd errado, assinatura forjada, entradas simultâneas, troca de modo com reset-access e os dois valores de OIDC_MFA."
     - "Conexão testada contra uma instalação simulada (servidor de autorização mínimo que segue a especificação v1): fluxo completo, reconexão com troca de chave, state ou iss errados, issuer diferente da origem, protocol_versions sem \"1\", endpoint fora da origem, invalid_grant e access_denied; http, redirecionamento e IP privado recusados (também por DNS) nas buscas à instalação."
     - "Dados de teste fictícios: domínios .test ou example.com, nomes e telefones inventados."
 

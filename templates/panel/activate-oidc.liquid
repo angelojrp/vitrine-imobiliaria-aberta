@@ -1,0 +1,12 @@
+{% layout "layout" %}
+{% block content %}
+<section class="panel-card">
+  <h1>Ativar a conta</h1>
+  <p>Conta <strong>{{ account.username }}</strong> ({{ account.displayName }}). Para ativá-la, entre no provedor de identidade com a conta que você vai usar no painel: só ela vai abrir esta conta.</p>
+  {% render "partials/error", message: form.error %}
+  <form action="{{ form.action }}" method="post" class="panel-form">
+    <input type="hidden" name="_csrf" value="{{ form.csrf }}">
+    <button type="submit">{{ form.label }}</button>
+  </form>
+</section>
+{% endblock %}

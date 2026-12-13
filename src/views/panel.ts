@@ -224,6 +224,8 @@ export interface AccountRowView {
   roleLabel: string;
   status: AccountStatus;
   statusLabel: string;
+  /** Vinculada a uma pessoa no provedor de identidade; mostrado só no modo oidc. */
+  linked: boolean;
   lastLoginAt: string | null;
   createdAt: string | null;
 }
@@ -238,6 +240,7 @@ export function accountRow(account: AccountSummary): AccountRowView {
     roleLabel: ROLE_LABELS[account.role],
     status: account.status,
     statusLabel: STATUS_LABELS[account.status],
+    linked: account.linked,
     lastLoginAt: formatDate(account.lastLoginAt),
     createdAt: formatDate(account.createdAt),
   };

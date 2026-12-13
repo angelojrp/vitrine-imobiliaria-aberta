@@ -2,7 +2,7 @@
 
 Guia prático para o código em `src/`, os templates do painel, as migrações e os testes. Fonte normativa: [`../blueprint/blueprint-backend.yaml`](../blueprint/blueprint-backend.yaml). Leia este handbook **antes** de codificar.
 
-> **Status:** o esqueleto (#3) criou os três processos, a configuração, o banco com as migrações iniciais (extensões, municípios do IBGE e batimento do worker), o motor Liquid, a página inicial e o `/healthz`. A #33 trouxe a cifragem (`src/crypto/`), o cliente seguro (`src/net/`) e a conexão dos sites pelo protocolo de marketplace v1 (`src/connections/`). A #4 trouxe o painel no modo `local`: contas, sessões, papéis, auditoria e a limpeza do painel (`src/auth/`, `src/authz/`, `src/audit/`, `src/housekeeping/` e `src/routes/panel/`). A #34 trouxe o status da conexão e a moderação dos sites no painel (`src/sites/`). A #44 trouxe a tabela de ofertas, o contrato do feed (`src/feed/`), a gravação, os marcadores e a visibilidade (`src/offers/`), a resolução do município e o comando `read-site`. A #5 trouxe a fila de leitura no worker (`src/queue/`), o `401`, o `429`, a espera crescente, o histórico `site_reads`, o site parado e a limpeza das ofertas. A #75 trocou o feed v1 pelo **v2**: a leitura completa por páginas (a *passada*), com retirada por marcação. A #94 trouxe a busca por ids e a fila de avisos de mudança (`change_notices`), e a #95, a rota que os recebe e os avisos no painel. A #82 trouxe o termo de adesão editado no painel (`src/terms/`). A #131 trouxe a publicação por município (`src/cities/`), ainda sem tela. As seções marcadas como *planned* descrevem as regras decididas; as issues seguintes preenchem os detalhes reais e mudam o status. O layout de `src/` está em `project_structure` do [blueprint de backend](../blueprint/blueprint-backend.yaml), e os comandos no [guia de desenvolvimento](../../docs/desenvolvimento.md).
+> **Status:** o esqueleto (#3) criou os três processos, a configuração, o banco com as migrações iniciais (extensões, municípios do IBGE e batimento do worker), o motor Liquid, a página inicial e o `/healthz`. A #33 trouxe a cifragem (`src/crypto/`), o cliente seguro (`src/net/`) e a conexão dos sites pelo protocolo de marketplace v1 (`src/connections/`). A #4 trouxe o painel no modo `local`: contas, sessões, papéis, auditoria e a limpeza do painel (`src/auth/`, `src/authz/`, `src/audit/`, `src/housekeeping/` e `src/routes/panel/`). A #34 trouxe o status da conexão e a moderação dos sites no painel (`src/sites/`). A #44 trouxe a tabela de ofertas, o contrato do feed (`src/feed/`), a gravação, os marcadores e a visibilidade (`src/offers/`), a resolução do município e o comando `read-site`. A #5 trouxe a fila de leitura no worker (`src/queue/`), o `401`, o `429`, a espera crescente, o histórico `site_reads`, o site parado e a limpeza das ofertas. A #75 trocou o feed v1 pelo **v2**: a leitura completa por páginas (a *passada*), com retirada por marcação. A #94 trouxe a busca por ids e a fila de avisos de mudança (`change_notices`), e a #95, a rota que os recebe e os avisos no painel. A #82 trouxe o termo de adesão editado no painel (`src/terms/`). A #131 trouxe a publicação por município (`src/cities/`), ainda sem tela. A #32 trouxe a entrada no painel pelo provedor de identidade (`src/auth/oidc-*.ts` e `src/routes/panel/oidc.ts`). As seções marcadas como *planned* descrevem as regras decididas; as issues seguintes preenchem os detalhes reais e mudam o status. O layout de `src/` está em `project_structure` do [blueprint de backend](../blueprint/blueprint-backend.yaml), e os comandos no [guia de desenvolvimento](../../docs/desenvolvimento.md).
 
 ---
 
@@ -409,7 +409,7 @@ Cada página monta um modelo de visão tipado em `src/views/`, com os campos do 
 
 ---
 
-## 7. Painel: autenticação, papéis e auditoria *(#4, modo `local`; `oidc` na #32)*
+## 7. Painel: autenticação, papéis e auditoria *(#4, modo `local`; #32, modo `oidc`)*
 
 ### Nova rota do painel
 
@@ -417,7 +417,7 @@ Cada página monta um modelo de visão tipado em `src/views/`, com os campos do 
 2. Declare **um** acesso em `config`:
    - `{ permission: "sites:approve" }`: sessão e a permissão no papel (o caso normal);
    - `{ authenticated: true }`: só a sessão, para telas de qualquer conta (o início do painel e sair);
-   - `{ public: true }`: sem sessão. Só entrar, código e ativar. A rota pública confere o próprio vínculo de CSRF.
+   - `{ public: true }`: sem sessão. Só entrar, código, ativar e a ida e volta do provedor (modo `oidc`). A rota pública confere o próprio vínculo de CSRF.
 3. Formulário: inclua `<input type="hidden" name="_csrf" value="{{ shell.csrf }}">`. A rota só aceita `POST` para mudar estado. O hook confere o `Origin` e o token antes do handler.
 4. Grave a ação com `recordAudit(tx, ...)` na mesma transação, sem segredos, com o identificador em `AUDIT_ACTIONS` (`src/audit/log.ts`).
 5. Teste: o papel com a permissão consegue, o papel sem ela recebe `403` e o visitante sem sessão recebe `303` para `/painel/entrar`. Acrescente a rota à lista do teste que percorre as rotas (`test/panel.test.ts`).
@@ -457,8 +457,16 @@ O `AUTH_MODE` só muda **como** a pessoa entra e **de onde** vem o papel. Permis
 | Conta nova | Admin cria, link de ativação | Sem claim: admin cria e o link vincula o IdP. Com claim: nasce no primeiro login com papel válido |
 | Emergência | `reset-access` | `AUTH_MODE=local`, reiniciar, `reset-access` |
 
+Onde mexer:
+
+- **`src/auth/oidc-client.ts`** fala com o provedor e devolve a identidade **já conferida**, ou um `OidcError` com um código curto. Os erros do `openid-client` carregam tokens e respostas: não os deixe sair daqui nem os registre com `{ err }`. A conferência da assinatura do ID token depende do `enableNonRepudiationChecks`, que a biblioteca não liga sozinha.
+- **`src/auth/oidc-login.ts`** decide a conta, o papel e a etapa da sessão, numa transação só. A recusa é um motivo (`OidcRefusal`), que vai para a auditoria; a tela mostra sempre a mesma mensagem.
+- **`src/routes/panel/oidc.ts`** traz as rotas, registradas no lugar das locais quando `ctx.oidc` existe. Rota que muda com o modo usa `panelAccess(ctx)`: `local`, `oidc_link` (vínculo pelo link) ou `oidc_claim` (conta e papel do provedor). As funções de `src/auth/accounts.ts` recebem esse valor em `access`.
+- **Cadastro do código:** sem TOTP, a sessão nasce em `totp_setup`, com o segredo cifrado na própria sessão. Ele só vai para a conta depois do primeiro código certo.
+- **Testes:** `test/oidc.test.ts`, com o provedor simulado de `test/helpers/mock-idp.ts`. `IdpBehavior` troca claims, assinatura e erros de um retorno.
+
 **Faça:** guarde `state`, `nonce` e o verificador PKCE no cookie HMAC `SameSite=Lax`; termine o retorno com uma página que navega para `/painel` (um `302` perde o cookie `SameSite=Strict`); trate a falta de papel no claim como recusa auditada.
-**Não faça:** casar conta por e-mail; carregar script do IdP na página; aceitar um cabeçalho de proxy como identidade; deixar a rota de senha ativa no modo `oidc`.
+**Não faça:** casar conta por e-mail; carregar script do IdP na página; aceitar um cabeçalho de proxy como identidade; deixar a rota de senha ativa no modo `oidc`; usar o nome de usuário do provedor para achar uma conta.
 
 ---
 

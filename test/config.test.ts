@@ -13,6 +13,14 @@ const base = {
   FEED_KEY_ACTIVE: "k1",
 };
 
+/** O mínimo do modo oidc (ADR-007). */
+const oidc = {
+  AUTH_MODE: "oidc",
+  OIDC_ISSUER: "https://idp.example.com/realms/vitrine",
+  OIDC_CLIENT_ID: "vitrine",
+  OIDC_CLIENT_SECRET: "segredo-ficticio",
+};
+
 function problemsOf(env: Record<string, string>): string[] {
   try {
     loadConfig(env);
@@ -50,6 +58,7 @@ describe("loadConfig", () => {
       marketplace: { name: null, regionStates: [], regionCities: [] },
       trustProxy: [],
       authMode: "local",
+      oidc: null,
       auditRetentionDays: 365,
       photos: { dir: path.resolve("media"), maxPerOffer: 20, maxBytes: 20 * 1024 ** 3 },
     });
@@ -94,12 +103,10 @@ describe("loadConfig", () => {
     );
   });
 
-  it("AUTH_MODE aceita só local; oidc entra na #32", () => {
+  it("AUTH_MODE aceita local e oidc, com local como padrão", () => {
     expect(loadConfig({ ...base, AUTH_MODE: "local" }).authMode).toBe("local");
-    expect(() => loadConfig({ ...base, AUTH_MODE: "oidc" })).toThrow(
-      /AUTH_MODE: o modo oidc ainda não está disponível/,
-    );
-    expect(() => loadConfig({ ...base, AUTH_MODE: "ldap" })).toThrow(/AUTH_MODE: use local/);
+    expect(loadConfig({ ...base, ...oidc }).authMode).toBe("oidc");
+    expect(problemsOf({ ...base, AUTH_MODE: "ldap" })).toEqual(["AUTH_MODE: use local ou oidc"]);
   });
 
   it("AVAILABILITY_MAX_AGE aceita de 1d a 365d, com padrão de 30 dias", () => {
@@ -315,6 +322,114 @@ describe("loadConfig", () => {
       expect(problemsOf({ ...base, TRUST_PROXY: value })).toEqual([
         "TRUST_PROXY: use endereços IP ou faixas CIDR separados por vírgula",
       ]);
+    }
+  });
+});
+
+describe("modo oidc (ADR-007)", () => {
+  const roles = {
+    OIDC_ROLE_CLAIM: "realm_access.roles",
+    OIDC_ROLE_ADMIN: "vitrine-admin",
+    OIDC_ROLE_OPERATOR: "vitrine-operador",
+  };
+
+  it("aplica os padrões e lê todas as variáveis", () => {
+    expect(loadConfig({ ...base, ...oidc }).oidc).toEqual({
+      issuer: oidc.OIDC_ISSUER,
+      clientId: "vitrine",
+      clientSecret: "segredo-ficticio",
+      scopes: "openid email profile",
+      label: "Entrar com o provedor de identidade",
+      roles: null,
+      allowedDomain: null,
+      mfa: "totp",
+    });
+    const full = loadConfig({
+      ...base,
+      ...oidc,
+      ...roles,
+      OIDC_SCOPES: "openid  groups",
+      OIDC_LABEL: "Entrar com Google",
+      OIDC_ALLOWED_DOMAIN: "Example.com",
+      OIDC_MFA: "idp",
+    }).oidc;
+    expect(full).toMatchObject({
+      scopes: "openid groups",
+      label: "Entrar com Google",
+      roles: { claim: "realm_access.roles", admin: "vitrine-admin", operator: "vitrine-operador" },
+      allowedDomain: "example.com",
+      mfa: "idp",
+    });
+  });
+
+  it("no modo local, as variáveis OIDC_* não são conferidas: a emergência não depende delas", () => {
+    const config = loadConfig({
+      ...base,
+      ...oidc,
+      AUTH_MODE: "local",
+      OIDC_ISSUER: "quebrado",
+      OIDC_CLIENT_SECRET_FILE: "/nao/existe",
+    });
+    expect(config.oidc).toBeNull();
+  });
+
+  it("diz quais variáveis faltam ou estão erradas, sem ecoar o valor", () => {
+    expect(problemsOf({ ...base, AUTH_MODE: "oidc" })).toEqual([
+      "OIDC_ISSUER: obrigatória com AUTH_MODE=oidc",
+      "OIDC_CLIENT_ID: obrigatória com AUTH_MODE=oidc",
+      "OIDC_CLIENT_SECRET_FILE: obrigatória com AUTH_MODE=oidc (ou OIDC_CLIENT_SECRET)",
+    ]);
+    const wrong: [Record<string, string>, RegExp][] = [
+      [{ OIDC_ISSUER: "idp" }, /^OIDC_ISSUER/],
+      [{ OIDC_ISSUER: "http://idp.test" }, /^OIDC_ISSUER: use uma URL https/],
+      [{ OIDC_ISSUER: "https://ana:x@idp.example.com" }, /^OIDC_ISSUER/],
+      [{ OIDC_ISSUER: "https://idp.example.com?x=1" }, /^OIDC_ISSUER: informe só o emissor/],
+      [
+        { OIDC_ISSUER: "https://idp.example.com/.well-known/openid-configuration" },
+        /^OIDC_ISSUER: informe só o emissor/,
+      ],
+      [{ OIDC_SCOPES: "email" }, /^OIDC_SCOPES/],
+      [{ OIDC_LABEL: "x".repeat(81) }, /^OIDC_LABEL/],
+      [{ OIDC_ALLOWED_DOMAIN: "https://example.com" }, /^OIDC_ALLOWED_DOMAIN/],
+      [{ OIDC_MFA: "nenhum" }, /^OIDC_MFA: use totp ou idp/],
+      [{ OIDC_ROLE_CLAIM: "groups", OIDC_ROLE_ADMIN: "a" }, /^OIDC_ROLE_OPERATOR: obrigatória/],
+      [{ OIDC_ROLE_CLAIM: "groups", OIDC_ROLE_OPERATOR: "a" }, /^OIDC_ROLE_ADMIN: obrigatória/],
+      [{ OIDC_ROLE_ADMIN: "a" }, /^OIDC_ROLE_CLAIM: obrigatória/],
+      [{ ...roles, OIDC_ROLE_OPERATOR: "vitrine-admin" }, /^OIDC_ROLE_OPERATOR: use um valor/],
+    ];
+    for (const [env, message] of wrong) {
+      const problems = problemsOf({ ...base, ...oidc, ...env });
+      expect(problems, JSON.stringify(env)).toHaveLength(1);
+      expect(problems[0]).toMatch(message);
+    }
+  });
+
+  it("o emissor http: só vale em host local, com a vitrine também local", () => {
+    const local = { ...base, ...oidc, PUBLIC_URL: "http://localhost:3000" };
+    expect(loadConfig({ ...local, OIDC_ISSUER: "http://idp.test:8080" }).oidc?.issuer).toBe(
+      "http://idp.test:8080",
+    );
+    expect(problemsOf({ ...local, OIDC_ISSUER: "http://idp.example.com" })).toHaveLength(1);
+  });
+
+  it("lê o segredo do arquivo, sem a quebra de linha do fim, e recusa as duas formas juntas", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "vitrine-oidc-"));
+    try {
+      const file = path.join(dir, "segredo");
+      const { OIDC_CLIENT_SECRET: _direct, ...byFile } = oidc;
+      const env = { ...base, ...byFile, OIDC_CLIENT_SECRET_FILE: file };
+      writeFileSync(file, "segredo do arquivo \n");
+      expect(loadConfig(env).oidc?.clientSecret).toBe("segredo do arquivo ");
+      writeFileSync(file, "\n");
+      expect(problemsOf(env)).toEqual(["OIDC_CLIENT_SECRET_FILE: o arquivo está vazio"]);
+      expect(problemsOf({ ...env, OIDC_CLIENT_SECRET: "x" })).toEqual([
+        "OIDC_CLIENT_SECRET: use OIDC_CLIENT_SECRET ou OIDC_CLIENT_SECRET_FILE",
+      ]);
+      expect(problemsOf({ ...env, OIDC_CLIENT_SECRET_FILE: path.join(dir, "outro") })).toEqual([
+        "OIDC_CLIENT_SECRET_FILE: não foi possível ler o arquivo",
+      ]);
+    } finally {
+      rmSync(dir, { recursive: true });
     }
   });
 });

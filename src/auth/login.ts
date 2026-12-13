@@ -106,14 +106,15 @@ export async function attemptPassword(
 }
 
 /**
- * Segunda etapa: confere o código. Na entrada, zera o contador de falhas, grava o passo
+ * Segunda etapa, nos dois modos: confere o código. Na entrada, zera o contador de falhas, grava o passo
  * aceito (o mesmo código não vale de novo), troca a sessão pendente por uma sessão nova
- * e audita.
+ * e audita. Com `oidc`, a etapa anterior foi o provedor: a auditoria leva o emissor e o
+ * `sub`, e a senha deixada por uma emergência em modo local é apagada (ADR-007).
  */
 export async function attemptCode(
   db: Db,
   keyring: Keyring,
-  input: { pending: LoadedSession; code: unknown; ip: string | null },
+  input: { pending: LoadedSession; code: unknown; ip: string | null; oidc?: boolean },
   now = new Date(),
 ): Promise<CodeResult> {
   const accountId = input.pending.account.id;
@@ -159,6 +160,7 @@ export async function attemptCode(
         retryAfter: null,
         lastLoginAt: now,
         updatedAt: now,
+        ...(input.oidc ? { passwordHash: null } : {}),
       })
       .where(
         and(
@@ -167,14 +169,16 @@ export async function attemptCode(
           or(isNull(accounts.totpLastStep), lt(accounts.totpLastStep, step)),
         ),
       )
-      .returning({ id: accounts.id });
-    if (accepted.length === 0) return null;
+      .returning({ issuer: accounts.oidcIssuer, subject: accounts.oidcSubject });
+    const [entered] = accepted;
+    if (!entered) return null;
     await deleteSession(tx, input.pending.tokenHash);
     const token = await createSession(tx, accountId, "active", now);
     await recordAudit(tx, {
       actor: { kind: "account", accountId, ip: input.ip },
       action: "auth.login",
       target: { type: "account", id: accountId },
+      ...(input.oidc ? { details: entered } : {}),
       at: now,
     });
     return token;

@@ -4,7 +4,7 @@
 <div class="table-wrap">
 <table>
   <thead>
-    <tr><th scope="col">Usuário</th><th scope="col">Nome</th><th scope="col">Papel</th><th scope="col">Estado</th><th scope="col">Última entrada</th></tr>
+    <tr><th scope="col">Usuário</th><th scope="col">Nome</th><th scope="col">Papel</th><th scope="col">Estado</th>{% if access != "local" %}<th scope="col">Provedor</th>{% endif %}<th scope="col">Última entrada</th></tr>
   </thead>
   <tbody>
     {%- for account in accounts %}
@@ -13,12 +13,19 @@
       <td>{{ account.displayName }}</td>
       <td>{{ account.roleLabel }}</td>
       <td>{{ account.statusLabel }}</td>
+      {%- if access != "local" %}
+      <td>{% if account.linked %}Vinculada{% else %}Não vinculada{% endif %}</td>
+      {%- endif %}
       <td>{% if account.lastLoginAt %}{{ account.lastLoginAt }}{% else %}—{% endif %}</td>
     </tr>
     {%- endfor %}
   </tbody>
 </table>
 </div>
+{%- if access == "oidc_claim" %}
+{% render "partials/error", message: form.error %}
+<p class="hint">As contas nascem na primeira entrada pelo provedor de identidade, com o papel que ele informar. Uma conta não vinculada é de antes desse modo e não entra: bloqueie-a se ninguém mais a usa.</p>
+{%- else %}
 <section class="panel-card">
   <h2>Nova conta</h2>
   <p class="hint">A conta nasce aguardando ativação. Você recebe um link de uso único, válido por 24 horas, para entregar à pessoa.</p>
@@ -38,4 +45,5 @@
     <button type="submit">Criar a conta</button>
   </form>
 </section>
+{%- endif %}
 {% endblock %}

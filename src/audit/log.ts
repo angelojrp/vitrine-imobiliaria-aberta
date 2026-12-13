@@ -19,6 +19,7 @@ export const AUDIT_ACTIONS = {
   "account.unblocked": "Conta desbloqueada",
   "account.role_changed": "Papel alterado",
   "account.access_reset": "Acesso redefinido",
+  "account.totp_registered": "Código de verificação cadastrado",
   "site.connected": "Site conectado",
   "site.reconnected": "Site reconectado",
   "site.approved": "Conexão aprovada",

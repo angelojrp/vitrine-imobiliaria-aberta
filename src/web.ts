@@ -49,10 +49,18 @@ async function main() {
       siteStaleAfterMs: config.retention.siteStaleAfterMs,
       availabilityMaxAgeMs: config.availabilityMaxAgeMs,
       photos: config.photos,
+      oidc: config.oidc
+        ? { config: config.oidc, fetch: createSafeFetch({ allowPrivate: true }) }
+        : null,
     },
   });
   app.addHook("onClose", async () => database.close());
   app.log.info({ authMode: config.authMode }, "modo de entrada no painel");
+  if (config.oidc?.mfa === "idp") {
+    app.log.warn(
+      "OIDC_MFA=idp: o painel não pede o código da vitrine; use só com um provedor que exige o segundo fator de todos",
+    );
+  }
   if (config.feedAllowPrivate) {
     app.log.warn(
       "FEED_ALLOW_PRIVATE=true: endereços privados e sites locais por http liberados (só avaliação e desenvolvimento)",
