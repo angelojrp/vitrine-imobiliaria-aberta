@@ -365,6 +365,27 @@ Num teste que só precisa da oferta no ar, chame `markPhotosCopied` (`test/helpe
 
 **Não faça:** `OFFSET`; uma consulta pública que não parta de `visibleOfferCondition`; interpolar texto do visitante em SQL (use parâmetros); aceitar na URL um valor que o schema não validou.
 
+### Busca por agentes de IA *(planned: #133, #134 e #88)*
+
+A vitrine responde a agentes de IA em `POST /mcp`, com a ferramenta `search_offers` ([ADR-012](../../docs/adr/adr-012-busca-por-agentes-de-ia.md)). O formato do pedido e da resposta é o do [contrato da busca](https://github.com/angelojrp/imobiliaria-aberta/blob/v0.12.0/docs/api/marketplace/agent-search/README.md) da Imobiliária Aberta: leia-o antes de codificar. As regras da vitrine estão em `agent_search` e `agent_visibility` do [blueprint](../blueprint/blueprint-backend.yaml).
+
+1. **Ligar:** `AGENT_SEARCH_ENABLED=true` declara `agents.search` no documento do cliente e abre a rota. Desligada, o padrão, a rota nem é registrada.
+2. **Selecionar:** toda consulta parte da regra única de `agent_visibility`, construída sobre `visibleOfferCondition`:
+
+```text
+regra das páginas públicas
+AND share_with_agents
+AND confirmed_at >= agora - 24 h
+AND o site é https e a url do anúncio está na origem dele (www. conta como outra origem)
+```
+
+3. **Responder:** monte cada campo à mão, a partir do `payload`. `site` é a `base_url` da conexão, `readAt` é o `confirmed_at` e `photo` é a cópia da vitrine.
+4. **Dizer o estado certo:** falha do banco é `unavailable`, nunca `empty`. Um site que autorizou agentes e está sem leitura completa há mais de 24 horas torna a resposta `partial`.
+5. **Conferir:** as respostas passam nos schemas publicados, guardados em `test/fixtures/marketplace-v1/`.
+
+**Faça:** reaproveite os limites em memória que já existem (`@fastify/rate-limit` e a janela de `src/connections/status.ts`); responda `429` com erro JSON-RPC.
+**Não faça:** chamar um site para responder a uma pergunta; guardar resultado em cache; registrar os filtros ou o `_meta`; procurar a localidade no título ou em `search_vector`; dizer na `message` qual site falta ou que há ofertas escondidas; acrescentar um campo que o contrato não tem.
+
 ### Modelos de visão
 
 Cada página monta um modelo de visão tipado em `src/views/`, com os campos do [catálogo do blueprint de tema](../blueprint/blueprint-tema.yaml). Esse catálogo é a **API do tema** ([ADR-006](../../docs/adr/adr-006-contrato-do-tema.md)): acrescentar um campo sobe o MINOR da API, e remover ou renomear sobe o MAJOR e exige versão maior da vitrine. Atualize o catálogo no mesmo PR.
@@ -431,6 +452,7 @@ O `AUTH_MODE` só muda **como** a pessoa entra e **de onde** vem o papel. Permis
 - Use o logger do Fastify (pino). Os caminhos redigidos estão no blueprint (`logging`).
 - Registre erros como `{ err }`: o serializador de `src/logger.ts` tira os parâmetros das consultas do Drizzle que falharam. Não ponha o erro do banco, a mensagem dele ou `params` em outro campo do log.
 - Nas rotas públicas, registre o método, o padrão da rota, o status e a duração. Não registre o IP do visitante nem a query string.
+- Em `/mcp` *(planned: #88)*, registre também o método do MCP, o `status`, a `coverage` e a quantidade de ofertas. Os filtros da busca vêm de uma conversa: não vão para o log em nenhum nível ([ADR-012](../../docs/adr/adr-012-busca-por-agentes-de-ia.md), item 7).
 - Nunca registre chave, senha, código, token, cookie ou o corpo cru de uma resposta do feed.
 
 ---
@@ -490,6 +512,14 @@ Use este checklist em todo PR que toque **autenticação, painel, chaves do feed
 - [ ] Só uma conexão `approved` exibe ofertas; `rejected` e `ended` revogam a chave e retiram as ofertas.
 - [ ] O endpoint de status é só leitura, tem limite e responde `401` a token desconhecido sem distinguir os casos.
 - [ ] Recusar e encerrar chamam a revogação fora da transação, mantêm a chave cifrada só enquanto a revogação está pendente e auditam o resultado.
+
+**Busca por agentes de IA ([ADR-012](../../docs/adr/adr-012-busca-por-agentes-de-ia.md), a partir da #133)**
+
+- [ ] Todo caminho até um agente usa a regra única de `agent_visibility`. Os testes cobrem a marca ausente, `false`, leitura com mais de 24 horas, site suspenso e `401`.
+- [ ] Com `AGENT_SEARCH_ENABLED=false`, o documento do cliente não muda e `/mcp` responde `404` (há teste).
+- [ ] A resposta é montada campo a campo: nenhuma chave, id interno, contato, descrição, situação da conexão ou pista de oferta escondida (há teste).
+- [ ] Os limites por IP e total respondem `429`, e um `Origin` de fora, `403`.
+- [ ] Os filtros, o corpo, o IP e o `_meta` não aparecem no log, inclusive em `debug` e nos erros (há teste).
 
 **Painel**
 

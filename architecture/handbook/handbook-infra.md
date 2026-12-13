@@ -55,12 +55,13 @@ Só o Compose lê estas: `POSTGRES_USER`, `POSTGRES_PASSWORD` (obrigatória), `P
 | Visibilidade e retenção | `SITE_STALE_AFTER`, `SITE_STALE_RETIRE_AFTER`, `AVAILABILITY_MAX_AGE`, `TOMBSTONE_RETENTION_DAYS`, `READ_LOG_RETENTION_DAYS`, `AUDIT_RETENTION_DAYS` |
 | Rede e SEO | `TRUST_PROXY`, `ROBOTS_DISALLOW_ALL`, `PORT` |
 | Fotos copiadas ([ADR-011](../../docs/adr/adr-011-copia-local-das-fotos.md)) | `MEDIA_DIR` (no Compose, `/media`), `PHOTOS_MAX_PER_OFFER`, `PHOTOS_MAX_BYTES` |
+| Busca por agentes de IA ([ADR-012](../../docs/adr/adr-012-busca-por-agentes-de-ia.md)) *(planned: #133 e #88)* | `AGENT_SEARCH_ENABLED` (padrão `false`), `AGENT_SEARCH_HOURLY_LIMIT` (padrão 1200) |
 | Autenticação ([ADR-007](../../docs/adr/adr-007-autenticacao-local-ou-oidc.md)) | `AUTH_MODE`; no modo `oidc`: `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET_FILE` (ou `OIDC_CLIENT_SECRET`), `OIDC_SCOPES`, `OIDC_LABEL`, `OIDC_ROLE_CLAIM`, `OIDC_ROLE_ADMIN`, `OIDC_ROLE_OPERATOR`, `OIDC_ALLOWED_DOMAIN`, `OIDC_MFA` |
 | Diagnóstico | `LOG_LEVEL` |
 
 **Faça:** gere a chave mestra com `node dist/cli.js generate-key` e guarde o backup dela longe do backup do banco; atrás de um proxy, ponha em `TRUST_PROXY` o endereço dele (no Compose com o perfil `proxy`, a faixa da rede do Compose), senão o limite por IP de `/conectar` vale para todos os visitantes juntos.
 
-**Não faça:** versionar o `.env`; usar `FEED_ALLOW_PRIVATE=true` fora do ambiente local e dos testes.
+**Não faça:** versionar o `.env`; usar `FEED_ALLOW_PRIVATE=true` fora do ambiente local e dos testes; ligar `AGENT_SEARCH_ENABLED` antes de a política de privacidade e o termo do tema falarem dos agentes de IA.
 
 ---
 
@@ -216,6 +217,7 @@ Use este checklist em todo PR que toque a imagem, o Compose, o CI, a publicaçã
 
 - [ ] Nenhum segredo no repositório, na imagem ou no log do CI. O `.env.example` só tem valores fictícios.
 - [ ] Nenhum arquivo de produção usa `CONNECTION_APPROVAL=auto` sem aviso no guia, e `/conectar`, `/api/conexoes/status` e `/api/conexoes/avisos` têm limite de pedidos no proxy ou na aplicação.
+- [ ] `AGENT_SEARCH_ENABLED` vem desligada no `.env.example` e no Compose, e o guia diz o que fazer antes de ligar ([ADR-012](../../docs/adr/adr-012-busca-por-agentes-de-ia.md)).
 - [ ] O segredo do cliente OIDC é lido por arquivo (`OIDC_CLIENT_SECRET_FILE`) nos exemplos de produção.
 - [ ] A imagem roda como usuário sem privilégios e só com dependências de execução.
 - [ ] A porta do banco não é publicada. A do `web` é publicada só em `127.0.0.1` sem o perfil `proxy`.
