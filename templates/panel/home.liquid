@@ -16,6 +16,11 @@
   <p><strong><a href="{{ links.pendingSites }}">{% if counters.pending == 1 %}1 conexão aguarda{% else %}{{ counters.pending }} conexões aguardam{% endif %} aprovação</a>.</strong> As ofertas só aparecem na vitrine depois da sua decisão.</p>
 </div>
 {%- endif %}
+{%- if photoSpace %}
+<div class="notice notice-warning" role="status">
+  <p><strong>{% if photoSpace.stopped == "limit" %}A cópia das fotos parou: o limite foi atingido.{% elsif photoSpace.stopped == "disk" %}A cópia das fotos parou: o disco tem menos de 2 GB livres.{% else %}As fotos estão perto do limite.{% endif %}</strong> Elas ocupam {{ photoSpace.used }} de {{ photoSpace.max }} (<code>PHOTOS_MAX_BYTES</code>).{% if photoSpace.stopped %} O que está no ar continua, mas as ofertas novas com foto esperam.{% endif %}</p>
+</div>
+{%- endif %}
 <section class="worker-strip {% if worker.healthy %}worker-ok{% else %}worker-warn{% endif %}" aria-labelledby="worker-titulo">
   {%- if worker.healthy %}{% render "partials/icon", name: "ok" %}{% else %}{% render "partials/icon", name: "warn" %}{% endif %}
   <div>

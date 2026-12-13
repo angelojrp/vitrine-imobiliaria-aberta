@@ -33,7 +33,7 @@ O [`compose.yaml`](../../compose.yaml) é o arquivo de produção. O [`compose.d
 
 Com o perfil `proxy`, a porta do `web` continua publicada em `127.0.0.1`, porque o Compose não remove uma porta por perfil. Ela não fica exposta para fora do servidor.
 
-**Fotos copiadas** *(#118, [ADR-011](../../docs/adr/adr-011-copia-local-das-fotos.md); a cópia em si é da #119)*: a pasta `./media` é montada em `/media` (`MEDIA_DIR`), com escrita no `worker` e **somente leitura** no `web`. Ela precisa pertencer ao usuário `node` da imagem (uid 1000): o serviço `media-init` roda `chown` a cada subida e termina, como root só com a capacidade `CHOWN` e sem rede. Assim funciona com a pasta criada pelo Docker (como `root`) ou pelo `make up` (com o usuário do host). Se o seu usuário não for o uid 1000, a pasta deixa de ser sua depois da primeira subida. Ela fica fora do Git e da imagem. As regras estão em `media_storage` do [blueprint de infra](../blueprint/blueprint-infra.yaml).
+**Fotos copiadas** *(#118 e #119, [ADR-011](../../docs/adr/adr-011-copia-local-das-fotos.md))*: a pasta `./media` é montada em `/media` (`MEDIA_DIR`), com escrita no `worker` e **somente leitura** no `web`. Ela precisa pertencer ao usuário `node` da imagem (uid 1000): o serviço `media-init` roda `chown` a cada subida e termina, como root só com a capacidade `CHOWN` e sem rede. Assim funciona com a pasta criada pelo Docker (como `root`) ou pelo `make up` (com o usuário do host). Se o seu usuário não for o uid 1000, a pasta deixa de ser sua depois da primeira subida. Ela fica fora do Git e da imagem. Sem conseguir gravar nela, o `worker` **não inicia**, e o log diz o que falta: numa instalação antiga, atualize o `compose.yaml` junto com a imagem. As regras estão em `media_storage` do [blueprint de infra](../blueprint/blueprint-infra.yaml).
 
 **Faça:** use `read_only: true`, `tmpfs: /tmp`, `cap_drop: [ALL]` e `no-new-privileges` em `web`, `worker` e `migrate`; ative a rotação de logs do Docker; prefira `FEED_KEYS_FILE` com os secrets do Docker.
 **Não faça:** pôr a senha do banco dentro do `DATABASE_URL` no Compose (caracteres como `/`, `#` e `%` quebram a URL); publicar a porta do banco; aplicar migração no `web` ou no `worker`; pôr o tema, o `.env` ou chaves dentro da imagem; instalar `curl` na imagem só para o healthcheck (use `node dist/cli.js healthcheck`).
@@ -130,7 +130,7 @@ O workflow [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) roda em 
 
 A landing page tem o próprio workflow, o `pages.yml` ([seção 10](#10-landing-page)).
 
-Metas de cobertura ([`vitest.config.ts`](../../vitest.config.ts)): 70% de linhas, funções, instruções e ramos no geral; 90% (85% de ramos) em `src/crypto/`, `src/net/`, `src/feed/`, `src/auth/` e `src/authz/`. Os arquivos de entrada (`web.ts`, `worker.ts`, `cli.ts`) ficam fora da conta e são exercitados pelo job `image`.
+Metas de cobertura ([`vitest.config.ts`](../../vitest.config.ts)): 70% de linhas, funções, instruções e ramos no geral; 90% (85% de ramos) em `src/crypto/`, `src/net/`, `src/feed/`, `src/photos/`, `src/auth/`, `src/authz/` e `src/sites/`. Os arquivos de entrada (`web.ts`, `worker.ts`, `cli.ts`) ficam fora da conta e são exercitados pelo job `image`.
 
 **Faça:** chame no CI os mesmos alvos do `Makefile`; fixe as ações do GitHub por SHA; dê ao `GITHUB_TOKEN` só as permissões de que cada job precisa.
 **Não faça:** pular testes de integração no CI por falta de banco: o job sobe um serviço `postgres:18`.

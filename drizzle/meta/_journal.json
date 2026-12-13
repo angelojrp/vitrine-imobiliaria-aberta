@@ -85,6 +85,13 @@
       "when": 1797135497486,
       "tag": "0011_fotos_das_ofertas",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797136697986,
+      "tag": "0012_copia_das_fotos",
+      "breakpoints": true
     }
   ]
 }

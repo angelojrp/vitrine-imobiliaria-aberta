@@ -32,6 +32,7 @@ import { resetTestDatabase } from "./helpers/db.js";
 import { FEED_PATH, feedFixture } from "./helpers/feed.js";
 import { MockInstallation } from "./helpers/mock-installation.js";
 import { activeAccount, Clock } from "./helpers/panel-app.js";
+import { markPhotosCopied } from "./helpers/photos.js";
 
 /**
  * Modo local (ADR-010): sites locais por http:, só com FEED_ALLOW_PRIVATE=true. Cada ponto
@@ -410,6 +411,7 @@ describe("site local por http, de ponta a ponta", () => {
         safeFetch: createSafeFetch({ allowPrivate: localMode }),
         limits: { timeoutMs: 5000, maxResponseBytes: 5 * 1024 * 1024, maxOfferBytes: 256 * 1024 },
         readIntervalMs: 3_600_000,
+        maxPhotosPerOffer: 20,
         localMode,
         log: { info: () => {}, warn: () => {} } as never,
         now: clock.now,
@@ -431,6 +433,7 @@ describe("site local por http, de ponta a ponta", () => {
       counts: { seen: 3, rejected: 0, active: 3 },
     });
     expect(site.feedKeys).toEqual([`Bearer ${site.installation.issuedKeys[0]}`]);
+    await markPhotosCopied(database.db);
 
     const rows = await database.db.select().from(offers);
     const sale = rows.find((row) => (row.payload?.photos as unknown[] | undefined)?.length);

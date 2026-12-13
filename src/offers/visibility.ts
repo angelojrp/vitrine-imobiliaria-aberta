@@ -1,4 +1,4 @@
-import { and, count, eq, gt, inArray, type SQL, sql } from "drizzle-orm";
+import { and, count, eq, gt, inArray, isNotNull, type SQL, sql } from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import { offers, siteConnections } from "../db/schema.js";
 import { VISIBLE_STATUSES } from "../sites/states.js";
@@ -26,7 +26,8 @@ export interface VisibilityRule {
  * Hoje: oferta ativa (não é marcador) E conexão `approved` E leitura bem-sucedida há
  * menos de SITE_STALE_AFTER (site parado: as ofertas ficam guardadas e escondidas até
  * a próxima leitura bem-sucedida, #5) E confirmação de disponibilidade recente
- * (`coalesce(availability_checked_at, published_at)` há menos de AVAILABILITY_MAX_AGE, #6).
+ * (`coalesce(availability_checked_at, published_at)` há menos de AVAILABILITY_MAX_AGE, #6)
+ * E fotos prontas (`photos_ready_at`, mantida por src/photos/; ADR-011, item 5).
  * Ofertas de conexões `pending` e `suspended` ficam gravadas e escondidas; `rejected`
  * e `ended` já foram retiradas.
  */
@@ -44,6 +45,7 @@ export function visibleOfferCondition(rule: VisibilityRule = {}): SQL {
     inArray(siteConnections.status, [...VISIBLE_STATUSES]),
     freshSince,
     availableSince,
+    isNotNull(offers.photosReadyAt),
   ) as SQL;
 }
 

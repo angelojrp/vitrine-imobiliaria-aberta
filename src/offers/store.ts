@@ -3,6 +3,12 @@ import { and, eq, getTableColumns, isNull, lt, max, not, or, type SQL, sql } fro
 import type { Db } from "../db/client.js";
 import { offers, type PropertyType, siteConnections } from "../db/schema.js";
 import type { Advertiser, CheckedFeed, ValidOffer } from "../feed/contract.js";
+import {
+  type OfferToSync,
+  releaseOfferPhotos,
+  requeueFailedPhotos,
+  syncOfferPhotos,
+} from "../photos/state.js";
 import { CityResolver } from "../places/resolve.js";
 import { type Lease, type LeaseLoss, lockLeased } from "../sites/lease.js";
 import { offerSlug } from "./slug.js";
@@ -17,6 +23,9 @@ import { offerSlug } from "./slug.js";
  *   Numa busca por ids (`requestedIds`), retira só as **pedidas** que não voltaram válidas.
  * - `finishPass`, só depois da última página: transforma em marcador as ofertas que a
  *   passada não confirmou e grava o sucesso do site.
+ *
+ * As duas ajustam `offer_photos` na mesma transação (src/photos/state.ts, ADR-011): a foto
+ * nova entra na fila da cópia, e a que saiu, ou a da oferta retirada, é solta.
  *
  * `storeAdvertiser` grava só o anunciante, para a página pedida sem interesse nas ofertas.
  * As três travam a conexão e conferem o estado, a `key_version` e a concessão: se a
@@ -86,18 +95,32 @@ function markerColumns(now: Date) {
     availabilityCheckedAt: null,
     sourceUpdatedAt: null,
     photosReadyAt: null,
+    photosSettled: false,
   };
+}
+
+/**
+ * Transforma ofertas ativas do site em marcadores e solta as fotos delas (ADR-011, item 9).
+ * É o único caminho da retirada: nenhuma foto continua ligada a um marcador.
+ */
+async function retireOffers(tx: Tx, siteId: string, now: Date, which?: SQL): Promise<number> {
+  const removed = await tx
+    .update(offers)
+    .set(markerColumns(now))
+    .where(and(eq(offers.siteId, siteId), eq(offers.status, "active"), which))
+    .returning({ id: offers.id });
+  await releaseOfferPhotos(
+    tx,
+    removed.map((offer) => offer.id),
+  );
+  return removed.length;
 }
 
 /** Retira todas as ofertas ativas do site (conexão recusada ou encerrada). */
 export async function retireAllSiteOffers(tx: Tx, siteId: string, now: Date): Promise<number> {
-  const removed = await tx
-    .update(offers)
-    .set(markerColumns(now))
-    .where(and(eq(offers.siteId, siteId), eq(offers.status, "active")))
-    .returning({ id: offers.id });
+  const removed = await retireOffers(tx, siteId, now);
   await tx.update(siteConnections).set({ offerCount: 0 }).where(eq(siteConnections.id, siteId));
-  return removed.length;
+  return removed;
 }
 
 /** Linhas inseridas de uma vez: bem abaixo do limite de parâmetros do PostgreSQL. */
@@ -105,9 +128,9 @@ const INSERT_CHUNK = 200;
 
 /**
  * Colunas atualizadas quando a oferta já existe: tudo menos o id, a primeira vez e o
- * estado das fotos, que é da cópia (ADR-011).
+ * estado das fotos, que é de src/photos/ (ADR-011).
  */
-const KEPT_ON_UPSERT = new Set(["id", "firstSeenAt", "photosReadyAt"]);
+const KEPT_ON_UPSERT = new Set(["id", "firstSeenAt", "photosReadyAt", "photosSettled"]);
 const UPSERT_SET = Object.fromEntries(
   Object.entries(getTableColumns(offers))
     .filter(([key]) => !KEPT_ON_UPSERT.has(key))
@@ -145,6 +168,8 @@ export interface StoreOffersInput {
   advertiser: Advertiser;
   checked: CheckedFeed;
   now: Date;
+  /** Fotos copiadas por oferta (PHOTOS_MAX_PER_OFFER). */
+  maxPhotosPerOffer: number;
   /**
    * Início da passada em andamento. `confirmed_at` nunca fica antes dele, para um ajuste
    * do relógio não retirar o que acabou de chegar. Sem passada em andamento, vale `now`.
@@ -209,6 +234,7 @@ export async function storeOffers(
 
     const resolver = new CityResolver(tx);
     const rows: (typeof offers.$inferInsert)[] = [];
+    const withPhotos: OfferToSync[] = [];
     const unchanged: string[] = [];
     const unresolvedOfferIds: string[] = [];
     let inserted = 0;
@@ -217,12 +243,14 @@ export async function storeOffers(
       const current = byOfferId.get(offer.offerId);
       if (current?.status === "active" && current.payloadHash === offer.payloadHash) {
         unchanged.push(offer.offerId);
+        withPhotos.push({ id: current.id, payload: offer.payload });
         if (current.cityCode === null) unresolvedOfferIds.push(offer.offerId);
         continue;
       }
       const city = await resolver.resolve(offer);
       if (!city) unresolvedOfferIds.push(offer.offerId);
       const id = current?.id ?? randomUUID();
+      withPhotos.push({ id, payload: offer.payload });
       if (current) updated += 1;
       else inserted += 1;
       rows.push({
@@ -263,22 +291,16 @@ export async function storeOffers(
         .set({ confirmedAt })
         .where(and(eq(offers.siteId, siteId), offerIdIn(unchanged)));
     }
-    let removed = 0;
-    if (input.requestedIds) {
-      const missing = await tx
-        .update(offers)
-        .set(markerColumns(now))
-        .where(
-          and(
-            eq(offers.siteId, siteId),
-            eq(offers.status, "active"),
-            offerIdIn(input.requestedIds),
-            not(offerIdIn(checked.valid.map((o) => o.offerId))),
-          ),
+    // Também as que não mudaram: pega a mudança de PHOTOS_MAX_PER_OFFER e a versão que falta.
+    await syncOfferPhotos(tx, siteId, withPhotos, input.maxPhotosPerOffer, now);
+    const removed = input.requestedIds
+      ? await retireOffers(
+          tx,
+          siteId,
+          now,
+          and(offerIdIn(input.requestedIds), not(offerIdIn(checked.valid.map((o) => o.offerId)))),
         )
-        .returning({ id: offers.id });
-      removed = missing.length;
-    }
+      : 0;
 
     await tx
       .update(siteConnections)
@@ -357,17 +379,13 @@ export async function finishPass(
     const { loss } = await lockLeased(tx, input.lease);
     if (loss !== null) return { stored: false, reason: loss } as const;
 
-    const removed = await tx
-      .update(offers)
-      .set(markerColumns(now))
-      .where(
-        and(
-          eq(offers.siteId, siteId),
-          eq(offers.status, "active"),
-          or(isNull(offers.confirmedAt), lt(offers.confirmedAt, input.passStart)),
-        ),
-      )
-      .returning({ id: offers.id });
+    const removed = await retireOffers(
+      tx,
+      siteId,
+      now,
+      or(isNull(offers.confirmedAt), lt(offers.confirmedAt, input.passStart)),
+    );
+    await requeueFailedPhotos(tx, siteId);
     const active = await countActive(tx, siteId);
     await tx
       .update(siteConnections)
@@ -384,7 +402,7 @@ export async function finishPass(
         updatedAt: now,
       })
       .where(eq(siteConnections.id, siteId));
-    const finished: FinishedPass = { stored: true, removed: removed.length, active };
+    const finished: FinishedPass = { stored: true, removed, active };
     await input.onFinished?.(tx, finished);
     return finished;
   });

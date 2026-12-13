@@ -94,6 +94,12 @@ export const siteConnections = pgTable(
     leaseUntil: timestamp("lease_until", { withTimezone: true }),
     // Espera comum do site depois de uma falha: adia a passada e os avisos (ADR-009, item 7).
     retryAt: timestamp("retry_at", { withTimezone: true }),
+    // Cópia das fotos (ADR-011, item 4): concessão e espera próprias, separadas das do feed.
+    // Ao liberar, a concessão fica com a hora em que parou: o site atendido há mais tempo
+    // vem primeiro.
+    photosLeaseUntil: timestamp("photos_lease_until", { withTimezone: true }),
+    photosRetryAt: timestamp("photos_retry_at", { withTimezone: true }),
+    photosFailures: integer("photos_failures").notNull().default(0),
     consecutiveFailures: integer("consecutive_failures").notNull().default(0),
     lastReadAt: timestamp("last_read_at", { withTimezone: true }),
     lastSuccessAt: timestamp("last_success_at", { withTimezone: true }),
@@ -222,9 +228,12 @@ export const offers = pgTable(
     payload: jsonb("payload").$type<Record<string, unknown>>(),
     searchVector: tsvector("search_vector"),
     searchTerms: text("search_terms"),
-    // Quando as fotos ficaram prontas para a oferta aparecer (ADR-011, item 5); null no
-    // marcador. Preenchida pela cópia das fotos (#119); a gravação do feed não a muda.
+    // Quando as fotos ficaram prontas para a oferta aparecer (ADR-011, item 5); null esconde
+    // a oferta e é o valor do marcador. Só src/photos/ a preenche.
     photosReadyAt: timestamp("photos_ready_at", { withTimezone: true }),
+    // A espera da estreia acabou: todas as fotos já tiveram desfecho ao menos uma vez. Daí
+    // em diante, uma foto copiada basta para a oferta aparecer.
+    photosSettled: boolean("photos_settled").notNull().default(false),
   },
   (t) => [
     uniqueIndex("offers_site_offer_key").on(t.siteId, t.offerId),
@@ -255,7 +264,10 @@ export const offers = pgTable(
   ],
 );
 
-/** Situação da cópia de uma foto (ADR-011): failed é a que desistiu por ora. */
+/**
+ * Situação da cópia de uma foto (ADR-011): failed é a que desistiu por ora. Uma `copied` com
+ * `next_attempt_at` continua no ar e ainda tem uma versão por baixar (a que virou principal).
+ */
 export const PHOTO_STATUSES = ["pending", "copied", "failed"] as const;
 export type PhotoStatus = (typeof PHOTO_STATUSES)[number];
 

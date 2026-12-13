@@ -37,15 +37,15 @@ project_structure:
   status: implemented # #3; itens (planned) entram nas issues indicadas
   layout:
     - "src/web.ts — entrada do serviço web: carrega a config, monta a aplicação e escuta a porta"
-    - "src/worker.ts — entrada do worker: laço do worker com o batimento, o pool da fila de leitura dos feeds (#5), a limpeza dos pedidos de conexão, a limpeza de hora em hora e as retentativas de revogação das chaves (#34)"
+    - "src/worker.ts — entrada do worker: laço do worker com o batimento, o pool da fila de leitura dos feeds (#5), a fila da cópia das fotos e a limpeza das retiradas (#119), a limpeza dos pedidos de conexão, a limpeza de hora em hora e as retentativas de revogação das chaves (#34)"
     - "src/cli.ts — comandos de execução única: migrate, healthcheck web|worker, generate-key (#33), create-admin e reset-access (#4); read-site (#44); reencrypt-keys continua planned, sem issue definida (ficou fora do épico #29)"
     - "src/app.ts — buildApp(): monta a aplicação Fastify sem abrir porta (usada pelos testes)"
     - "src/config.ts — schema TypeBox das variáveis de ambiente"
     - "src/logger.ts — logger pino do worker e do cli"
     - "src/db/ — client.ts (postgres.js e Drizzle), schema.ts, migrate.ts (runMigrations, usado só pelo cli migrate)"
-    - "src/queue/ — heartbeat.ts (batimento e saúde do worker), worker-loop.ts (laço a cada 15 s, com tarefas por ciclo), feed-queue.ts (#5: pool de leituras com FEED_CONCURRENCY, fora do ciclo) e schedule.ts (#5: fase do site no intervalo, espera crescente e Retry-After)"
+    - "src/queue/ — heartbeat.ts (batimento e saúde do worker), worker-loop.ts (laço a cada 15 s, com tarefas por ciclo), pool.ts (#119: o pool das duas filas, fora do ciclo), feed-queue.ts (#5: leituras com FEED_CONCURRENCY), photo-queue.ts (#119: cópia das fotos, ADR-011) e schedule.ts (#5: fase do site no intervalo, espera crescente e Retry-After)"
     - "src/places/ — normalize.ts (name_key e slug do município) e region.ts (MARKETPLACE_REGION_* conferidas contra a tabela do IBGE na inicialização do web); resolve.ts (#44): resolução do município na gravação"
-    - "src/photos/ — storage.ts (#118): armazenamento das cópias das fotos (ADR-011), em disco; a fila de cópia continua planned (#119)"
+    - "src/photos/ — storage.ts (#118): armazenamento das cópias das fotos (ADR-011), em disco, e a conferência da pasta no início do worker; a cópia (#119): plan.ts (o que copiar), jpeg.ts (dimensões pelos bytes), download.ts (download e conferência), copy.ts (reivindicação e turno de um site), state.ts (offer_photos e photos_ready_at), space.ts (limites de disco), cleanup.ts (arquivos das fotos soltas) e report.ts (consultas do painel)"
     - "src/views/ — page.ts, home.ts, offer.ts (offer e gone, #7), search.ts (search e OfferCard, #6) e connect.ts (connect, redirect e result, #33): tipos e montadores dos modelos de visão (API do tema); panel.ts e panel-engine.ts (#4) e panel-sites.ts (#34): modelos de visão e motor Liquid do painel, fora da API do tema"
     - "src/theme/ — engine.ts (motor Liquid público), identity.ts (theme.json), api.ts (versão da API do tema), filters.ts, static-files.ts, presentation.ts (/tema.css e SiteView), contrast.ts (WCAG) e derived.ts (derivadas de cor do tema padrão e pares de contraste, #55)"
     - "src/security/ — headers.ts (cabeçalhos e CSP por hook, PANEL_CSP e LOCAL_PUBLIC_CSP) e csrf.ts (token HMAC do formulário, HKDF vitrine/csrf/v1) (#4)"
@@ -58,7 +58,7 @@ project_structure:
     - "src/auth/ — (#4) password.ts (scrypt), totp.ts (RFC 6238 e base32), qr.ts (QR em SVG), sessions.ts, throttle.ts (espera por conta), login.ts (entrada em duas etapas) e accounts.ts (contas, ativação, bloqueio, papel e redefinição)"
     - "src/authz/ — (#4) permissions.ts (mapa de papéis e permissões) e guard.ts (hook da raiz que nega por padrão, Origin e CSRF, e a lista de rotas do painel para o teste)"
     - "src/audit/ — (#4) log.ts: gravação na transação da ação, consulta paginada e limpeza"
-    - "src/offers/ — page.ts (#7): busca da oferta pelo id curto do slug (faixa do uuid) e o veredito found, gone, hidden ou missing; store.ts (#44, #75): gravação e confirmação das ofertas de uma resposta do feed (storeOffers), fim da passada com a retirada por marcação (finishPass), marcadores e retirada de todas as ofertas; slug.ts (#44): slug e id curto; visibility.ts (#44, #5, #6): regra de visibilidade (oferta ativa, conexão approved, site não parado e disponibilidade confirmada há pouco)"
+    - "src/offers/ — page.ts (#7): busca da oferta pelo id curto do slug (faixa do uuid) e o veredito found, gone, hidden ou missing; store.ts (#44, #75): gravação e confirmação das ofertas de uma resposta do feed (storeOffers), fim da passada com a retirada por marcação (finishPass), marcadores e retirada de todas as ofertas; slug.ts (#44): slug e id curto; visibility.ts (#44, #5, #6): regra de visibilidade (oferta ativa, conexão approved, site não parado, disponibilidade confirmada há pouco e fotos prontas, #119)"
     - "src/search/ — params.ts (#6): parâmetros da URL validados por TypeBox, cursor opaco e montagem da query string; query.ts (#6): consulta (filtros, texto, ordenação e keyset nos dois sentidos), sugestões por trigramas, lista de municípios e existência por município e tipo"
     - "src/routes/public/search.ts — GET /busca e GET /<uf>/<municipio>[/<tipo>] (#6)"
     - "src/seo/ — head.ts (#8): bloco de metadados do <head> (description, canônica, robots, Open Graph e JSON-LD escapado); sitemap.ts: consulta das páginas por município e tipo, cache em memória e índice acima de 50 mil URLs; robots.ts. As rotas /robots.txt, /sitemap.xml e /sitemap-N.xml ficam em src/routes/public/seo.ts"
@@ -119,9 +119,9 @@ config:
     ROBOTS_DISALLOW_ALL: "padrão false (ADR-004)"
     LOG_LEVEL: "padrão info"
     PORT: "padrão 3000"
-    MEDIA_DIR: "padrão ./media; pasta das cópias das fotos (ADR-011), /media no Compose. A falta dela não impede a inicialização; a partir da #119, o worker não inicia sem conseguir gravar nela"
-    PHOTOS_MAX_PER_OFFER: "padrão 20; de 1 a 50 fotos copiadas por oferta, as primeiras na ordem da galeria; lida desde a #118, aplicada na #119"
-    PHOTOS_MAX_BYTES: "padrão 20GB; B, KB, MB ou GB (base 1024), de 1MB a 100000GB; total das fotos guardadas, e no limite nada mais é copiado; lida desde a #118, aplicada na #119"
+    MEDIA_DIR: "padrão ./media; pasta das cópias das fotos (ADR-011), /media no Compose. Sem conseguir gravar nela, o worker não inicia; o web só a usa para o aviso de espaço"
+    PHOTOS_MAX_PER_OFFER: "padrão 20; de 1 a 50 fotos copiadas por oferta, as primeiras na ordem da galeria; uma mudança vale a partir da próxima leitura de cada site"
+    PHOTOS_MAX_BYTES: "padrão 20GB; B, KB, MB ou GB (base 1024), de 1MB a 100000GB; total das fotos guardadas, e no limite nada mais é copiado"
   rules:
     - "Variável inválida ou ausente impede a inicialização, com mensagem que diz qual é, sem ecoar o valor."
     - "A chave mestra é carregada por web, worker e cli; sem chave válida, nenhum deles inicia (ADR-001). Só generate-key roda sem configuração."
@@ -133,7 +133,7 @@ config:
 # ─────────────────────────────────────────────────────────────────────────────
 
 database:
-  status: planned # #3 criou extensões, states, municipalities e worker_state; a #33, site_connections e connection_requests; a #4, accounts, sessions, activation_tokens e audit_log; a #44, offers e a configuração de busca vitrine_pt; a #5, site_reads (drizzle/0008_leituras.sql); a #75, offers.confirmed_at e kind e pages de site_reads (drizzle/0009_feed_v2_passadas.sql); a #94, change_notices, site_connections.retry_at e site_reads.lookups (drizzle/0010_avisos_de_mudanca.sql); a #118, offer_photos e offers.photos_ready_at (drizzle/0011_fotos_das_ofertas.sql)
+  status: planned # #3 criou extensões, states, municipalities e worker_state; a #33, site_connections e connection_requests; a #4, accounts, sessions, activation_tokens e audit_log; a #44, offers e a configuração de busca vitrine_pt; a #5, site_reads (drizzle/0008_leituras.sql); a #75, offers.confirmed_at e kind e pages de site_reads (drizzle/0009_feed_v2_passadas.sql); a #94, change_notices, site_connections.retry_at e site_reads.lookups (drizzle/0010_avisos_de_mudanca.sql); a #118, offer_photos e offers.photos_ready_at (drizzle/0011_fotos_das_ofertas.sql); a #119, offers.photos_settled e as colunas photos_ de site_connections (drizzle/0012_copia_das_fotos.sql)
   engine: "PostgreSQL >= 17, drizzle-orm com postgres.js; extensões unaccent e pg_trgm na primeira migração"
   migrations:
     - "SQL gerado pelo drizzle-kit, revisado no PR, em drizzle/."
@@ -154,6 +154,7 @@ database:
         - "CHECK: status no enumerado, status_message de 1 a 500 caracteres, key_ciphertext e key_last4 nulos juntos"
         - "connected_at (primeira autorização), reconnected_at (última)"
         - "next_read_at, lease_until (renovada antes de cada pedido), retry_at (espera depois de uma falha, que adia a passada e os avisos), consecutive_failures"
+        - "photos_lease_until, photos_retry_at e photos_failures: concessão e espera da cópia das fotos, separadas das do feed (ADR-011; drizzle/0012_copia_das_fotos.sql, #119). Ao liberar, photos_lease_until fica com a hora em que o turno parou"
         - "last_read_at, last_success_at (só a passada completa), last_result, last_error, offer_count"
         - "created_at, updated_at"
       indexes: ["(status, next_read_at) para a reivindicação", "base_url única", "connection_token_hash único"]
@@ -178,11 +179,11 @@ database:
         - "processed_at e result (nulos juntos enquanto pendente): done | covered | gave_up, ou o motivo do descarte: not_confirmed | connection_closed | reconnected"
       indexes: ["(site_id, event_id) única", "(site_id, received_at) parcial dos pendentes, para a fila", "received_at para a limpeza"]
     offer_photos:
-      purpose: "Estado da cópia das fotos, nunca os dados delas (ADR-011, item 7). O endereço não é gravado: sai do payload na hora do download. Criada na #118 (drizzle/0011_fotos_das_ofertas.sql); gravada a partir da #119"
+      purpose: "Estado da cópia das fotos, nunca os dados delas (ADR-011, item 7). O endereço não é gravado: sai do payload na hora do download. Criada na #118 (drizzle/0011_fotos_das_ofertas.sql); gravada por src/photos/ (#119)"
       columns:
         - "id uuid (v4, o nome dos arquivos), site_id uuid (sem FK, para a remoção do site não apagar as linhas antes dos arquivos), offer_id (FK offers, ON DELETE SET NULL; null = arquivos a apagar)"
         - "source_hash (CHECK de 64 dígitos: SHA-256 da url da foto no feed, a identidade dela), position, status (CHECK pending | copied | failed)"
-        - "attempts, next_attempt_at, last_error (só o código), files jsonb (largura, altura e bytes de cada versão, padrão []), copied_at"
+        - "attempts, next_attempt_at (numa copied, ainda há uma versão por baixar), last_error (só o código), files jsonb (largura, altura e bytes de cada versão, padrão []), copied_at"
       indexes: ["(offer_id, source_hash) única", "(site_id, status, next_attempt_at) para a fila e o painel", "id parcial das soltas (offer_id null), para apagar os arquivos"]
     offers:
       purpose: "Ofertas: colunas de consulta mais o payload (ADR-001, item 3; ADR-003; ADR-005). Implementada na #44 (drizzle/0006_ofertas.sql)"
@@ -194,7 +195,7 @@ database:
         - "published_at, availability_checked_at, source_updated_at (null no marcador)"
         - "payload_hash (SHA-256 da versão e do payload), feed_version, payload jsonb (null no marcador)"
         - "search_vector tsvector, search_terms text (null no marcador)"
-        - "photos_ready_at (quando as fotos ficaram prontas para a oferta aparecer, ADR-011, item 5; null no marcador; a gravação do feed não a muda; preenchida a partir da #119)"
+        - "photos_ready_at (quando as fotos ficaram prontas para a oferta aparecer, ADR-011, item 5; null esconde a oferta e é o valor do marcador), photos_settled (a espera da estreia acabou; regras em photo_copy)"
         - "CHECK offers_marker_check: ativa tem payload, preço, hash e busca, sem removed_at; marcador tem removed_at e nenhum deles"
       indexes:
         - "único (site_id, offer_id)"
@@ -347,13 +348,14 @@ places:
     - "Nome e UF exibidos vêm da tabela; city do payload só quando não resolvido."
 
 visibility:
-  status: implemented # #44: visibleOfferCondition e visibleOffers em src/offers/visibility.ts, com oferta active e conexão approved (VISIBLE_STATUSES de src/sites/states.ts); a #5, SITE_STALE_AFTER; a #6, AVAILABILITY_MAX_AGE
+  status: implemented # #44: visibleOfferCondition e visibleOffers em src/offers/visibility.ts, com oferta active e conexão approved (VISIBLE_STATUSES de src/sites/states.ts); a #5, SITE_STALE_AFTER; a #6, AVAILABILITY_MAX_AGE; a #119, photos_ready_at
   module: src/offers/
   rule: >-
     Uma oferta é visível nas páginas públicas quando: offers.status = active E
     site_connections.status = approved E
     site_connections.last_success_at > agora - SITE_STALE_AFTER E
-    coalesce(availability_checked_at, published_at) > agora - AVAILABILITY_MAX_AGE.
+    coalesce(availability_checked_at, published_at) > agora - AVAILABILITY_MAX_AGE E
+    offers.photos_ready_at preenchido (ADR-011; photo_copy).
   rules:
     - "A regra existe numa única função (ou fragmento SQL) do módulo de ofertas, e toda consulta pública a usa: busca, município, oferta, sitemap e lista de municípios."
     - "visibleOfferCondition e visibleOffers recebem {staleAfterMs, availabilityMaxAgeMs, now} opcionais: a rota passa SITE_STALE_AFTER e AVAILABILITY_MAX_AGE da configuração; sem eles, valem 72 h e 30 dias contra o now() do banco."
@@ -364,7 +366,7 @@ retention:
   status: implemented # #4, #5 e #94
   module: src/housekeeping/
   rules:
-    - "Retirada = marcador: status removed, removed_at, payload, search_vector, search_terms, price_cents e payload_hash a null, na mesma transação (ADR-003)."
+    - "Retirada = marcador: status removed, removed_at, payload, search_vector, search_terms, price_cents e payload_hash a null, na mesma transação (ADR-003), que também solta as fotos copiadas (photo_copy)."
     - "Conexão rejected ou ended (inclusive por 401) retira todas as ofertas do site e apaga a chave cifrada; suspended esconde sem retirar, e a reativação agenda leitura imediata (ADR-003, item 2; ADR-008, item 6)."
     - "Remoção do site (sites:delete, só de conexão rejected ou ended) apaga site, ofertas, marcadores, site_reads e change_notices; a auditoria guarda só id e domínio."
     - "A limpeza roda no worker a cada hora, sob pg_try_advisory_xact_lock: sessões e links expirados, auditoria além de AUDIT_RETENTION_DAYS (#4); retirada das ofertas dos sites legíveis sem sucesso há mais que SITE_STALE_RETIRE_AFTER (sem nenhum sucesso ainda, o prazo conta da última conexão, porque as páginas são gravadas antes de a passada terminar), com a conexão travada por FOR NO KEY UPDATE SKIP LOCKED e sem concessão em vigor (um site no meio de uma passada fica para a hora seguinte, para não perder as ofertas que ela acabou de confirmar, #75); marcadores além de TOMBSTONE_RETENTION_DAYS e site_reads e change_notices já atendidos além de READ_LOG_RETENTION_DAYS (mínimo de 1 dia, o que cobre as 24 horas de descarte dos repetidos; um aviso pendente nunca é apagado, #94), em lotes de 1000 e até 20 lotes por tabela em cada execução (o resto fica para a hora seguinte) (#5)."
@@ -384,28 +386,37 @@ photo_storage:
     - "O nome é conferido por uma expressão fixa antes de tocar no disco: nenhum caminho vem de fora de MEDIA_DIR, e subpasta ou arquivo que seja link simbólico é recusado."
     - "Gravação atômica: arquivo temporário na mesma subpasta, sincronizado, e rename. A sobra de uma queda aparece na listagem, marcada como temporária, para a conferência da #81 apagar."
 
-photos:
-  status: planned # ADR-011, épico #77. Cada regra traz a issue que a implementa; ao implementar, leve-a para a seção do código (database, config, visibility, retention, offer_page, http_security). Até a #80, vale o que offer_page e search descrevem: as fotos vêm do site do corretor
+photo_copy:
+  status: implemented # #119 (ADR-011, itens 1, 2, 4 e 5; do item 9, a retirada; do item 10, as fotos por site)
   module: src/photos/
-  # Variáveis, tabela e coluna: config e database. Contrato 2.1: feed_contract. Armazenamento: photo_storage (#118)
   rules:
-    - "(#119) Larguras: 480, 800 e 1200 na principal (a primeira da galeria com versão reduzida); 480 e 800 nas demais. Para cada uma, a menor versão do feed com pelo menos essa largura, até 1600; sem nenhuma, a maior abaixo. Repetida, uma vez só. A original nunca é baixada."
-    - "(#119) Foto sem versão reduzida é ignorada: não é copiada nem mostrada, e entra na contagem do painel. O feed 2.0 continua sendo lido; o painel avisa que o site precisa atualizar."
-    - "(#119) storeOffers ajusta offer_photos na mesma transação: cria pending para endereço novo, atualiza a posição e solta (offer_id nulo) a foto que saiu. A identidade é o endereço no feed: mudar preço, texto ou posição não baixa de novo. A foto que vira principal continua no ar enquanto a versão de 1200 é baixada. Um endereço já copiado não é revisitado."
-    - "(#119) Fila própria, fora do ciclo e da fila do feed: só conexões approved, uma concessão de fotos por site, 2 downloads simultâneos por site e até 4 sites por worker, oferta por oferta. Não usa nem atrasa a concessão do feed (ADR-009, item 6)."
-    - "(#119) Todo download passa pelo safe_fetch, sem a chave do feed nem outro cabeçalho de autorização: até 2 MB e 30 s. Só JPEG, reconhecido pelos bytes do arquivo, com a largura informada e a altura com até 1 px de diferença. A imagem não é decodificada nem alterada."
-    - "(#119) Depois do download, uma transação confere a conexão approved, a oferta ativa e o vínculo da foto; se algo mudou, o arquivo é apagado."
-    - "(#119) Falha da foto (404, tipo, tamanho, dimensões, redirecionamento, endereço recusado) espera 1, 5 e 15 minutos. Falha do site (rede, prazo, 429, 5xx) adia todas as fotos do site em 1 minuto, dobrando até 1 hora, ou pelo Retry-After, se for maior; a tentativa seguinte começa por outra foto. Na quarta falha, a foto fica failed. Toda passada completa com sucesso devolve as failed do site à fila."
-    - "(#119) Com PHOTOS_MAX_BYTES atingido ou menos de 2 GB livres no disco, nada é baixado e nenhuma tentativa é contada. O que está no ar continua. O painel avisa a partir de 80% do limite."
-    - "(#119) Visibilidade: visibleOfferCondition ganha offers.photos_ready_at preenchido. Sem foto com versão reduzida, fica pronta na gravação. Na estreia, quando nenhuma foto está pending e ao menos uma foi copiada. Depois, só volta a nulo se não sobrar nenhuma copiada e ainda houver foto com versão reduzida. Nenhuma rota escreve o filtro à mão."
-    - "(#119) Na migração, as ofertas já gravadas ficam com photos_ready_at nulo e entram na fila a partir do payload, sem nova conexão do site."
-    - "(#119) Retirada: a transação que transforma a oferta em marcador solta as fotos e limpa photos_ready_at. O worker apaga os arquivos no ciclo seguinte e depois a linha. O web nunca apaga arquivo. Conexão suspended ou site parado não apaga nada."
+    - "O que copiar (plan.ts): 480, 800 e 1200 px na principal (a primeira da galeria com versão reduzida); 480 e 800 nas demais. Para cada largura, a menor versão do feed com pelo menos ela, até 1600; sem nenhuma, a maior abaixo. Repetida, uma vez só. Até PHOTOS_MAX_PER_OFFER fotos por oferta, sem contar as ignoradas. A original nunca é baixada, nem quando o endereço dela vem em variants."
+    - "Foto sem versão reduzida de até 1600 px é ignorada: não é copiada nem mostrada, e entra na contagem do painel. O feed 2.0 continua sendo lido; o painel avisa que o site precisa atualizar."
+    - "Estado (state.ts): syncOfferPhotos ajusta offer_photos na transação do storeOffers, para todas as ofertas válidas da resposta, inclusive as que não mudaram: cria pending para endereço novo, corrige a posição e solta (offer_id nulo) a foto que saiu. A identidade é o endereço no feed: mudar preço, texto ou posição não baixa de novo, e um endereço já copiado não é revisitado. A foto que vira principal continua copied e no ar, com next_attempt_at preenchido, enquanto a versão de 1200 é baixada."
+    - "Só src/photos/ escreve offers.photos_ready_at e photos_settled (o marcador zera os dois). Sem foto com versão reduzida, a oferta fica pronta na gravação. Na estreia, quando nenhuma foto está pending, o que grava photos_settled, e ao menos uma foi copiada. Com photos_settled, a primeira copiada basta: todas tinham desistido, ou foram trocadas. Só volta a nulo quando a última foto copiada sai e ainda há foto com versão reduzida; uma oferta sem foto que ganha a primeira continua no ar."
+    - "Quem mexe no estado trava antes a conexão do site (FOR NO KEY UPDATE ou FOR UPDATE): essa ordem separa a gravação do feed, a retirada e o fim de um download."
+    - "Fila própria (copy.ts e src/queue/photo-queue.ts), fora do ciclo e da fila do feed: claimPhotoSites reivindica só conexões approved com foto vencida, por FOR NO KEY UPDATE SKIP LOCKED e uma concessão própria (site_connections.photos_lease_until), primeiro o site atendido há mais tempo. Até 4 sites por worker, 2 downloads simultâneos por site, em turnos de até 5 minutos, oferta por oferta, primeiro as que ainda não apareceram. Não usa nem atrasa a concessão do feed (ADR-009, item 6)."
+    - "Download (download.ts) sempre pelo safe_fetch, só com o cabeçalho Accept, sem a chave do feed: até 2 MB e 30 s. Só JPEG, pelo Content-Type e pelos bytes do arquivo (jpeg.ts), com a largura informada e a altura com até 1 px de diferença. A imagem não é decodificada nem alterada."
+    - "Os arquivos são gravados e, depois, uma transação confere a conexão approved, a oferta ativa e o vínculo da foto; se algo mudou, os arquivos são apagados em seguida e nada é registrado."
+    - "Falha da foto (4xx, tipo, tamanho, dimensões, redirecionamento, endereço recusado) espera 1, 5 e 15 minutos. Falha do site (rede, prazo, 429, 5xx) encerra o turno e adia todas as fotos do site (photos_retry_at e photos_failures) em 1 minuto, dobrando até 1 hora, ou pelo Retry-After, se for maior; a espera da foto conta a partir daí, para a tentativa seguinte começar por outra. Na quarta falha, a foto fica failed. Toda passada completa com sucesso devolve as failed do site à fila; last_error fica até a foto ser copiada. A reconexão limpa a espera do site."
+    - "Espaço (space.ts): com PHOTOS_MAX_BYTES atingido, ou menos de 2 GB livres no disco, nada é baixado e nenhuma tentativa é contada. A conta é refeita a cada minuto. Um erro ao gravar também só para o turno. O que está no ar continua."
+    - "Encerramento do worker: o download em andamento é abandonado na hora, sem contar tentativa, e a concessão é liberada."
+    - "Ofertas gravadas antes desta versão (ativas, sem photos_ready_at e sem foto registrada) entram na fila a partir do payload no primeiro ciclo do worker (queueStoredOffers), sem nova conexão do site."
+    - "Retirada: retireOffers (src/offers/store.ts) é o único caminho para o marcador e solta as fotos na mesma transação. O worker apaga os arquivos no ciclo seguinte e depois a linha (cleanup.ts). O web nunca apaga arquivo. Conexão suspended ou site parado não apaga nada."
+    - "O worker não inicia sem conseguir gravar em MEDIA_DIR, e a mensagem diz o que falta (storageProblem). A pasta não é criada por ele."
+    - "Painel (report.ts): o detalhe do site mostra as fotos copiadas, pendentes, com falha e sem versão reduzida, as ofertas à espera e até 20 fotos não copiadas, com o id da oferta, a posição, o motivo e a situação. O início avisa a partir de 80% de PHOTOS_MAX_BYTES e quando a cópia parou. O aviso sai de offer_photos, não de site_reads. O endereço da foto não vai para a tabela, o painel nem o log."
+    - "Testes em test/photo-plan.test.ts e test/photo-copy.test.ts (helper test/helpers/photos.ts): cada falha, limites, site fora do ar, retirada, suspensão e remoção durante o download, encerramento do worker, dois workers, espaço e painel."
+
+photos:
+  status: planned # ADR-011, épico #77. Cada regra traz a issue que a implementa; ao implementar, leve-a para a seção do código (photo_copy, offer_page, http_security). Até a #80, vale o que offer_page e search descrevem: as fotos vêm do site do corretor
+  module: src/photos/
+  rules:
     - "(#81) Conferência do disco com a tabela, uma vez por dia e ao iniciar o worker: arquivo sem linha com mais de 1 hora é apagado; copied sem arquivo volta a pending, e a oferta sem nenhuma foto é ocultada."
-    - "(#119, #81) Painel: por site, fotos copiadas, pendentes, com falha e sem versão reduzida, e o espaço ocupado; no total, o espaço, o limite e a última conferência. Aviso com o id da oferta, a posição e o motivo. O endereço da foto não vai para o banco de avisos, o painel nem o log."
+    - "(#81) Painel: o espaço ocupado por site; no total, o espaço, o limite e a última conferência."
     - "(#80) GET /fotos/<uuid>-<largura>.jpg no web: nome conferido por expressão fixa antes de abrir o arquivo, sem consulta ao banco. Content-Type image/jpeg fixo, nosniff, STATIC_CSP e Cache-Control public, max-age=31536000, immutable. Inexistente: 404 com no-store."
     - "(#80) og:image e JSON-LD com a maior versão local, em endereço absoluto. Nenhuma página pública cita a foto no site do corretor."
     - "(#80) CSP das páginas públicas: img-src 'self' data:, sem https: e, no modo local, sem os hosts locais (LOCAL_PUBLIC_CSP sai)."
-    - "Testes: cópia, cada falha, limite de bytes, tipo e dimensões errados, site fora do ar, retirada e reconexão durante o download, encerramento do worker, limite de disco, dois workers, conferência do disco, rota com nome inválido e cabeçalhos, e a chave do feed ausente dos pedidos de foto."
+    - "Testes: conferência do disco, rota com nome inválido e cabeçalhos."
 
 # ─────────────────────────────────────────────────────────────────────────────
 # SITES, AUTENTICAÇÃO, PAPÉIS E AUDITORIA (PAINEL)
@@ -450,6 +461,7 @@ sites:
     - "Reativar agenda leitura imediata (next_read_at = agora, sem retry_at). Ler agora faz o mesmo em pending, approved ou suspended e recusa (409) o site com concessão em vigor (lease_until no futuro); a fila do worker faz a leitura (#5)."
     - "O detalhe do site mostra as 20 passadas completas mais recentes de site_reads (início, duração, resultado, HTTP, páginas, contagens, erro e até 5 avisos por leitura) e diz quando as ofertas de um site aprovado estão escondidas por SITE_STALE_AFTER (#5) ou porque a primeira passada ainda não terminou (#75)."
     - "O detalhe do site mostra os 20 avisos de mudança mais recentes (listNotices): recebimento, repetições, tipo, quantidade de ids e o resultado (na fila, aguardando nova tentativa, atendido, coberto pela leitura completa, desistência ou descartado com o motivo), ou Nenhum aviso recebido (#95; ADR-009, item 8)."
+    - "O detalhe do site mostra a cópia das fotos e as que falharam, e o início do painel, o aviso de espaço (photo_copy, #119)."
     - "Remover só vale para rejected ou ended sem revogação pendente (a chave ainda é necessária) e passa por página de confirmação; a auditoria site.deleted guarda só o id e o domínio."
     - "O operador pode escrever uma mensagem (texto simples, até 500 caracteres, sem caracteres de controle além de quebra de linha e tabulação) ao recusar, suspender ou encerrar; sem ela, o status usa um texto padrão por estado. Toda mudança de estado troca a mensagem (sem mensagem, null)."
     - "states.ts concentra READABLE_STATUSES (pending, approved, suspended), CLOSED_STATUSES (rejected, ended) e offersVisible (só approved): a fila e a regra de visibilidade da #5 usam essas funções."
@@ -641,7 +653,7 @@ testing:
     - "Passada (#75): várias páginas, página vazia, interrupção por cada motivo, invalid_cursor, limites, relógio que volta, oferta confirmada por fora das páginas, concessão perdida entre páginas e encerramento do worker. Em todos, nada é retirado antes da última página."
     - "Avisos (#94): os quatro tipos, ids ausentes, recusados e não pedidos, eventId repetido, cada falha com a nova tentativa, desistência na quinta, aviso durante a passada, conexão fechada ou reconectada no meio, dois workers, encerramento do worker e limpeza."
     - "Rota do aviso (#95): os quatro tipos por HTTP até o worker, 401, 400, 413, eventId repetido, conexão fechada, os dois limites, token e corpo fora do log, a concordância com o esquema change-notice-v1 e os resultados no painel."
-    - "Cifragem, SSRF, leitura do feed, autenticação e autorização têm meta de cobertura própria no CI (números na #3)."
+    - "Cifragem, SSRF, leitura do feed, cópia das fotos, autenticação e autorização têm meta de cobertura própria no CI (números na #3)."
     - "TOTP testado com os vetores da RFC 6238 (SHA-1, SHA-256 e SHA-512) e da RFC 4226."
     - "Painel (#4) testado com um navegador mínimo (test/helpers/panel-app.ts) e relógio controlado: criar, ativar e entrar; papel sem permissão (403) e visitante sem sessão (303); Origin e CSRF; espera por conta, limite por IP, repetição de código e auditoria das falhas; último admin; expiração da sessão; link e senha fora do log; e o teste que percorre as rotas do painel."
     - "Modo oidc testado contra um IdP simulado: state, nonce e emissor errados, sub desconhecido, claim sem papel, hd errado e os dois valores de OIDC_MFA."

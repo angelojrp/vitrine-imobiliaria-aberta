@@ -139,6 +139,8 @@ export async function saveConnection(
         ...credentials(current.id),
         keyVersion: sql`${siteConnections.keyVersion} + 1`,
         consecutiveFailures: 0,
+        photosRetryAt: null,
+        photosFailures: 0,
         reconnectedAt: now,
         ...(changed ? { status: next, statusChangedAt: now, statusMessage: null } : {}),
       })

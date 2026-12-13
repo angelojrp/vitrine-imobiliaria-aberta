@@ -63,6 +63,37 @@
   {%- endif %}
 </section>
 <section>
+  <h2>Fotos</h2>
+  {%- if photos.outdatedFeed %}
+  <div class="notice notice-warning" role="status"><p>Este site usa uma versão da Imobiliária Aberta que não informa as fotos reduzidas, então as ofertas aparecem sem foto. Peça ao corretor para atualizar para a 0.11.0 ou superior.</p></div>
+  {%- endif %}
+  <dl class="details">
+    <dt>Copiadas</dt><dd>{{ photos.copied }}</dd>
+    <dt>Pendentes</dt><dd>{{ photos.pending }}</dd>
+    <dt>Com falha</dt><dd>{% if photos.failed > 0 %}<strong>{{ photos.failed }}</strong>{% else %}0{% endif %}</dd>
+    <dt>Sem versão reduzida</dt><dd>{{ photos.withoutVariants }}{% if photos.withoutVariants > 0 %} <span class="hint">(não aparecem: o feed não trouxe uma versão de até {{ photos.maxWidth }} px)</span>{% endif %}</dd>
+    <dt>Ofertas esperando as fotos</dt><dd>{{ photos.waitingOffers }}{% if photos.waitingOffers > 0 %} <span class="hint">(só aparecem na vitrine depois da cópia{% if site.status != "approved" %}, que começa com a aprovação{% endif %})</span>{% endif %}</dd>
+  </dl>
+  {%- if photos.warnings.size > 0 %}
+  <h3>Fotos não copiadas</h3>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">Oferta</th><th scope="col">Foto</th><th scope="col">Motivo</th><th scope="col">Situação</th></tr></thead>
+    <tbody>
+    {%- for warning in photos.warnings %}
+      <tr>
+        <td><code>{{ warning.offerId }}</code></td>
+        <td>{{ warning.position }}</td>
+        <td>{{ warning.reason }}</td>
+        <td>{% if warning.gaveUp %}<strong>{{ warning.situation }}</strong>{% else %}{{ warning.situation }}{% endif %}</td>
+      </tr>
+    {%- endfor %}
+    </tbody>
+  </table>
+  </div>
+  {%- endif %}
+</section>
+<section>
   <h2>Avisos de mudança</h2>
   {%- if notices.size > 0 %}
   <div class="table-wrap">

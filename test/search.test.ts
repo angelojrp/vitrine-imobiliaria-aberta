@@ -19,6 +19,7 @@ import { buildOfferCards } from "../src/views/search.js";
 import { resetTestDatabase } from "./helpers/db.js";
 import { type FixtureFeed, type FixtureOffer, feedFixture, mockFeed } from "./helpers/feed.js";
 import { activeAccount } from "./helpers/panel-app.js";
+import { markPhotosCopied } from "./helpers/photos.js";
 import {
   connectSite,
   type SitesTestContext,
@@ -135,11 +136,13 @@ async function load(site: TestSite, specs: Spec[]) {
       safeFetch: ctx.safeFetch,
       limits: LIMITS,
       readIntervalMs: 30 * 60_000,
+      maxPhotosPerOffer: 20,
       log: { info: () => {}, warn: () => {} } as never,
       now: ctx.clock.now,
     },
     site.id,
   );
+  await markPhotosCopied(ctx.database.db);
 }
 
 async function approvedSite(specs: Spec[]) {

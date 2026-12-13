@@ -1,6 +1,7 @@
 #!/bin/bash
 # Na construção da imagem: cria os bancos, carrega os imóveis e as fotos e conecta as
-# três imobiliárias. A construção falha se alguma não conectar ou não tiver ofertas.
+# três imobiliárias, com as fotos copiadas pela vitrine. A construção falha se alguma não
+# conectar, não tiver ofertas ou tiver foto não copiada.
 set -euo pipefail
 . /opt/vitrine/demo/common.sh
 
@@ -19,6 +20,7 @@ for n in 1 2 3; do
 done | mariadb --no-defaults --socket="$RUN/mysql.sock" -uroot
 
 vitrine_environment
+mkdir -p "$MEDIA_DIR"
 (cd /opt/vitrine && node dist/cli.js migrate)
 # Municípios fictícios, com códigos que o IBGE não usa: só nesta imagem.
 psql -q -v ON_ERROR_STOP=1 -h 127.0.0.1 -U demo vitrine <<'SQL'

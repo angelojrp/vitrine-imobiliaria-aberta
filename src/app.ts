@@ -68,6 +68,8 @@ export interface PanelDependencies {
   approval?: ConnectionApproval;
   /** SITE_STALE_AFTER, para o painel dizer que as ofertas de um site parado sumiram. */
   siteStaleAfterMs?: number;
+  /** MEDIA_DIR e PHOTOS_MAX_BYTES, para o aviso de espaço das fotos (ADR-011). */
+  photos?: Pick<Config["photos"], "dir" | "maxBytes">;
   /** AVAILABILITY_MAX_AGE, para o contador "ofertas na vitrine" usar a mesma regra das páginas públicas. */
   availabilityMaxAgeMs?: number;
   /** Relógio (testes). */
@@ -380,6 +382,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
       approval: panel.approval ?? "manual",
       siteStaleAfterMs: panel.siteStaleAfterMs ?? DEFAULT_SITE_STALE_AFTER_MS,
       availabilityMaxAgeMs: panel.availabilityMaxAgeMs ?? DEFAULT_AVAILABILITY_MAX_AGE_MS,
+      photos: panel.photos ?? null,
       revocation: panel.safeFetch
         ? {
             db: panel.db,

@@ -13,7 +13,7 @@ A mesma imagem roda três processos ([ADR-001](../../docs/adr/adr-001-hospedagem
 | Processo | Entrada | Faz | Não faz |
 | --- | --- | --- | --- |
 | `web` | `src/web.ts` | Páginas públicas, painel, `/healthz` | Ler feed em segundo plano, migrar o banco |
-| `worker` | `src/worker.ts` | Fila de leitura dos feeds, limpeza (ADR-003), batimento | Servir HTTP, renderizar páginas |
+| `worker` | `src/worker.ts` | Fila de leitura dos feeds, fila da cópia das fotos (ADR-011), limpeza (ADR-003), batimento | Servir HTTP, renderizar páginas |
 | `cli` / `migrate` | `src/cli.ts` | Migrações, chave mestra, contas, leitura sob demanda, healthcheck | Ficar rodando |
 
 **Faça:** coloque a regra de negócio em módulos compartilhados (`src/feed/`, `src/offers/`...) e deixe os arquivos de entrada só com a montagem.
@@ -173,26 +173,26 @@ Aceito, responde `202` sem corpo: o aviso entra na fila, soma uma repetição (`
 
 O detalhe do site no painel mostra os 20 últimos avisos, com o resultado ou o motivo do descarte. Eles não entram na auditoria.
 
-### Cópia local das fotos *(#118; planned: #119, #80 e #81)*
+### Cópia local das fotos *(#118 e #119; planned: #80 e #81)*
 
-A vitrine guarda a própria cópia das versões reduzidas das fotos ([ADR-011](../../docs/adr/adr-011-copia-local-das-fotos.md)). As regras normativas estão em `photo_storage` e `photos` do [blueprint de backend](../blueprint/blueprint-backend.yaml). **Até a #80, as páginas ainda mostram as fotos do site do corretor.**
+A vitrine guarda a própria cópia das versões reduzidas das fotos ([ADR-011](../../docs/adr/adr-011-copia-local-das-fotos.md)), e a oferta só aparece depois da cópia. As regras normativas estão em `photo_storage`, `photo_copy` e `photos` do [blueprint de backend](../blueprint/blueprint-backend.yaml). **Até a #80, as páginas ainda mostram as fotos do site do corretor.**
 
-A #118 preparou a base, sem baixar nada:
-
-| Onde | O que tem |
+| Arquivo em `src/photos/` | O que faz |
 | --- | --- |
-| `src/feed/contract.ts` | `photos[].variants` do feed 2.1: cada versão inválida sai sozinha do payload |
-| `offer_photos` e `offers.photos_ready_at` | Estado da cópia (migração `0011`). O `storeOffers` não muda `photos_ready_at`, e o marcador a limpa |
-| `src/photos/storage.ts` | `createDiskStorage(config.photos.dir)`: `write`, `open`, `delete` e `list`, com o nome de `photoFileName(id, largura)` |
-| `config.photos` | `MEDIA_DIR`, `PHOTOS_MAX_PER_OFFER` e `PHOTOS_MAX_BYTES` |
+| `plan.ts` | `planPhotos(payload.photos, max)`: quais fotos e versões copiar, e a identidade de cada foto (`sourceHash`) |
+| `state.ts` | `syncOfferPhotos` (dentro do `storeOffers`), `refreshPhotosReady`, `releaseOfferPhotos`, `requeueFailedPhotos` e `queueStoredOffers` (ofertas de antes desta versão) |
+| `copy.ts` | `claimPhotoSites` e `copySitePhotos`: o turno de um site, com 2 downloads ao mesmo tempo |
+| `download.ts`, `jpeg.ts` | O download pelo `safe_fetch` e a conferência do arquivo |
+| `space.ts` | Para a cópia no `PHOTOS_MAX_BYTES` ou com menos de 2 GB livres |
+| `cleanup.ts` | Apaga os arquivos das fotos soltas |
+| `report.ts` | As contagens, os avisos e o espaço, para o painel |
+| `storage.ts` | `createDiskStorage(config.photos.dir)`: `write`, `open`, `delete` e `list`, com o nome de `photoFileName(id, largura)`; `storageProblem`, a conferência da pasta no início do worker |
 
-**Faça:** acesse os arquivos só pela interface `PhotoStorage`. **Não faça:** montar caminho dentro de `MEDIA_DIR` por conta própria.
-
-O fluxo da cópia, das próximas issues:
+O fluxo:
 
 1. `storeOffers` compara as fotos do payload com `offer_photos`, na mesma transação: endereço novo vira `pending`, foto que saiu perde o vínculo (`offer_id` nulo).
-2. A fila de fotos do worker pega um site `approved` com foto vencida e baixa as versões, 2 por vez, oferta por oferta, pelo `safe_fetch` e **sem a chave do feed**.
-3. O arquivo é conferido (JPEG pelos bytes, largura informada, até 2 MB), gravado com arquivo temporário e `rename`, e uma transação confere de novo a conexão, a oferta e o vínculo.
+2. A fila de fotos (`src/queue/photo-queue.ts`) pega um site `approved` com foto vencida e baixa as versões, oferta por oferta, **sem a chave do feed**.
+3. O arquivo é conferido e gravado, e uma transação confere de novo a conexão, a oferta e o vínculo. Se algo mudou, o arquivo é apagado.
 4. Quando nenhuma foto está `pending` e ao menos uma foi copiada, `offers.photos_ready_at` é preenchido, e a oferta passa na regra de visibilidade.
 5. No ciclo seguinte à retirada, o worker apaga os arquivos das fotos sem vínculo e, depois, a linha.
 
@@ -201,13 +201,22 @@ O fluxo da cópia, das próximas issues:
 | Sem foto, ou só fotos sem versão reduzida (`variants` ausente, feed 2.0) | Aparece na hora, "sem foto" |
 | Estreia, com foto `pending` | Oculta |
 | Uma foto falhou 4 vezes, e outra foi copiada | Aparece sem a que falhou |
-| Todas falharam | Oculta, com aviso no painel |
+| Todas falharam | Oculta, com aviso no painel, até uma ser copiada |
 | Já publicada, e muda o preço | Continua no ar, sem baixar nada |
+| Já publicada, e ganha foto (inclusive a primeira) | Continua no ar |
 | Já publicada, e troca todas as fotos | Oculta até a primeira nova ser copiada |
 | Limite de disco atingido | As publicadas continuam; as novas com foto esperam |
 
-**Faça:** identifique a foto pelo endereço dela no feed; leia os endereços do payload na hora do download; apague arquivo só no worker, depois da transação; devolva as fotos `failed` à fila quando uma passada completa terminar bem.
-**Não faça:** baixar a original; mandar `Authorization` num pedido de foto; baixar foto de conexão `pending` ou `suspended`; confiar no `Content-Type` ou nas dimensões do feed sem conferir o arquivo; gravar o endereço da foto na tabela, no histórico ou no log; apagar arquivo dentro de uma transação; consultar o banco na rota `/fotos`.
+| Falha | O que espera |
+| --- | --- |
+| Da foto: `4xx`, tipo, tamanho, dimensões, redirecionamento, endereço recusado | Só a foto: 1, 5 e 15 minutos; na quarta, desiste até a próxima passada completa |
+| Do site: rede, prazo, `429`, `5xx` | Todas as fotos do site: 1 minuto, dobrando até 1 hora, ou o `Retry-After` |
+| Falta de espaço, erro ao gravar ou encerramento do worker | Nada: não conta tentativa |
+
+Para acompanhar, veja **Fotos** no detalhe do site no painel: as contagens, as ofertas à espera e o motivo de cada foto não copiada.
+
+**Faça:** identifique a foto pelo endereço dela no feed; leia os endereços do payload na hora do download; trave a conexão do site antes de mexer em `offer_photos`; retire ofertas só por `retireOffers`, que solta as fotos junto; acesse os arquivos só pela interface `PhotoStorage`; apague arquivo só no worker, depois da transação.
+**Não faça:** baixar a original; mandar `Authorization` num pedido de foto; baixar foto de conexão `pending` ou `suspended`; confiar no `Content-Type` ou nas dimensões do feed sem conferir o arquivo; gravar o endereço da foto na tabela, no histórico ou no log; escrever `photos_ready_at` fora de `src/photos/`; apagar arquivo dentro de uma transação; montar caminho dentro de `MEDIA_DIR` por conta própria; consultar o banco na rota `/fotos`.
 
 ### Conexão dos sites *(#33; status e moderação: #34)*
 
@@ -312,16 +321,17 @@ Resolva `city_code` pela tabela do IBGE ([ADR-005](../../docs/adr/adr-005-munici
 
 ### Regra de visibilidade
 
-Toda consulta pública usa **a mesma** função de visibilidade de `src/offers/visibility.ts` (`visibleOfferCondition`, ou `visibleOffers` para começar a consulta). Ela confere a oferta ativa, a conexão `approved` (#44), o site parado (#5) e a disponibilidade confirmada há pouco (#6). Passe `{ staleAfterMs: config.retention.siteStaleAfterMs, availabilityMaxAgeMs: config.availabilityMaxAgeMs }` (e `now`, nos testes); sem isso, valem 72 h e 30 dias contra o `now()` do banco:
+Toda consulta pública usa **a mesma** função de visibilidade de `src/offers/visibility.ts` (`visibleOfferCondition`, ou `visibleOffers` para começar a consulta). Ela confere a oferta ativa, a conexão `approved` (#44), o site parado (#5), a disponibilidade confirmada há pouco (#6) e as fotos prontas (#119, [ADR-011](../../docs/adr/adr-011-copia-local-das-fotos.md)). Passe `{ staleAfterMs: config.retention.siteStaleAfterMs, availabilityMaxAgeMs: config.availabilityMaxAgeMs }` (e `now`, nos testes); sem isso, valem 72 h e 30 dias contra o `now()` do banco:
 
 ```text
 offer.status = active
 AND site_connection.status = approved
 AND site_connection.last_success_at > agora - SITE_STALE_AFTER
 AND coalesce(availability_checked_at, published_at) > agora - AVAILABILITY_MAX_AGE
+AND photos_ready_at preenchido
 ```
 
-Com a cópia local das fotos (#119), entra também `offers.photos_ready_at` preenchido ([ADR-011](../../docs/adr/adr-011-copia-local-das-fotos.md)).
+Num teste que só precisa da oferta no ar, chame `markPhotosCopied` (`test/helpers/photos.ts`) depois da leitura.
 
 **Não faça:** filtros de visibilidade escritos à mão numa rota. Se precisar de outra condição, acrescente-a à função e aos testes.
 
@@ -424,6 +434,7 @@ O `AUTH_MODE` só muda **como** a pessoa entra e **de onde** vem o papel. Permis
 - Rotas com `fastify.inject()`, sobre `buildApp()`.
 - Feed simulado com o `MockAgent` do undici (`test/helpers/feed.ts`, sobre o fixture fictício `test/fixtures/feed-v2/feed.json`): campos desconhecidos, campos `null`, oferta acima do limite, `url` fora do domínio, `401`, `429`, `5xx` e página inválida. A passada por páginas fica em `test/feed-pages.test.ts`, e a busca por ids e os avisos, em `test/feed-notices.test.ts` (`mockLookup`): passe `sleep` nas dependências da leitura para adiantar o relógio do teste em vez de esperar. A rota do aviso e os avisos no painel ficam em `test/connection-notices.test.ts`. O fixture e os exemplos do OpenAPI do feed (`test/fixtures/marketplace-v1/marketplace-feed-v2.openapi.json`) passam no schema da resposta `200` e na validação da vitrine.
 - Conexão contra uma instalação simulada que segue a especificação v1 (`test/helpers/mock-installation.ts`, sobre o `MockAgent`): fluxo completo, reconexão com troca de chave, `state` ou `iss` errados, `issuer` diferente da origem, endpoint fora da origem, `invalid_grant` e `access_denied`. Os documentos publicados passam nos JSON Schemas da especificação (`test/fixtures/marketplace-v1/`), e o teste do fluxo confere que a chave e o `connection_token` não aparecem no log, nas respostas nem no banco em claro.
+- Cópia das fotos em `test/photo-copy.test.ts`, com JPEGs mínimos gerados na hora e o site simulado por `mockPhotos` (`test/helpers/photos.ts`).
 - SSRF: IP literal privado e nome que resolve para IP privado (o `Agent` real com `resolve` simulado, que falha no `lookup` antes de conectar).
 - PostgreSQL real para as consultas, a busca (ligada e desligada), a fila (dois workers simultâneos) e a visibilidade.
 - TOTP com os vetores da RFC 6238.

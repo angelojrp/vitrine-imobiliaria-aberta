@@ -35,6 +35,8 @@ export async function sitesApp(
     searchText?: boolean;
     /** AVAILABILITY_MAX_AGE em ms (padrão: 30 dias). */
     availabilityMaxAgeMs?: number;
+    /** MEDIA_DIR e PHOTOS_MAX_BYTES do painel (padrão: sem o aviso de espaço). */
+    photos?: { dir: string; maxBytes: number };
   } = {},
 ): Promise<SitesTestContext> {
   const agent = new MockAgent();
@@ -87,6 +89,7 @@ export async function sitesApp(
       ...(options.availabilityMaxAgeMs !== undefined
         ? { availabilityMaxAgeMs: options.availabilityMaxAgeMs }
         : {}),
+      ...(options.photos ? { photos: options.photos } : {}),
     },
   });
   return {

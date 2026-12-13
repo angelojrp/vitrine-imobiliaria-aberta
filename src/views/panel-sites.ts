@@ -1,5 +1,9 @@
 import { hasPermission } from "../authz/permissions.js";
 import type { ConnectionStatus, NoticeResult, NoticeType, Role } from "../db/schema.js";
+import { MAX_PHOTO_ATTEMPTS } from "../photos/copy.js";
+import type { PhotoFailureCode } from "../photos/download.js";
+import { MAX_PHOTO_WIDTH } from "../photos/plan.js";
+import type { PhotoWarning, SitePhotoSummary } from "../photos/report.js";
 import type { SiteDetail, SiteSummary } from "../sites/moderation.js";
 import { MAX_NOTICE_ATTEMPTS, type NoticeEntry } from "../sites/notices.js";
 import type { ReadEntry } from "../sites/reads.js";
@@ -321,5 +325,60 @@ export function noticeEntryView(entry: NoticeEntry): NoticeEntryView {
     processedAt: formatDate(entry.processedAt),
     failed: entry.result === "gave_up",
     repeats: entry.repeats > 0 ? `recebido de novo ${times(entry.repeats)}` : null,
+  };
+}
+
+/** Avisos de fotos mostrados no detalhe do site (ADR-011, item 10). */
+export const PHOTO_WARNINGS_SHOWN = 20;
+
+/** Por que a foto não foi copiada. Os `http_` são montados a partir do status. */
+const PHOTO_REASON_LABELS: Readonly<Record<Exclude<PhotoFailureCode, `http_${number}`>, string>> = {
+  network: "o site não respondeu",
+  timeout: "o site demorou demais para responder",
+  too_large: "arquivo grande demais",
+  redirect: "o endereço redireciona para outro",
+  blocked_address: "endereço privado ou reservado",
+  not_https: "endereço sem https",
+  invalid_url: "endereço inválido",
+  content_type: "o site não entregou um JPEG",
+  not_jpeg: "o arquivo não é um JPEG",
+  dimensions: "dimensões diferentes das informadas no feed",
+  no_variant: "a versão reduzida saiu do feed",
+};
+
+function photoReason(reason: string): string {
+  if (reason.startsWith("http_")) return `o site respondeu HTTP ${reason.slice("http_".length)}`;
+  return PHOTO_REASON_LABELS[reason as keyof typeof PHOTO_REASON_LABELS] ?? "motivo desconhecido";
+}
+
+export interface PhotosView extends SitePhotoSummary {
+  /** Larguras acima desta não são copiadas. */
+  maxWidth: number;
+  warnings: {
+    offerId: string;
+    position: number;
+    reason: string;
+    /** O que acontece agora com a foto. */
+    situation: string;
+    gaveUp: boolean;
+  }[];
+}
+
+export function photosView(summary: SitePhotoSummary, warnings: PhotoWarning[]): PhotosView {
+  return {
+    ...summary,
+    maxWidth: MAX_PHOTO_WIDTH,
+    warnings: warnings.map(({ offerId, position, reason, attempts, status }) => ({
+      offerId,
+      position,
+      reason: photoReason(reason),
+      situation:
+        status === "failed" || attempts >= MAX_PHOTO_ATTEMPTS
+          ? "sem sucesso; volta à fila na próxima leitura completa"
+          : attempts === 0
+            ? "na fila de novo"
+            : `aguardando nova tentativa (${attempts} de ${MAX_PHOTO_ATTEMPTS})`,
+      gaveUp: status === "failed",
+    })),
   };
 }
