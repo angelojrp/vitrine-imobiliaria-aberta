@@ -11,6 +11,7 @@ decisions:
   - ../../docs/adr/adr-007-autenticacao-local-ou-oidc.md
   - ../../docs/adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md
   - ../../docs/adr/adr-010-sites-locais-por-http.md
+  - ../../docs/adr/adr-011-copia-local-das-fotos.md
 
 description: >
   Escopo infra: requisitos de hospedagem, imagem OCI, Docker Compose de
@@ -31,7 +32,7 @@ hosting_requirements:
   validated_in_real_hosting: null
   server: "Linux x86_64 ou arm64 com processo persistente (VPS, dedicado ou VM), Docker Engine 24+ e Docker Compose v2 (ADR-001, item 1)"
   minimum: { cpu: "2 vCPU", ram: "4 GB", disk: "40 GB SSD" }
-  reference_large: { cpu: "4 vCPU", ram: "8 GB", disk: "80 GB NVMe" }
+  reference_large: { cpu: "4 vCPU", ram: "8 GB", disk: "120 GB NVMe" }
   network: "IPv4 público, portas 80 e 443, domínio próprio; IPv6 recomendado"
   reference_volume: "até 300 sites e 50 mil ofertas ativas, estimado; validação na #11"
   unsupported: "hospedagem compartilhada, serverless e funções sob demanda"
@@ -159,6 +160,22 @@ environment:
     - "PUBLIC_URL com https:// em produção; a aplicação recusa iniciar sem ela."
 
 # ─────────────────────────────────────────────────────────────────────────────
+# FOTOS COPIADAS (ADR-011)
+# ─────────────────────────────────────────────────────────────────────────────
+
+media_storage:
+  status: planned # ADR-011: volume e variáveis na #118; worker que exige a pasta, na #119; guia de operação na #81
+  rules:
+    - "(#118) Volume ./media em /media (MEDIA_DIR=/media): escrita no worker, somente leitura no web (./media:/media:ro). O migrate não o monta."
+    - "(#118) A pasta pertence ao usuário node da imagem (uid 1000). O make up a cria antes do Docker, como a ./theme. ./media fica no .gitignore e no .dockerignore."
+    - "(#118) MEDIA_DIR, PHOTOS_MAX_PER_OFFER e PHOTOS_MAX_BYTES entram no .env.example e em config.variables do blueprint de backend."
+    - "(#119) Numa instalação antiga, o compose.yaml precisa ser atualizado junto com a imagem: sem a pasta, o worker não inicia e diz o que falta. Entra na nota da versão."
+    - "(#119) Demonstração: pasta de fotos própria, e a imagem só fica pronta depois de as fotos serem copiadas."
+    - "Disco: cerca de 1,3 GB para cada mil ofertas com 10 fotos, e 2,5 GB com 20. O limite padrão de 20 GB cabe no mínimo de 40 GB; quem o aumentar precisa de disco para ele, mais 20 GB para o sistema, o banco e os backups locais."
+    - "Backup opcional: as fotos se refazem a partir dos sites. Depois de restaurar só o banco, o worker as põe de novo na fila, e as ofertas com foto voltam aos poucos. Se entrarem no backup, o prazo é o dos dumps, no máximo 30 dias (ADR-003)."
+    - "Com uma CDN na frente, a foto retirada pode continuar no cache dela: o operador precisa limpá-lo."
+
+# ─────────────────────────────────────────────────────────────────────────────
 # OPERAÇÃO
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -186,7 +203,7 @@ operations:
   connections:
     - "A vitrine precisa de PUBLIC_URL em https público: a instalação do corretor busca o documento do cliente em PUBLIC_URL/oauth/client.json, e o corretor chega por PUBLIC_URL/conectar (ADR-008)."
     - "CONNECTION_APPROVAL=manual (padrão): o operador aprova cada site no painel; auto só para quem aceita publicar sem moderação. Atrás de um proxy, TRUST_PROXY precisa estar certo, senão o limite por IP de /conectar atinge todos os visitantes."
-    - "Só instalações da Imobiliária Aberta v0.10.0 ou superior, com o feed v2, se conectam (ADR-009); /conectar recusa as anteriores."
+    - "A vitrine pede a Imobiliária Aberta v0.11.0 ou superior (ADR-011). A v0.10.0 ainda conecta, mas as ofertas dela aparecem sem foto a partir da #80; /conectar recusa as anteriores (ADR-009)."
   auth_mode:
     - "AUTH_MODE=local (padrão) ou oidc, escolhido na instalação; roteiros para Keycloak e Google e para a troca de modo numa vitrine em uso no guia (#11)."
 

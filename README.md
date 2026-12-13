@@ -56,7 +56,7 @@ O guia de instalação passo a passo ainda não foi publicado ([issue #11](https
 
 - **Um servidor** Linux com Docker, nos [requisitos mínimos](#custos-e-requisitos).
 - **Um domínio** apontado para ele, com `https` público. Sem isso, nenhum site de corretor consegue se conectar.
-- **Corretores ou imobiliárias** com um site Imobiliária Aberta [**v0.10.0**](https://github.com/angelojrp/imobiliaria-aberta/releases/tag/v0.10.0) ou superior, também em `https`, instalado por eles ou por você. O projeto não traz corretores: a adesão é trabalho seu.
+- **Corretores ou imobiliárias** com um site Imobiliária Aberta [**v0.11.0**](https://github.com/angelojrp/imobiliaria-aberta/releases/tag/v0.11.0) ou superior, também em `https`, instalado por eles ou por você. O projeto não traz corretores: a adesão é trabalho seu.
 - **Política de privacidade e termo de adesão** publicados, com a versão do termo. Sem eles, a conexão de sites fica indisponível. Há [modelos](docs/modelos/README.md), que pedem revisão de um profissional habilitado.
 
 ## Personalizar
@@ -66,11 +66,11 @@ Nome, logo, cores e textos mudam por um **tema** na pasta `./theme`, sem mexer n
 ## Como funciona
 
 1. O corretor tem um site feito com o Imobiliária Aberta, instalado por ele ou por você.
-2. Ele conecta o site à vitrine, pela página `/conectar` da vitrine ou pelo painel do próprio site, e **autoriza na instalação dele** (OAuth 2.0, pelo [protocolo de marketplace v1](https://github.com/angelojrp/imobiliaria-aberta/blob/v0.10.0/docs/api/marketplace/README.md)). O site emite uma chave de somente leitura, que pode ser revogada a qualquer momento. O corretor não precisa de conta na vitrine, e o operador não recebe chave nenhuma.
-3. O operador aprova a conexão no painel (o padrão é moderar), e o site passa a mostrar o status da aprovação. A vitrine lê o [feed de ofertas v2](https://github.com/angelojrp/imobiliaria-aberta/blob/v0.10.0/docs/api/README.md) de cada site autorizado, guarda as ofertas e descarta as que saíram do feed. O site avisa o que mudou, e uma leitura completa periódica confere o resto ([ADR-009](docs/adr/adr-009-leitura-pelo-feed-v2.md)).
+2. Ele conecta o site à vitrine, pela página `/conectar` da vitrine ou pelo painel do próprio site, e **autoriza na instalação dele** (OAuth 2.0, pelo [protocolo de marketplace v1](https://github.com/angelojrp/imobiliaria-aberta/blob/v0.11.0/docs/api/marketplace/README.md)). O site emite uma chave de somente leitura, que pode ser revogada a qualquer momento. O corretor não precisa de conta na vitrine, e o operador não recebe chave nenhuma.
+3. O operador aprova a conexão no painel (o padrão é moderar), e o site passa a mostrar o status da aprovação. A vitrine lê o [feed de ofertas v2](https://github.com/angelojrp/imobiliaria-aberta/blob/v0.11.0/docs/api/README.md) de cada site autorizado, guarda as ofertas e descarta as que saíram do feed. O site avisa o que mudou, e uma leitura completa periódica confere o resto ([ADR-009](docs/adr/adr-009-leitura-pelo-feed-v2.md)).
 4. O visitante busca por município, tipo e preço. O contato **sempre** vai para o site ou o WhatsApp do corretor responsável pela oferta.
 
-O corretor pode autorizar a sua vitrine e outros destinos ao mesmo tempo, como portais e marketplaces: a instalação guarda uma conexão e uma chave por marketplace. A vitrine exige a Imobiliária Aberta [**v0.10.0**](https://github.com/angelojrp/imobiliaria-aberta/releases/tag/v0.10.0) ou superior, a primeira com o feed v2. Escolher **quais ofertas** vão para cada destino é o [épico #325](https://github.com/angelojrp/imobiliaria-aberta/issues/325) do Imobiliária Aberta e não é pré-requisito: até lá, todos os destinos recebem as mesmas ofertas.
+O corretor pode autorizar a sua vitrine e outros destinos ao mesmo tempo, como portais e marketplaces: a instalação guarda uma conexão e uma chave por marketplace. A vitrine pede a Imobiliária Aberta [**v0.11.0**](https://github.com/angelojrp/imobiliaria-aberta/releases/tag/v0.11.0) ou superior, a primeira que informa as versões reduzidas das fotos. Escolher **quais ofertas** vão para cada destino é o [épico #325](https://github.com/angelojrp/imobiliaria-aberta/issues/325) do Imobiliária Aberta e não é pré-requisito: até lá, todos os destinos recebem as mesmas ofertas.
 
 ### Princípios
 
@@ -90,7 +90,7 @@ A vitrine roda em **contêineres Docker num servidor Linux com processo persiste
 | --- | --- | --- |
 | CPU | 2 vCPU | 4 vCPU |
 | Memória | 4 GB | 8 GB |
-| Disco | 40 GB SSD | 80 GB NVMe |
+| Disco | 40 GB SSD | 120 GB NVMe |
 | Sistema | Linux x86_64 ou arm64, com Docker Engine 24+ e Docker Compose v2 | Distribuição com suporte de longo prazo |
 | Rede | IPv4 público, portas 80 e 443 e domínio próprio | IPv6 também |
 

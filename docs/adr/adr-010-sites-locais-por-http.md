@@ -4,7 +4,7 @@
 - **Data:** 2026-12-12
 - **Deciders:** angelojrp (dono do produto), na existência da opção, desligada por padrão, e nas travas: só hosts locais, só com `FEED_ALLOW_PRIVATE=true` e sem `PUBLIC_URL` pública (issue [#103](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/103)). A lista exata de hosts, a forma da CSP e o desenho da regra foram propostos pelo agente e ficam para confirmação na revisão do PR
 - **Escopo:** backend
-- **Relacionado:** [ADR-001](adr-001-hospedagem-e-stack.md) (item 6), [ADR-004](adr-004-urls-canonica-e-indexacao.md) (canônica), [ADR-008](adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md) (itens 1 e 9), épico [#102](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/102), issue [#104](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/104)
+- **Relacionado:** [ADR-001](adr-001-hospedagem-e-stack.md) (item 6), [ADR-004](adr-004-urls-canonica-e-indexacao.md) (canônica), [ADR-008](adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md) (itens 1 e 9), épico [#102](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/102), issue [#104](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/104). O [ADR-011](adr-011-copia-local-das-fotos.md) ajusta o item 4: as fotos vêm da própria vitrine, e a CSP deixa de liberar os hosts locais
 
 ---
 

@@ -68,6 +68,8 @@ Páginas da oferta (1.2, [ADR-004](../../docs/adr/adr-004-urls-canonica-e-indexa
 | `partials/gallery.liquid` | `photos`, `title` | Foto direto do site do corretor, com `loading="lazy"` e `width`/`height` quando existirem. (1.4) Mosaico com a principal e duas menores; o botão "Ver N fotos" é uma âncora (`#galeria-completa`), sem script. (1.4, #60) No celular o mosaico some e a lista completa rola na horizontal com `scroll-snap`; a lista é sempre renderizada (com até três fotos leva `gallery-full-short`) |
 | `partials/contact.liquid` | `offer` | Só `offer.contact` e `offer.advertiser`: nunca formulário nem número da vitrine. (1.4) Fixo na rolagem; o selo "Disponível" só com `offer.availabilityCheckedAtLabel`. (1.4, #60) No celular há também a barra fixa `contact-bar` (preço, responsável, WhatsApp); o CSS reserva espaço no fim da página, então não a remova ao sobrescrever sem tirar o `body:has(.contact-bar)` |
 
+**Fotos na API 1.5** *(planned: #80, [ADR-011](../../docs/adr/adr-011-copia-local-das-fotos.md))*: as fotos passam a vir da própria vitrine. Cada foto ganha `variants` e `srcset`, e `url`, `width` e `height` continuam valendo. Use `srcset` com um `sizes` que corresponda à largura real da foto no seu layout. A CSP deixa de liberar imagens de outra origem: ponha as do tema em `static/`. As regras estão em `local_photos` do [blueprint de tema](../blueprint/blueprint-tema.yaml).
+
 Início (1.4, #57):
 
 | Template | Recebe | Cuidados |

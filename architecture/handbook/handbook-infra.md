@@ -32,6 +32,8 @@ O [`compose.yaml`](../../compose.yaml) é o arquivo de produção. O [`compose.d
 
 Com o perfil `proxy`, a porta do `web` continua publicada em `127.0.0.1`, porque o Compose não remove uma porta por perfil. Ela não fica exposta para fora do servidor.
 
+**Fotos copiadas** *(planned: #118, [ADR-011](../../docs/adr/adr-011-copia-local-das-fotos.md))*: a pasta `./media` é montada em `/media`, com escrita no `worker` e **somente leitura** no `web`. Ela precisa pertencer ao usuário `node` da imagem (uid 1000) e fica fora do Git e da imagem. As regras estão em `media_storage` do [blueprint de infra](../blueprint/blueprint-infra.yaml).
+
 **Faça:** use `read_only: true`, `tmpfs: /tmp`, `cap_drop: [ALL]` e `no-new-privileges` em `web`, `worker` e `migrate`; ative a rotação de logs do Docker; prefira `FEED_KEYS_FILE` com os secrets do Docker.
 **Não faça:** pôr a senha do banco dentro do `DATABASE_URL` no Compose (caracteres como `/`, `#` e `%` quebram a URL); publicar a porta do banco; aplicar migração no `web` ou no `worker`; pôr o tema, o `.env` ou chaves dentro da imagem; instalar `curl` na imagem só para o healthcheck (use `node dist/cli.js healthcheck`).
 
@@ -195,6 +197,7 @@ Na primeira publicação, torne este pacote **público** também e confira, sem 
 | Modo de autenticação | `AUTH_MODE=local` (padrão) ou `oidc`, com o cliente cadastrado no IdP e retorno em `PUBLIC_URL/painel/oidc/retorno` ([ADR-007](../../docs/adr/adr-007-autenticacao-local-ou-oidc.md)) |
 | IdP fora do ar (modo `oidc`) | `AUTH_MODE=local`, reiniciar o `web`, `reset-access <usuario>`; voltar para `oidc` depois do incidente |
 | Backup do banco | `pg_dump` em formato custom, diário, fora do servidor, mantido por no máximo 30 dias ([ADR-003](../../docs/adr/adr-003-retencao-dos-dados-das-ofertas-e-dos-sites.md)) |
+| Fotos *(planned: #81)* | Cerca de 1,3 GB para cada mil ofertas com 10 fotos, até `PHOTOS_MAX_BYTES` (padrão 20 GB). O backup de `./media` é opcional: depois de restaurar só o banco, o worker baixa as fotos de novo ([ADR-011](../../docs/adr/adr-011-copia-local-das-fotos.md)) |
 | Backup da chave mestra | Separado do banco. Sem ela, as chaves do feed e os segredos TOTP ficam ilegíveis, e os corretores autorizam a conexão de novo |
 | Conexão dos sites | `PUBLIC_URL` em `https` público; `CONNECTION_APPROVAL=manual` (padrão) para moderar; `TRUST_PROXY` correto atrás de proxy, senão o limite por IP de `/conectar` e do aviso de mudança (`/api/conexoes/avisos`) atinge todos ([ADR-008](../../docs/adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md)) |
 | Atualização | Backup, troca da tag, `docker compose pull && docker compose up -d`, conferir o aviso de tema incompatível |
@@ -215,6 +218,7 @@ Use este checklist em todo PR que toque a imagem, o Compose, o CI, a publicaçã
 - [ ] A porta do banco não é publicada. A do `web` é publicada só em `127.0.0.1` sem o perfil `proxy`.
 - [ ] `web`, `worker` e `migrate` mantêm `read_only`, `cap_drop: [ALL]` e `no-new-privileges`.
 - [ ] O tema é montado somente leitura e só no `web`.
+- [ ] A pasta das fotos tem escrita só no `worker`; no `web`, é somente leitura (a partir da #118).
 - [ ] As ações do GitHub estão fixadas por SHA, e o `GITHUB_TOKEN` tem permissões mínimas.
 - [ ] `FEED_ALLOW_PRIVATE` não aparece ligado em nenhum arquivo de produção (só na imagem de demonstração).
 - [ ] Nada de `demo/` entra em `src/`, em `templates/` ou na imagem de produção, e a demonstração continua recusando endereço público.
