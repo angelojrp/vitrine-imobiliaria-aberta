@@ -2,7 +2,7 @@ import type { Role } from "../db/schema.js";
 
 /**
  * Mapa de papéis e permissões do painel (ADR-002, item 3, com as permissões `sites:*`
- * revistas pelo ADR-008, item 8). É o único lugar onde o mapa existe: papel ou
+ * revistas pelo ADR-008, item 8, e `terms:manage`, do ADR-012). É o único lugar onde o mapa existe: papel ou
  * permissão nova é mudança revisada em PR, com ADR.
  */
 
@@ -15,6 +15,7 @@ export const PERMISSIONS = [
   "sites:delete",
   "accounts:manage",
   "audit:read",
+  "terms:manage",
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -28,7 +29,13 @@ const OPERATOR: readonly Permission[] = [
 
 export const ROLE_PERMISSIONS: Readonly<Record<Role, ReadonlySet<Permission>>> = {
   operator: new Set(OPERATOR),
-  admin: new Set<Permission>([...OPERATOR, "sites:delete", "accounts:manage", "audit:read"]),
+  admin: new Set<Permission>([
+    ...OPERATOR,
+    "sites:delete",
+    "accounts:manage",
+    "audit:read",
+    "terms:manage",
+  ]),
 };
 
 /** Rótulo do papel na tela; o identificador fica em inglês no código e no banco. */

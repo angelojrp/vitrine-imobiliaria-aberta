@@ -6,6 +6,8 @@ import type { Keyring } from "../../crypto/keyring.js";
 import type { Db } from "../../db/client.js";
 import type { Csrf } from "../../security/csrf.js";
 import type { RevocationDependencies } from "../../sites/revocation.js";
+import type { CurrentTerms } from "../../terms/store.js";
+import type { ThemeLegal } from "../../theme/identity.js";
 import { buildLayout, type PanelChrome } from "../../views/panel.js";
 
 /** Dependências compartilhadas pelas rotas do painel. */
@@ -30,6 +32,10 @@ export interface PanelContext {
   photos: Pick<PhotosConfig, "dir" | "maxBytes"> | null;
   /** Revogação na instalação ao recusar ou encerrar; null deixa para o worker. */
   revocation: RevocationDependencies | null;
+  /** Termo de adesão em vigor (ADR-012), o mesmo que as páginas públicas usam. */
+  terms: CurrentTerms;
+  /** O que o tema traz: o termo que vale sem publicação no painel e a política. */
+  themeLegal: ThemeLegal;
 }
 
 export interface PanelCookies {

@@ -9,6 +9,7 @@ import {
   CLIENT_METADATA_PATH,
   CONNECT_PATH,
   DISCOVERY_PATH,
+  type Marketplace,
   type MarketplaceAvailability,
 } from "../../connections/documents.js";
 import {
@@ -45,7 +46,8 @@ export interface ConnectionRouteOptions {
   engine: Liquid;
   /** Contexto de página (identidade, busca e link de /conectar). */
   pageContext: (currentPath: string) => PageContext;
-  availability: MarketplaceAvailability;
+  /** Lida a cada pedido: o termo publicado no painel vale na hora (ADR-012). */
+  availability: () => Promise<MarketplaceAvailability>;
   /** Dependências do fluxo, sem o marketplace (vem de availability). */
   flow: Omit<ConnectionFlowDependencies, "marketplace">;
   publicUrl: string;
@@ -94,11 +96,10 @@ export async function connectionRoutes(app: FastifyInstance, options: Connection
     secure: options.secureCookie,
     sameSite: "lax" as const,
   };
-  const { availability } = options;
-  const marketplace = availability.available ? availability.marketplace : null;
-  const flow: ConnectionFlowDependencies | null = marketplace
-    ? { ...options.flow, marketplace }
-    : null;
+  const currentMarketplace = async (): Promise<Marketplace | null> => {
+    const availability = await options.availability();
+    return availability.available ? availability.marketplace : null;
+  };
 
   const render = async (
     reply: FastifyReply,
@@ -110,7 +111,12 @@ export async function connectionRoutes(app: FastifyInstance, options: Connection
     return reply.code(status).type(HTML).send(html);
   };
 
-  const renderForm = (reply: FastifyReply, status: number, form: Partial<ConnectView>) =>
+  const renderForm = (
+    reply: FastifyReply,
+    marketplace: Marketplace | null,
+    status: number,
+    form: Partial<ConnectView>,
+  ) =>
     render(
       reply,
       status,
@@ -130,6 +136,7 @@ export async function connectionRoutes(app: FastifyInstance, options: Connection
   // ── Documentos públicos ──────────────────────────────────────────────────────
 
   app.get(CLIENT_METADATA_PATH, async (_request, reply) => {
+    const marketplace = await currentMarketplace();
     if (!marketplace) return reply.callNotFound();
     return reply
       .type("application/json; charset=utf-8")
@@ -138,6 +145,7 @@ export async function connectionRoutes(app: FastifyInstance, options: Connection
   });
 
   app.get(DISCOVERY_PATH, async (_request, reply) => {
+    const marketplace = await currentMarketplace();
     if (!marketplace) return reply.callNotFound();
     return reply
       .type("application/json; charset=utf-8")
@@ -148,18 +156,19 @@ export async function connectionRoutes(app: FastifyInstance, options: Connection
   // ── /conectar ───────────────────────────────────────────────────────────────
 
   app.get<{ Querystring: { site?: unknown } }>(CONNECT_PATH, async (request, reply) => {
-    if (!marketplace) return renderForm(reply, 503, {});
+    const marketplace = await currentMarketplace();
+    if (!marketplace) return renderForm(reply, marketplace, 503, {});
     const raw = typeof request.query.site === "string" ? request.query.site : undefined;
-    if (raw === undefined) return renderForm(reply, 200, {});
+    if (raw === undefined) return renderForm(reply, marketplace, 200, {});
     // Vindo da instalação (connect_uri?site=): só preenche e pede confirmação.
     const site = normalizeSiteOrigin(raw, options.flow.localMode);
     if (typeof site === "string") {
-      return renderForm(reply, 200, {
+      return renderForm(reply, marketplace, 200, {
         site: raw,
         error: messageView(START_MESSAGES[site]),
       });
     }
-    return renderForm(reply, 200, { site: site.origin, confirmHost: site.host });
+    return renderForm(reply, marketplace, 200, { site: site.origin, confirmHost: site.host });
   });
 
   app.post(CONNECT_PATH, { config: { rateLimit: START_RATE_LIMIT } }, async (request, reply) => {
@@ -167,7 +176,9 @@ export async function connectionRoutes(app: FastifyInstance, options: Connection
     if (request.headers.origin !== options.publicUrl) {
       return reply.code(403).type("text/plain; charset=utf-8").send("Origem recusada.");
     }
-    if (!flow) return renderForm(reply, 503, {});
+    const marketplace = await currentMarketplace();
+    if (!marketplace) return renderForm(reply, marketplace, 503, {});
+    const flow: ConnectionFlowDependencies = { ...options.flow, marketplace };
 
     const site = bodyField(request.body, "site");
     const confirm = bodyField(request.body, "confirm") === "1";
@@ -180,7 +191,7 @@ export async function connectionRoutes(app: FastifyInstance, options: Connection
     if (!result.ok) {
       const normalized = normalizeSiteOrigin(result.site ?? undefined, options.flow.localMode);
       const keepConfirm = confirm && typeof normalized !== "string";
-      return renderForm(reply, statusOf(result.failure), {
+      return renderForm(reply, marketplace, statusOf(result.failure), {
         site: result.site,
         confirmHost: keepConfirm ? normalized.host : null,
         error: messageView(START_MESSAGES[result.failure]),
@@ -212,8 +223,9 @@ export async function connectionRoutes(app: FastifyInstance, options: Connection
     // O pedido é de uso único: o cookie sai em qualquer resultado.
     if (sessionToken !== null) reply.clearCookie(cookieName, cookieOptions);
 
+    const marketplace = await currentMarketplace();
     const context = options.pageContext(CALLBACK_PATH);
-    if (!flow) {
+    if (!marketplace) {
       const message = START_MESSAGES.unavailable;
       return render(
         reply,
@@ -224,7 +236,7 @@ export async function connectionRoutes(app: FastifyInstance, options: Connection
     }
 
     const query = new URL(request.url, options.publicUrl).searchParams;
-    const result = await completeConnection(flow, sessionToken, query);
+    const result = await completeConnection({ ...options.flow, marketplace }, sessionToken, query);
     if (result.ok) {
       const message = successMessage(result.host, result.status, result.reconnected);
       return render(

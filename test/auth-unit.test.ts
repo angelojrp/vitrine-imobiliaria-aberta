@@ -207,11 +207,12 @@ describe("mapa de papéis e permissões", () => {
     }
   });
 
-  it("operador não tem sites:delete, accounts:manage nem audit:read", () => {
+  it("operador não tem sites:delete, accounts:manage, audit:read nem terms:manage", () => {
     expect(hasPermission("operator", "sites:approve")).toBe(true);
     expect(hasPermission("operator", "sites:delete")).toBe(false);
     expect(hasPermission("operator", "accounts:manage")).toBe(false);
     expect(hasPermission("operator", "audit:read")).toBe(false);
+    expect(hasPermission("operator", "terms:manage")).toBe(false);
     for (const permission of PERMISSIONS) expect(hasPermission("admin", permission)).toBe(true);
   });
 

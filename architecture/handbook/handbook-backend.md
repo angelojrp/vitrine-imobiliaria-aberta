@@ -2,7 +2,7 @@
 
 Guia prático para o código em `src/`, os templates do painel, as migrações e os testes. Fonte normativa: [`../blueprint/blueprint-backend.yaml`](../blueprint/blueprint-backend.yaml). Leia este handbook **antes** de codificar.
 
-> **Status:** o esqueleto (#3) criou os três processos, a configuração, o banco com as migrações iniciais (extensões, municípios do IBGE e batimento do worker), o motor Liquid, a página inicial e o `/healthz`. A #33 trouxe a cifragem (`src/crypto/`), o cliente seguro (`src/net/`) e a conexão dos sites pelo protocolo de marketplace v1 (`src/connections/`). A #4 trouxe o painel no modo `local`: contas, sessões, papéis, auditoria e a limpeza do painel (`src/auth/`, `src/authz/`, `src/audit/`, `src/housekeeping/` e `src/routes/panel/`). A #34 trouxe o status da conexão e a moderação dos sites no painel (`src/sites/`). A #44 trouxe a tabela de ofertas, o contrato do feed (`src/feed/`), a gravação, os marcadores e a visibilidade (`src/offers/`), a resolução do município e o comando `read-site`. A #5 trouxe a fila de leitura no worker (`src/queue/`), o `401`, o `429`, a espera crescente, o histórico `site_reads`, o site parado e a limpeza das ofertas. A #75 trocou o feed v1 pelo **v2**: a leitura completa por páginas (a *passada*), com retirada por marcação. A #94 trouxe a busca por ids e a fila de avisos de mudança (`change_notices`), e a #95, a rota que os recebe e os avisos no painel. As seções marcadas como *planned* descrevem as regras decididas; as issues seguintes preenchem os detalhes reais e mudam o status. O layout de `src/` está em `project_structure` do [blueprint de backend](../blueprint/blueprint-backend.yaml), e os comandos no [guia de desenvolvimento](../../docs/desenvolvimento.md).
+> **Status:** o esqueleto (#3) criou os três processos, a configuração, o banco com as migrações iniciais (extensões, municípios do IBGE e batimento do worker), o motor Liquid, a página inicial e o `/healthz`. A #33 trouxe a cifragem (`src/crypto/`), o cliente seguro (`src/net/`) e a conexão dos sites pelo protocolo de marketplace v1 (`src/connections/`). A #4 trouxe o painel no modo `local`: contas, sessões, papéis, auditoria e a limpeza do painel (`src/auth/`, `src/authz/`, `src/audit/`, `src/housekeeping/` e `src/routes/panel/`). A #34 trouxe o status da conexão e a moderação dos sites no painel (`src/sites/`). A #44 trouxe a tabela de ofertas, o contrato do feed (`src/feed/`), a gravação, os marcadores e a visibilidade (`src/offers/`), a resolução do município e o comando `read-site`. A #5 trouxe a fila de leitura no worker (`src/queue/`), o `401`, o `429`, a espera crescente, o histórico `site_reads`, o site parado e a limpeza das ofertas. A #75 trocou o feed v1 pelo **v2**: a leitura completa por páginas (a *passada*), com retirada por marcação. A #94 trouxe a busca por ids e a fila de avisos de mudança (`change_notices`), e a #95, a rota que os recebe e os avisos no painel. A #82 trouxe o termo de adesão editado no painel (`src/terms/`). As seções marcadas como *planned* descrevem as regras decididas; as issues seguintes preenchem os detalhes reais e mudam o status. O layout de `src/` está em `project_structure` do [blueprint de backend](../blueprint/blueprint-backend.yaml), e os comandos no [guia de desenvolvimento](../../docs/desenvolvimento.md).
 
 ---
 
@@ -25,7 +25,7 @@ A mesma imagem roda três processos ([ADR-001](../../docs/adr/adr-001-hospedagem
 
 - Toda variável passa pelo schema TypeBox em `src/config.ts`. Variável nova entra no schema, no `.env.example` (com valor fictício) e na tabela do [handbook de infra](handbook-infra.md#3-variáveis-de-ambiente) no mesmo PR.
 - Conferência que precisa do banco (como `MARKETPLACE_REGION_*` contra a tabela do IBGE) roda no `web.ts`, depois de abrir o banco, e falha com `ConfigError`, como as demais.
-- A configuração não fica no banco. O painel cuida só de sites e contas.
+- A configuração não fica no banco. O painel cuida só de sites, contas e do termo de adesão, que é conteúdo com histórico, não configuração ([ADR-012](../../docs/adr/adr-012-termo-de-adesao-no-painel.md)).
 - O erro de configuração diz **qual** variável falhou, sem ecoar o valor.
 
 ---
@@ -234,6 +234,24 @@ Os sites se conectam pelo **protocolo de marketplace v1** da Imobiliária Aberta
 | Vitrine | Publica `/oauth/client.json` e `/.well-known/imobiliaria-aberta`, recebe o retorno em `/conectar/retorno`, troca o código pela chave, responde `/api/conexoes/status` e recebe o aviso de mudança em `/api/conexoes/avisos` |
 | Operador | Aprova, recusa, suspende, reativa, encerra e (admin) remove, no painel |
 
+#### Termo de adesão *(#82)*
+
+O termo que o corretor aceita em `/conectar` é editado e publicado pelo admin em `/painel/termo` ([ADR-012](../../docs/adr/adr-012-termo-de-adesao-no-painel.md)). As regras normativas estão em `adhesion_terms` do [blueprint de backend](../blueprint/blueprint-backend.yaml).
+
+| Arquivo em `src/terms/` | O que faz |
+| --- | --- |
+| `store.ts` | `loadEditable`, `saveDraft` e `publishDraft`; `listTermsVersions` e `getTermsVersion`; `CurrentTerms`, o termo em vigor |
+| `markdown.ts` | `renderTermsHtml` (Markdown restrito para HTML escapado) e `findPlaceholders` (campos do modelo por preencher) |
+| `model.ts` | O modelo de `docs/modelos/`, ponto de partida do primeiro rascunho |
+
+1. O admin edita o rascunho. O termo em vigor não muda.
+2. Na tela de revisão, vê a prévia, confirma a revisão e publica. Nasce uma versão nova, com a data do dia.
+3. O `/conectar` seguinte já pede o aceite dela. Um formulário aberto antes recebe "O termo de adesão mudou".
+4. Quem já conectou continua com a versão que aceitou, e o detalhe do site leva ao texto dela.
+
+**Faça:** use `CurrentTerms.read()` onde a versão decide alguma coisa, e `latest` só para montar links; mostre o texto só por `renderTermsHtml`; devolva o texto digitado quando recusar a gravação.
+**Não faça:** alterar ou apagar uma linha de `adhesion_terms`; guardar o HTML no banco; voltar para o termo do tema quando o banco falhar; pôr o texto do termo na auditoria ou no log.
+
 #### Estados da conexão
 
 | Estado | Chave | Lida | Ofertas |
@@ -274,7 +292,7 @@ Os sites se conectam pelo **protocolo de marketplace v1** da Imobiliária Aberta
 | Arquivo | O que faz |
 | --- | --- |
 | `src/net/site-url.ts` | Regra única do esquema dos endereços de site |
-| `src/connections/documents.ts` | `/oauth/client.json`, `/.well-known/imobiliaria-aberta` e a disponibilidade (política, termo e versão do termo no `theme.json`) |
+| `src/connections/documents.ts` | `/oauth/client.json`, `/.well-known/imobiliaria-aberta` e a disponibilidade (política no `theme.json` e termo publicado no painel ou no tema) |
 | `src/connections/installation.ts` | Busca e confere os metadados da instalação; classifica a recusa (`no_metadata`, `incompatible_protocol`, `outdated_feed`, `invalid_metadata`, `unreachable`) |
 | `src/connections/oauth.ts` | `openid-client` em modo oauth2: pedido de autorização, troca do código (com o `connection_token`), `revokeKey` e `revokeKeyAtOrigin` (usada por `src/sites/revocation.ts`) |
 | `src/connections/flow.ts` | Início (`startConnection`) e retorno (`completeConnection`), sem HTTP |
@@ -369,7 +387,7 @@ Num teste que só precisa da oferta no ar, chame `markPhotosCopied` (`test/helpe
 
 Cada página monta um modelo de visão tipado em `src/views/`, com os campos do [catálogo do blueprint de tema](../blueprint/blueprint-tema.yaml). Esse catálogo é a **API do tema** ([ADR-006](../../docs/adr/adr-006-contrato-do-tema.md)): acrescentar um campo sobe o MINOR da API, e remover ou renomear sobe o MAJOR e exige versão maior da vitrine. Atualize o catálogo no mesmo PR.
 
-**Não faça:** passar o `payload`, a config ou uma linha do banco direto para o template; montar HTML em string fora dos campos `*Html` gerados pelo `src/seo/`.
+**Não faça:** passar o `payload`, a config ou uma linha do banco direto para o template; montar HTML em string fora dos campos `*Html` gerados pelo `src/seo/` e pelo `src/terms/markdown.ts`.
 
 ---
 
@@ -399,12 +417,12 @@ Quem decide é o hook da raiz (`src/authz/guard.ts`): ele vale para **toda** rot
 - **Datas do painel:** a tela mostra o tempo relativo (`timeView`, `partials/time.liquid`) com a data completa no horário de Brasília em `title` e o UTC em `datetime`. A **auditoria** e os detalhes continuam em UTC (`formatDate`). Selo de estado sempre com texto (`.badge-<estado>`), faixa âmbar (`.notice-warning`) para pendência de configuração.
 - **CSS do painel:** sem estilo inline e sem JavaScript (a CSP bloqueia). Cor nova entra como token em `:root`, e o `test/panel-layout.test.ts` confere os pares de contraste (4,5:1 no texto, 3:1 no foco e nas bordas dos controles).
 
-### Matriz ([ADR-002](../../docs/adr/adr-002-autenticacao-e-papeis-do-painel.md), permissões `sites:*` revistas pelo [ADR-008](../../docs/adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md))
+### Matriz ([ADR-002](../../docs/adr/adr-002-autenticacao-e-papeis-do-painel.md), permissões `sites:*` revistas pelo [ADR-008](../../docs/adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md), e `terms:manage`, do [ADR-012](../../docs/adr/adr-012-termo-de-adesao-no-painel.md))
 
 | Permissão | `operator` | `admin` |
 | --- | --- | --- |
 | `sites:read`, `sites:approve`, `sites:suspend`, `sites:read_now`, `sites:end` | ✓ | ✓ |
-| `sites:delete`, `accounts:manage`, `audit:read` | | ✓ |
+| `sites:delete`, `accounts:manage`, `audit:read`, `terms:manage` | | ✓ |
 
 **Faça:** leia o papel do banco a cada requisição (vem junto com a sessão); esconda na tela o que o papel não pode fazer, mas confira sempre no servidor.
 **Não faça:** guardar o papel no cookie; criar papel ou permissão sem ADR; permitir bloquear ou rebaixar o último admin ativo.
@@ -509,6 +527,7 @@ Use este checklist em todo PR que toque **autenticação, painel, chaves do feed
 **Renderização**
 
 - [ ] O template recebe só o modelo de visão. `raw` aparece só em campos `*Html` gerados pela vitrine.
+- [ ] O texto do termo de adesão só vira HTML por `renderTermsHtml`, e há teste com HTML, atributos e esquemas de link perigosos.
 - [ ] Nenhum script ou estilo inline (a CSP bloqueia).
 - [ ] Os links de contato vêm prontos do modelo de visão e levam ao corretor.
 

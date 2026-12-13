@@ -262,6 +262,11 @@ describe("autorização por papel (critério 2)", () => {
       "POST /painel/contas/:id/papel",
       "POST /painel/contas/:id/redefinir",
       "GET /painel/auditoria",
+      "GET /painel/termo",
+      "POST /painel/termo",
+      "GET /painel/termo/publicar",
+      "POST /painel/termo/publicar",
+      "GET /painel/termo/versoes/:version",
     ]) {
       expect(declared, expected).toContain(expected);
     }

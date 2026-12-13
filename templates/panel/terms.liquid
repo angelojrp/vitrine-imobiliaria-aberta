@@ -1,0 +1,67 @@
+{% layout "layout" %}
+{% block content %}
+<h1>Termo de adesão</h1>
+<p>É o texto que o corretor lê e aceita em <code>/conectar</code> antes de autorizar a conexão do site.</p>
+{%- if notice %}
+<div class="notice notice-success" role="status"><p>{{ notice }}</p></div>
+{%- endif %}
+{% render "partials/error", message: error %}
+{%- if privacyMissing %}
+<div class="notice notice-warning" role="status"><p><strong>Falta a política de privacidade.</strong> Sem ela, <code>/conectar</code> continua indisponível, mesmo com o termo publicado. Ela fica no tema: informe <code>legal.privacyUrl</code> no <code>theme.json</code> ou crie <code>templates/legal/privacy.liquid</code>.</p></div>
+{%- endif %}
+<section>
+  <h2>Em vigor</h2>
+  {%- if inForce %}
+  <p>Versão <strong>{{ inForce.version }}</strong>, {% if inForce.source == "panel" %}publicada neste painel{% else %}publicada pelo tema. Depois da primeira publicação aqui, o termo do painel passa a valer no lugar dela{% endif %}. <a href="{{ inForce.url }}">Ver a página pública</a></p>
+  {%- else %}
+  <p>Nenhum termo publicado: sem ele, os corretores não conseguem conectar os sites.</p>
+  {%- endif %}
+</section>
+<section>
+  <h2>{% if form.origin == "draft" %}Rascunho{% else %}Novo texto{% endif %}</h2>
+  {%- if form.origin == "model" %}
+  <div class="notice notice-warning" role="status"><p><strong>O texto abaixo é só um modelo e precisa ser revisado.</strong> Ele não é aconselhamento jurídico. Preencha os campos <code>[ENTRE COLCHETES]</code>, apague o aviso do começo e peça a revisão de um profissional habilitado. Nada é publicado até você confirmar.</p></div>
+  {%- elsif form.origin == "draft" %}
+  <p class="hint">Salvo {% render "partials/time", value: form.updatedAt %}{% if form.updatedBy %} por {{ form.updatedBy }}{% endif %}. O termo em vigor não muda até você publicar.</p>
+  {%- if placeholders.size > 0 %}
+  <div class="notice notice-warning" role="status"><p><strong>{% if placeholders.size == 1 %}Falta preencher 1 campo{% else %}Falta preencher {{ placeholders.size }} campos{% endif %} entre colchetes.</strong> O termo só pode ser publicado sem eles e depois de revisado por um profissional habilitado.</p></div>
+  {%- endif %}
+  {%- else %}
+  <p class="hint">O texto abaixo é o da versão em vigor. Ao salvar, ele vira um rascunho.</p>
+  {%- endif %}
+  <form action="{{ action }}" method="post" class="panel-form">
+    <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+    <input type="hidden" name="base" value="{{ form.base }}">
+    <label for="termo-texto">Texto do termo</label>
+    <textarea id="termo-texto" class="terms-editor" name="body" required maxlength="{{ form.maxLength }}" aria-describedby="termo-ajuda">{{ form.body }}</textarea>
+    <p id="termo-ajuda" class="hint">Formatação: <code># Título</code>, <code>## Seção</code>, <code>- item</code>, <code>1. item</code>, <code>&gt; citação</code>, <code>**negrito**</code> e <code>[texto](https://endereco)</code>. Deixe uma linha em branco entre os parágrafos. HTML aparece como texto.</p>
+    <p class="inline-form">
+      <button type="submit" name="next" value="edit">Salvar o rascunho</button>
+      <button type="submit" name="next" value="review">Salvar e revisar para publicar</button>
+    </p>
+  </form>
+</section>
+<section>
+  <h2>Histórico</h2>
+  {%- if versions.size > 0 %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">Versão</th><th scope="col">Publicação</th><th scope="col">Por</th><th scope="col">Conexões</th></tr></thead>
+    <tbody>
+    {%- for row in versions %}
+      <tr>
+        <td>{% if row.url %}<a href="{{ row.url }}">{{ row.version }}</a>{% else %}{{ row.version }}{% endif %}{% if row.current %} <span class="badge badge-approved">Em vigor</span>{% endif %}</td>
+        <td>{% if row.publishedAt %}{% render "partials/time", value: row.publishedAt %}{% else %}Pelo tema (o texto não fica guardado no painel){% endif %}</td>
+        <td>{% if row.publishedBy %}{{ row.publishedBy }}{% else %}—{% endif %}</td>
+        <td>{{ row.connections }}</td>
+      </tr>
+    {%- endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="hint">Conexões: quantas aceitaram a versão na última vez em que o corretor conectou o site, em qualquer estado. Publicar um termo novo não muda o aceite de quem já está conectado.</p>
+  {%- else %}
+  <p class="hint">Nenhuma versão publicada ou aceita ainda.</p>
+  {%- endif %}
+</section>
+{% endblock %}

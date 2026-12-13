@@ -16,6 +16,7 @@ import {
   STATUS_LABELS,
 } from "../sites/states.js";
 import { formatAge, formatBytes, formatDate, type TimeView, timeView } from "./panel.js";
+import { termsVersionUrl } from "./panel-terms.js";
 
 export { formatAge };
 
@@ -168,6 +169,8 @@ export interface SiteDetailView extends SiteRowView {
   maxRevocationAttempts: number;
   termsVersion: string;
   termsAcceptedAt: string | null;
+  /** Texto da versão aceita; null para a versão que veio do tema, que não fica guardada. */
+  termsUrl: string | null;
   connectedAt: string | null;
   reconnectedAt: string | null;
   nextReadAt: string | null;
@@ -210,6 +213,7 @@ export function siteDetail(site: SiteDetail, now: Date, staleAfterMs: number): S
     maxRevocationAttempts: MAX_REVOCATION_ATTEMPTS,
     termsVersion: site.termsVersion,
     termsAcceptedAt: formatDate(site.termsAcceptedAt),
+    termsUrl: site.termsStored ? termsVersionUrl(site.termsVersion) : null,
     connectedAt: formatDate(site.connectedAt),
     reconnectedAt: formatDate(site.reconnectedAt),
     nextReadAt: isReadable(site.status) ? formatDate(nextReadOf(site)) : null,
