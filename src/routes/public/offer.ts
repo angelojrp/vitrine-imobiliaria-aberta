@@ -30,7 +30,8 @@ function goneLinks(cityCode: number | null, type: PropertyType): GoneView {
 /**
  * GET /imovel/:slug (ADR-004): a página da oferta, renderizada no servidor.
  * Slug antigo responde 301 ao atual; oferta que saiu do feed, 410; oferta escondida
- * pela moderação, de site parado ou inexistente, 404 (a página de 404 do tema).
+ * pela moderação, de site parado, de município não liberado ou inexistente, 404 (a página
+ * de 404 do tema).
  */
 export async function offerRoutes(app: FastifyInstance, options: OfferRouteOptions) {
   const { db, engine, pageContext } = options;

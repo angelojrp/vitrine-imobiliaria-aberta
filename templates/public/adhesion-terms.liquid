@@ -1,0 +1,8 @@
+{% layout "layout" %}
+{% block content %}
+<h1>Termo de adesão</h1>
+<p>Versão {{ terms.version }}, publicada em <time datetime="{{ terms.publishedAt }}">{{ terms.publishedAtLabel }}</time>.</p>
+<div class="legal-text">
+{{ terms.contentHtml | raw }}
+</div>
+{% endblock %}

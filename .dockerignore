@@ -8,6 +8,7 @@ coverage
 theme
 media
 docs
+!docs/modelos/termo-de-adesao.md
 architecture
 demo
 site

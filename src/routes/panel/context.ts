@@ -1,11 +1,15 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type { Liquid } from "liquidjs";
+import { type AccessMode, accessMode } from "../../auth/accounts.js";
+import type { OidcClient } from "../../auth/oidc-client.js";
 import type { LoadedSession } from "../../auth/sessions.js";
 import type { ConnectionApproval, PhotosConfig } from "../../config.js";
 import type { Keyring } from "../../crypto/keyring.js";
 import type { Db } from "../../db/client.js";
 import type { Csrf } from "../../security/csrf.js";
 import type { RevocationDependencies } from "../../sites/revocation.js";
+import type { CurrentTerms } from "../../terms/store.js";
+import type { ThemeLegal } from "../../theme/identity.js";
 import { buildLayout, type PanelChrome } from "../../views/panel.js";
 
 /** Dependências compartilhadas pelas rotas do painel. */
@@ -17,6 +21,8 @@ export interface PanelContext {
   publicUrl: string;
   chrome: PanelChrome;
   cookies: PanelCookies;
+  /** Entrada pelo provedor de identidade (ADR-007); null com AUTH_MODE=local. */
+  oidc: OidcClient | null;
   /** Avisos do tema mostrados no início do painel (ADR-006). */
   themeWarnings: string[];
   now: () => Date;
@@ -30,6 +36,15 @@ export interface PanelContext {
   photos: Pick<PhotosConfig, "dir" | "maxBytes"> | null;
   /** Revogação na instalação ao recusar ou encerrar; null deixa para o worker. */
   revocation: RevocationDependencies | null;
+  /** Termo de adesão em vigor (ADR-012), o mesmo que as páginas públicas usam. */
+  terms: CurrentTerms;
+  /** O que o tema traz: o termo que vale sem publicação no painel e a política. */
+  themeLegal: ThemeLegal;
+}
+
+/** Como as contas entram nesta instalação. */
+export function panelAccess(ctx: Pick<PanelContext, "oidc">): AccessMode {
+  return accessMode(ctx.oidc?.config ?? null);
 }
 
 export interface PanelCookies {
@@ -37,13 +52,19 @@ export interface PanelCookies {
   session: string;
   /** Vínculo do CSRF da tela de entrada, antes de haver sessão. */
   login: string;
+  /** O que o retorno do provedor confere (state, nonce e PKCE), no modo oidc. */
+  oidc: string;
   secure: boolean;
 }
 
 export function panelCookieNames(secure: boolean): PanelCookies {
-  return secure
-    ? { session: "__Host-vitrine-sessao", login: "__Host-vitrine-entrada", secure }
-    : { session: "vitrine-sessao", login: "vitrine-entrada", secure };
+  const prefix = secure ? "__Host-" : "";
+  return {
+    session: `${prefix}vitrine-sessao`,
+    login: `${prefix}vitrine-entrada`,
+    oidc: `${prefix}vitrine-oidc`,
+    secure,
+  };
 }
 
 /** Atributos dos cookies do painel: __Host- exige Secure e Path=/ sem Domain. */

@@ -19,6 +19,7 @@ export const AUDIT_ACTIONS = {
   "account.unblocked": "Conta desbloqueada",
   "account.role_changed": "Papel alterado",
   "account.access_reset": "Acesso redefinido",
+  "account.totp_registered": "Código de verificação cadastrado",
   "site.connected": "Site conectado",
   "site.reconnected": "Site reconectado",
   "site.approved": "Conexão aprovada",
@@ -31,6 +32,14 @@ export const AUDIT_ACTIONS = {
   "site.revocation_failed": "Revogação da chave sem sucesso",
   "site.read_requested": "Leitura imediata pedida",
   "site.deleted": "Registro do site removido",
+  "terms.draft_saved": "Rascunho do termo de adesão salvo",
+  "terms.published": "Termo de adesão publicado",
+  "city.released": "Município liberado",
+  "city.closed": "Município fechado",
+  "publication.mode_changed": "Modo de publicação alterado",
+  "publication.threshold_changed": "Limite de referência alterado",
+  "api_key.created": "Chave da API criada",
+  "api_key.revoked": "Chave da API revogada",
 } as const;
 export type AuditAction = keyof typeof AUDIT_ACTIONS;
 

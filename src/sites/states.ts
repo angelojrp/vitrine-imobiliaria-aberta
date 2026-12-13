@@ -46,5 +46,32 @@ export const DEFAULT_STATUS_MESSAGES: Readonly<Record<ConnectionStatus, string>>
   ended: "A conexão foi encerrada pela vitrine. Para voltar, conecte o site de novo.",
 };
 
+/** Ofertas ativas escondidas pela publicação por município (ADR-013). */
+export interface UnpublishedOffers {
+  /** Em município que o operador ainda não liberou. */
+  closedCity: number;
+  /** Sem município reconhecido pela tabela do IBGE. */
+  unknownCity: number;
+}
+
+const offerCount = (n: number, one: string, many: string) =>
+  n === 1 ? `1 oferta ${one}` : `${n} ofertas ${many}`;
+
+/** Texto padrão da conexão aprovada, com o motivo e o que fazer para cada oferta escondida. */
+export function approvedMessage({ closedCity, unknownCity }: UnpublishedOffers): string {
+  const parts = [DEFAULT_STATUS_MESSAGES.approved];
+  if (closedCity > 0) {
+    parts.push(
+      `A vitrine abre os municípios aos poucos: ${offerCount(closedCity, "sua está guardada e aparece", "suas estão guardadas e aparecem")} quando o operador abrir o município.`,
+    );
+  }
+  if (unknownCity > 0) {
+    parts.push(
+      `${offerCount(unknownCity, "não aparece", "não aparecem")} porque o município não foi reconhecido: confira a cidade e a UF do imóvel no seu site.`,
+    );
+  }
+  return parts.join(" ");
+}
+
 /** Tamanho máximo da mensagem do operador (especificação v1 e CHECK do banco). */
 export const MAX_STATUS_MESSAGE = 500;

@@ -27,7 +27,7 @@ export interface PanelLayoutView {
   faviconUrl: string;
   /** Conta logada; null nas telas de entrada e ativação. */
   account: { displayName: string; username: string; roleLabel: string } | null;
-  /** Menu lateral em grupos (Conexões, Administração); só com sessão. */
+  /** Menu lateral em grupos (Conexões, Publicação, Administração); só com sessão. */
   nav: PanelNavGroup[];
   /** Link "Ver a vitrine" do fim do menu. */
   storefrontUrl: string;
@@ -60,8 +60,28 @@ const NAV: { label: string | null; entries: NavEntry[] }[] = [
     ],
   },
   {
+    label: "Publicação",
+    entries: [
+      {
+        label: "Municípios",
+        url: "/painel/municipios",
+        allowed: (r) => hasPermission(r, "cities:manage"),
+      },
+    ],
+  },
+  {
     label: "Administração",
     entries: [
+      {
+        label: "Termo de adesão",
+        url: "/painel/termo",
+        allowed: (r) => hasPermission(r, "terms:manage"),
+      },
+      {
+        label: "Chaves da API",
+        url: "/painel/chaves-da-api",
+        allowed: (r) => hasPermission(r, "api_keys:manage"),
+      },
       {
         label: "Contas",
         url: "/painel/contas",
@@ -219,6 +239,8 @@ export interface AccountRowView {
   roleLabel: string;
   status: AccountStatus;
   statusLabel: string;
+  /** Vinculada a uma pessoa no provedor de identidade; mostrado só no modo oidc. */
+  linked: boolean;
   lastLoginAt: string | null;
   createdAt: string | null;
 }
@@ -233,6 +255,7 @@ export function accountRow(account: AccountSummary): AccountRowView {
     roleLabel: ROLE_LABELS[account.role],
     status: account.status,
     statusLabel: STATUS_LABELS[account.status],
+    linked: account.linked,
     lastLoginAt: formatDate(account.lastLoginAt),
     createdAt: formatDate(account.createdAt),
   };

@@ -4,7 +4,7 @@
 - **Data:** 2026-12-09
 - **Deciders:** angelojrp (dono do produto)
 - **Escopo:** backend
-- **Relacionado:** [ADR-001](adr-001-hospedagem-e-stack.md) (itens 5 e 10), issue [#15](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/15), issues [#4](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/4) e [#11](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/11). O modo OIDC opcional está no [ADR-007](adr-007-autenticacao-local-ou-oidc.md). As permissões `sites:*` e as ações auditadas dos sites foram revistas pelo [ADR-008](adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md).
+- **Relacionado:** [ADR-001](adr-001-hospedagem-e-stack.md) (itens 5 e 10), issue [#15](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/15), issues [#4](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/4) e [#11](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/11). O modo OIDC opcional está no [ADR-007](adr-007-autenticacao-local-ou-oidc.md). As permissões `sites:*` e as ações auditadas dos sites foram revistas pelo [ADR-008](adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md). O [ADR-012](adr-012-termo-de-adesao-no-painel.md) acrescenta ao item 3 a permissão `terms:manage`, só do admin, e ao item 6 as ações do termo de adesão. O [ADR-013](adr-013-publicacao-por-municipio.md) acrescenta a permissão `cities:manage`, dos dois papéis, e as ações da publicação por município. O [ADR-014](adr-014-api-de-leitura.md) acrescenta a permissão `api_keys:manage`, só do admin, e as ações das chaves da API.
 
 ---
 

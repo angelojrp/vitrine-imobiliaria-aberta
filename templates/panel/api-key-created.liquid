@@ -1,0 +1,10 @@
+{% layout "layout" %}
+{% block content %}
+<h1>Chave criada</h1>
+<div class="notice notice-success" role="status">
+  <p>Copie agora a chave de <strong>{{ name }}</strong> e guarde-a no outro sistema. Ela <strong>não aparece de novo</strong>. Se a perder, revogue-a e crie outra.</p>
+</div>
+<p class="activation-link"><code>{{ key }}</code></p>
+<p>O outro sistema chama <code>{{ apiUrl }}/municipios</code> ou <code>{{ apiUrl }}/conexoes</code>, conforme o acesso da chave, e a envia no cabeçalho <code>Authorization: Bearer</code>, nunca no endereço.</p>
+<p><a href="{{ backUrl }}">Voltar às chaves</a></p>
+{% endblock %}

@@ -1,9 +1,11 @@
 import {
   AccountError,
+  accessMode,
   activationUrl,
   createAccount,
   findAccountByUsername,
   resetAccess,
+  resetSecondFactor,
 } from "./auth/accounts.js";
 import { ConfigError, loadConfig } from "./config.js";
 import { CryptoError, generateMasterKey, Keyring } from "./crypto/keyring.js";
@@ -69,6 +71,10 @@ const ACCOUNT_ERRORS: Partial<Record<AccountError["code"], string>> = {
   invalid_username:
     "usuário inválido: de 3 a 64 caracteres, letras minúsculas, números, ponto, hífen ou sublinhado",
   username_taken: "já existe uma conta com esse usuário (use reset-access para recuperá-la)",
+  managed_by_idp:
+    "com OIDC_ROLE_CLAIM, a conta nasce na primeira entrada pelo provedor, com o papel que ele informar",
+  not_linked:
+    "com OIDC_ROLE_CLAIM, só entra quem tem conta no provedor, e esta conta não está vinculada a ninguém",
 };
 
 /**
@@ -85,15 +91,17 @@ async function accountCommand(
     return 2;
   }
   const config = loadConfig();
+  const access = accessMode(config.oidc);
   const database = createDatabase(config.databaseUrl, { max: 1 });
   try {
     let token: string;
     if (command === "create-admin") {
-      const created = await createAccount(database.db, {
-        username,
-        role: "admin",
-        requester: { kind: "cli" },
-      });
+      const created = await createAccount(
+        database.db,
+        { username, role: "admin", requester: { kind: "cli" } },
+        new Date(),
+        access,
+      );
       token = created.activationToken;
     } else {
       const account = await findAccountByUsername(database.db, username);
@@ -101,7 +109,14 @@ async function accountCommand(
         log.error("conta não encontrada");
         return 1;
       }
-      token = await resetAccess(database.db, { kind: "cli" }, account.id);
+      if (access === "oidc_claim") {
+        await resetSecondFactor(database.db, { kind: "cli" }, account.id);
+        process.stdout.write(
+          "Acesso redefinido. A pessoa entra pelo provedor e cadastra o código de novo.\n",
+        );
+        return 0;
+      }
+      token = await resetAccess(database.db, { kind: "cli" }, account.id, new Date(), access);
     }
     process.stdout.write(`${activationUrl(config.publicUrl, token)}\n`);
     return 0;

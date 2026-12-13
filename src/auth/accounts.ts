@@ -1,9 +1,17 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, gt, isNull } from "drizzle-orm";
+import { and, asc, eq, gt, isNull, sql } from "drizzle-orm";
 import { type Actor, recordAudit } from "../audit/log.js";
+import type { OidcConfig } from "../config.js";
 import { type Keyring, randomToken, sha256Hex } from "../crypto/keyring.js";
 import type { Db } from "../db/client.js";
-import { type AccountStatus, accounts, activationTokens, ROLES, type Role } from "../db/schema.js";
+import {
+  type AccountStatus,
+  accounts,
+  activationTokens,
+  ROLES,
+  type Role,
+  type RoleSource,
+} from "../db/schema.js";
 import { checkPasswordPolicy, hashPassword } from "./password.js";
 import { deleteAccountSessions } from "./sessions.js";
 import { generateTotpSecret, verifyTotp } from "./totp.js";
@@ -29,7 +37,21 @@ export type AccountErrorCode =
   | "last_admin"
   | "blocked"
   | "not_blocked"
-  | "same_role";
+  | "same_role"
+  | "managed_by_idp"
+  | "not_linked";
+
+/**
+ * Como as contas entram (ADR-007): `local`, com senha; `oidc_link`, pelo provedor, com a
+ * conta criada no painel e vinculada pelo link de ativação; `oidc_claim`, pelo provedor, que
+ * também cria a conta e manda no papel (OIDC_ROLE_CLAIM).
+ */
+export type AccessMode = "local" | "oidc_link" | "oidc_claim";
+
+export function accessMode(oidc: Pick<OidcConfig, "roles"> | null): AccessMode {
+  if (!oidc) return "local";
+  return oidc.roles ? "oidc_claim" : "oidc_link";
+}
 
 export class AccountError extends Error {
   constructor(readonly code: AccountErrorCode) {
@@ -82,7 +104,7 @@ function auditActor(requester: Requester): Actor {
     : { kind: "account", accountId: requester.accountId, ip: requester.ip };
 }
 
-type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 /** Link novo para a conta; os links anteriores ainda não usados deixam de valer. */
 async function issueActivationToken(
@@ -116,7 +138,10 @@ export async function createAccount(
   db: Db,
   input: { username: unknown; displayName?: unknown; role: unknown; requester: Requester },
   now = new Date(),
+  access: AccessMode = "local",
 ): Promise<CreatedAccount> {
+  // Com OIDC_ROLE_CLAIM, a conta nasce na entrada pelo provedor (ADR-007, item 5).
+  if (access === "oidc_claim") throw new AccountError("managed_by_idp");
   const username = normalizeUsername(input.username);
   if (!username) throw new AccountError("invalid_username");
   if (!isRole(input.role)) throw new AccountError("invalid_role");
@@ -157,6 +182,9 @@ export interface AccountSummary {
   username: string;
   displayName: string;
   role: Role;
+  roleSource: RoleSource;
+  /** Vinculada a uma pessoa no provedor de identidade (modo oidc). */
+  linked: boolean;
   status: AccountStatus;
   activatedAt: Date | null;
   lastLoginAt: Date | null;
@@ -168,6 +196,8 @@ const SUMMARY = {
   username: accounts.username,
   displayName: accounts.displayName,
   role: accounts.role,
+  roleSource: accounts.roleSource,
+  linked: sql<boolean>`${accounts.oidcSubject} is not null`,
   status: accounts.status,
   activatedAt: accounts.activatedAt,
   lastLoginAt: accounts.lastLoginAt,
@@ -210,6 +240,8 @@ async function lockForAdminChange(tx: Tx, targetId: string) {
     .select({
       id: accounts.id,
       role: accounts.role,
+      roleSource: accounts.roleSource,
+      oidcSubject: accounts.oidcSubject,
       status: accounts.status,
       activatedAt: accounts.activatedAt,
     })
@@ -283,18 +315,25 @@ export async function unblockAccount(
   });
 }
 
-/** Muda o papel e encerra as sessões da conta. */
+/**
+ * Muda o papel e encerra as sessões da conta. Com OIDC_ROLE_CLAIM, o papel da conta que
+ * entra pelo provedor é o do claim, e o painel não o muda (ADR-007, item 2).
+ */
 export async function changeRole(
   db: Db,
   requester: Requester,
   targetId: string,
   role: unknown,
   now = new Date(),
+  access: AccessMode = "local",
 ): Promise<void> {
   if (!isRole(role)) throw new AccountError("invalid_role");
   assertNotSelf(requester, targetId);
   await db.transaction(async (tx) => {
     const { target, isLastActiveAdmin } = await lockForAdminChange(tx, targetId);
+    if (access === "oidc_claim" && target.roleSource === "claim") {
+      throw new AccountError("managed_by_idp");
+    }
     if (target.role === role) throw new AccountError("same_role");
     if (isLastActiveAdmin) throw new AccountError("last_admin");
     await tx.update(accounts).set({ role, updatedAt: now }).where(eq(accounts.id, targetId));
@@ -314,13 +353,19 @@ export async function changeRole(
  * encerra as sessões e gera um link novo. Pelo painel, não vale para a própria conta
  * nem para uma conta bloqueada (desbloqueie antes). Pelo CLI, vale para qualquer conta
  * e também a desbloqueia: é a recuperação quando nenhum admin consegue entrar.
+ *
+ * No modo oidc, desfaz também o vínculo, e o link novo vincula de novo. No modo local o
+ * vínculo fica: depois da emergência (ADR-007, item 5), a pessoa volta a entrar pelo
+ * provedor sem outro link. Com OIDC_ROLE_CLAIM não há link: use resetSecondFactor.
  */
 export async function resetAccess(
   db: Db,
   requester: Requester,
   targetId: string,
   now = new Date(),
+  access: AccessMode = "local",
 ): Promise<string> {
+  if (access === "oidc_claim") throw new AccountError("managed_by_idp");
   assertNotSelf(requester, targetId);
   return db.transaction(async (tx) => {
     const { target } = await lockForAdminChange(tx, targetId);
@@ -338,6 +383,9 @@ export async function resetAccess(
         failedAttempts: 0,
         retryAfter: null,
         updatedAt: now,
+        ...(access === "oidc_link"
+          ? { oidcIssuer: null, oidcSubject: null, roleSource: "panel" as const }
+          : {}),
       })
       .where(eq(accounts.id, targetId));
     await deleteAccountSessions(tx, targetId);
@@ -351,6 +399,48 @@ export async function resetAccess(
       at: now,
     });
     return token;
+  });
+}
+
+/**
+ * O "redefinir o acesso" das contas que nascem no provedor (OIDC_ROLE_CLAIM): apaga o TOTP
+ * e encerra as sessões; a pessoa entra pelo provedor e cadastra o código de novo. Não há
+ * link, porque o vínculo é do provedor. Pelo CLI, também desbloqueia.
+ */
+export async function resetSecondFactor(
+  db: Db,
+  requester: Requester,
+  targetId: string,
+  now = new Date(),
+): Promise<void> {
+  assertNotSelf(requester, targetId);
+  await db.transaction(async (tx) => {
+    const { target } = await lockForAdminChange(tx, targetId);
+    if (requester.kind === "account" && target.status === "blocked") {
+      throw new AccountError("blocked");
+    }
+    if (target.oidcSubject === null) throw new AccountError("not_linked");
+    await tx
+      .update(accounts)
+      .set({
+        status: "active",
+        passwordHash: null,
+        totpSecretCiphertext: null,
+        totpLastStep: null,
+        activatedAt: target.activatedAt ?? now,
+        failedAttempts: 0,
+        retryAfter: null,
+        updatedAt: now,
+      })
+      .where(eq(accounts.id, targetId));
+    await deleteAccountSessions(tx, targetId);
+    await recordAudit(tx, {
+      actor: auditActor(requester),
+      action: "account.access_reset",
+      target: { type: "account", id: targetId },
+      details: { previousStatus: target.status },
+      at: now,
+    });
   });
 }
 
@@ -373,8 +463,15 @@ export async function findActivation(
   token: string,
   now = new Date(),
 ): Promise<Activation | null> {
-  if (!TOKEN_FORMAT.test(token)) return null;
-  const tokenHash = sha256Hex(token);
+  return TOKEN_FORMAT.test(token) ? findActivationByHash(db, sha256Hex(token), now) : null;
+}
+
+/** O mesmo, pelo hash do link, que é o que o retorno do provedor conhece (ADR-007). */
+export async function findActivationByHash(
+  db: Pick<Db, "select">,
+  tokenHash: string,
+  now = new Date(),
+): Promise<Activation | null> {
   const [row] = await db
     .select({
       accountId: accounts.id,
@@ -409,6 +506,35 @@ export function totpAad(accountId: string): string {
 }
 
 /**
+ * Trava a conta e o link, nesta ordem, e diz se o link ainda vale. É a mesma ordem da
+ * confirmação do código: duas etapas do mesmo link não se intercalam.
+ */
+export async function lockActivation(
+  tx: Tx,
+  activation: Pick<Activation, "accountId" | "tokenHash">,
+  now: Date,
+): Promise<boolean> {
+  const [account] = await tx
+    .select({ status: accounts.status })
+    .from(accounts)
+    .where(eq(accounts.id, activation.accountId))
+    .for("update");
+  if (account?.status !== "pending") return false;
+  const [link] = await tx
+    .select({ tokenHash: activationTokens.tokenHash })
+    .from(activationTokens)
+    .where(
+      and(
+        eq(activationTokens.tokenHash, activation.tokenHash),
+        isNull(activationTokens.usedAt),
+        gt(activationTokens.expiresAt, now),
+      ),
+    )
+    .for("update");
+  return link !== undefined;
+}
+
+/**
  * Primeira etapa da ativação: grava o hash da senha e um segredo TOTP novo, cifrado.
  * A conta continua pendente até o código ser confirmado. Devolve o segredo em base32
  * para a tela de cadastro do TOTP, ou null se o link deixou de valer nesse meio-tempo
@@ -426,26 +552,7 @@ export async function setActivationPassword(
   const passwordHash = await hashPassword(password);
   const secret = generateTotpSecret();
   return db.transaction(async (tx) => {
-    // Mesma ordem de travas da confirmação (conta, depois link): as duas etapas do
-    // mesmo link não se intercalam.
-    const [account] = await tx
-      .select({ status: accounts.status })
-      .from(accounts)
-      .where(eq(accounts.id, activation.accountId))
-      .for("update");
-    if (account?.status !== "pending") return null;
-    const [link] = await tx
-      .select({ tokenHash: activationTokens.tokenHash })
-      .from(activationTokens)
-      .where(
-        and(
-          eq(activationTokens.tokenHash, activation.tokenHash),
-          isNull(activationTokens.usedAt),
-          gt(activationTokens.expiresAt, now),
-        ),
-      )
-      .for("update");
-    if (!link) return null;
+    if (!(await lockActivation(tx, activation, now))) return null;
     await tx
       .update(accounts)
       .set({

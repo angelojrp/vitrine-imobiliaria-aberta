@@ -14,8 +14,10 @@ import {
   MAX_STATUS_MESSAGE,
   offersVisible,
   STATUS_LABELS,
+  type UnpublishedOffers,
 } from "../sites/states.js";
 import { formatAge, formatBytes, formatDate, type TimeView, timeView } from "./panel.js";
+import { termsVersionUrl } from "./panel-terms.js";
 
 export { formatAge };
 
@@ -155,6 +157,10 @@ export interface SiteDetailView extends SiteRowView {
   origin: string;
   statusMessage: string | null;
   offersShown: boolean;
+  /** As ofertas que a publicação por município esconde (ADR-013); null se não há nenhuma. */
+  unpublished: string | null;
+  /** Todas as ofertas do site estão escondidas pela publicação por município. */
+  allUnpublished: boolean;
   /** Aprovada, mas sem leitura bem-sucedida há mais que SITE_STALE_AFTER: ofertas escondidas. */
   stale: boolean;
   /**
@@ -168,6 +174,8 @@ export interface SiteDetailView extends SiteRowView {
   maxRevocationAttempts: number;
   termsVersion: string;
   termsAcceptedAt: string | null;
+  /** Texto da versão aceita; null para a versão que veio do tema, que não fica guardada. */
+  termsUrl: string | null;
   connectedAt: string | null;
   reconnectedAt: string | null;
   nextReadAt: string | null;
@@ -182,7 +190,21 @@ function nextReadOf({ nextReadAt, retryAt }: SiteDetail): Date | null {
   return nextReadAt && retryAt && retryAt > nextReadAt ? retryAt : nextReadAt;
 }
 
-export function siteDetail(site: SiteDetail, now: Date, staleAfterMs: number): SiteDetailView {
+/** "3 em município não liberado e 1 sem município reconhecido"; null se não há nenhuma. */
+function unpublishedText({ closedCity, unknownCity }: UnpublishedOffers): string | null {
+  const parts = [
+    ...(closedCity > 0 ? [`${closedCity} em município não liberado`] : []),
+    ...(unknownCity > 0 ? [`${unknownCity} sem município reconhecido`] : []),
+  ];
+  return parts.length > 0 ? parts.join(" e ") : null;
+}
+
+export function siteDetail(
+  site: SiteDetail,
+  now: Date,
+  staleAfterMs: number,
+  offers: UnpublishedOffers & { active: number },
+): SiteDetailView {
   const closed = CLOSED_STATUSES.includes(site.status);
   const keyState: SiteDetailView["keyState"] = !closed
     ? "active"
@@ -197,11 +219,16 @@ export function siteDetail(site: SiteDetail, now: Date, staleAfterMs: number): S
   const hidden = offersVisible(site.status) && site.offerCount > 0 && !fresh;
   const awaitingFirstRead = hidden && site.lastSuccessAt === null;
   const stale = hidden && !awaitingFirstRead;
+  const shown = offersVisible(site.status) && !hidden;
+  const allUnpublished =
+    shown && offers.active > 0 && offers.closedCity + offers.unknownCity === offers.active;
   return {
     ...siteRow(site, now),
     origin: site.baseUrl,
     statusMessage: site.statusMessage,
-    offersShown: offersVisible(site.status) && !hidden,
+    offersShown: shown && !allUnpublished,
+    unpublished: unpublishedText(offers),
+    allUnpublished,
     stale,
     awaitingFirstRead,
     keyHint: site.hasKey && site.keyLast4 ? `…${site.keyLast4}` : null,
@@ -210,6 +237,7 @@ export function siteDetail(site: SiteDetail, now: Date, staleAfterMs: number): S
     maxRevocationAttempts: MAX_REVOCATION_ATTEMPTS,
     termsVersion: site.termsVersion,
     termsAcceptedAt: formatDate(site.termsAcceptedAt),
+    termsUrl: site.termsStored ? termsVersionUrl(site.termsVersion) : null,
     connectedAt: formatDate(site.connectedAt),
     reconnectedAt: formatDate(site.reconnectedAt),
     nextReadAt: isReadable(site.status) ? formatDate(nextReadOf(site)) : null,

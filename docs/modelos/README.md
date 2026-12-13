@@ -7,17 +7,18 @@ Modelos para quem opera uma vitrine baseada neste projeto.
 | Modelo | Para quem | Onde usar |
 | --- | --- | --- |
 | [Política de privacidade da vitrine](politica-de-privacidade.md) | Visitantes e titulares dos dados | Página pública da vitrine |
-| [Termo de adesão do corretor ou imobiliária](termo-de-adesao.md) | Corretor ou imobiliária que divulga ofertas | Aceite na página `/conectar`, antes de conectar o site; publicado pelo tema, com versão |
+| [Termo de adesão do corretor ou imobiliária](termo-de-adesao.md) | Corretor ou imobiliária que divulga ofertas | Aceite na página `/conectar`, antes de conectar o site; publicado pelo painel (ou pelo tema), com versão |
 | [Termos de uso para o visitante](termos-de-uso.md) | Quem navega na vitrine | Página pública da vitrine |
 
 ## Como publicar
 
 A política de privacidade e o termo de adesão são exigidos para os corretores conectarem os sites em `/conectar` ([ADR-008](../adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md)). Depois de preencher e revisar:
 
+- **Termo de adesão, pelo painel (recomendado):** entre como admin, abra **Termo de adesão** e edite o rascunho, que já parte deste modelo. Ao publicar, a versão sobe sozinha e o `/conectar` passa a pedir o aceite dela ([ADR-012](../adr/adr-012-termo-de-adesao-no-painel.md)). O painel não publica um texto com campos entre colchetes.
 - **Na própria vitrine:** converta o texto em HTML num template do tema: `templates/legal/privacy.liquid` (servido em `/privacidade`) e `templates/legal/adhesion-terms.liquid` (servido em `/termo-de-adesao`).
 - **Num endereço próprio:** informe `legal.privacyUrl` e `legal.adhesionTermsUrl` no `theme.json`.
 
-Nos dois casos, informe `legal.adhesionTermsVersion` e suba o valor sempre que o texto do termo mudar: cada conexão guarda a versão aceita. O passo a passo está em [Como criar e manter um tema](../tema.md#5-política-de-privacidade-termo-de-adesão-e-conexão-dos-sites).
+Com o termo no tema ou num endereço próprio, informe `legal.adhesionTermsVersion` e suba o valor sempre que o texto do termo mudar: cada conexão guarda a versão aceita. O passo a passo está em [Como criar e manter um tema](../tema.md#5-política-de-privacidade-termo-de-adesão-e-conexão-dos-sites).
 
 O termo de adesão é aceito na tela, sem assinatura: os campos do aderente (`[NOME DO ADERENTE]` e os demais) podem virar um texto que diga que o aceite vale para o titular do site conectado, que autorizou a conexão no painel do próprio site.
 
@@ -45,5 +46,7 @@ Todo campo a preencher aparece em maiúsculas, entre colchetes. Procure por `[` 
 | `[CIDADE]`, `[DATA]` | Local e data da assinatura do termo |
 
 Os modelos dizem que a vitrine guarda cópias reduzidas das fotos ([ADR-011](../adr/adr-011-copia-local-das-fotos.md)). Isso só vale a partir da versão que serve as fotos da própria vitrine ([#80](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/80)): numa versão anterior, ajuste os trechos sobre fotos, que ainda vêm do site do corretor. Se você já publicou uma versão anterior, que dizia que as fotos vinham do site do corretor, revise os três textos ao atualizar a vitrine e suba a versão do termo.
+
+Os modelos também avisam que os dados públicos do anunciante podem ser usados em outros sistemas do operador, pela [API de leitura](../api/README.md). Se o seu termo é anterior a esse aviso, publique uma versão nova antes de criar uma chave com acesso a conexões: quem já aceitou a antiga não leu o aviso.
 
 Os prazos de retenção dos dados das ofertas seguem o [ADR-003](../adr/adr-003-retencao-dos-dados-das-ofertas-e-dos-sites.md). Se você mudar os padrões, ajuste os textos.

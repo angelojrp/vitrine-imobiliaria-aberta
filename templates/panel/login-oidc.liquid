@@ -1,0 +1,10 @@
+{% layout "layout" %}
+{% block content %}
+<section class="panel-card">
+  <h1>Entrar no painel</h1>
+  {% render "partials/error", message: form.error %}
+  <p>Você entra com a sua conta no provedor de identidade desta vitrine.</p>
+  <p><a class="button" href="{{ form.startUrl }}">{{ form.label }}</a></p>
+  <p class="hint">Não consegue entrar? Fale com um administrador da vitrine.</p>
+</section>
+{% endblock %}

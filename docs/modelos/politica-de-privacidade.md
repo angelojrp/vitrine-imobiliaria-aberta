@@ -18,7 +18,7 @@ A vitrine reúne ofertas de imóveis de corretores e imobiliárias de [REGIÃO A
 | Fotos das ofertas, em cópia reduzida, que podem conter dados pessoais | Pessoas que apareçam nas fotos | Site do corretor |
 | Registros de acesso da aplicação: método, rota, status e duração da requisição | Visitantes | Navegação na vitrine |
 | Registros de acesso do servidor web, com endereço IP e data e hora, quando o operador os mantém ligados | Visitantes | Navegação na vitrine |
-| Dados de cadastro de quem administra o painel (nome de usuário, nome e papel) | Usuários do painel | Cadastro feito pelo operador |
+| Dados de cadastro de quem administra o painel (nome de usuário, nome e papel) | Usuários do painel | Cadastro feito pelo operador [se a entrada for por um provedor de identidade, acrescente: "ou provedor de identidade, com o identificador da pessoa nele"] |
 | Registro das ações e das entradas no painel, com endereço IP e data e hora | Usuários do painel e quem tenta entrar nele | Uso do painel |
 
 A vitrine **não pede cadastro ao visitante**, **não usa cookies de rastreamento** nem ferramentas de análise de terceiros. [Ajuste esta frase se isso mudar.] O visitante só recebe cookie se entrar no painel, e esse cookie serve apenas para manter a sessão.
@@ -31,6 +31,8 @@ A aplicação não grava o endereço IP do visitante nem os parâmetros de busca
 
 A vitrine **guarda uma cópia reduzida das fotos** que o corretor publica no site dele e a mostra a partir do próprio servidor. Por isso, navegar pelas ofertas **não envia dados do visitante ao site do corretor**. O site dele só recebe o endereço IP, o tipo de navegador e a página de origem quando o visitante clica no link da oferta, como em qualquer acesso a um site. A vitrine não controla esse tratamento, que segue a política de privacidade do corretor.
 
+A vitrine também pode **guardar ofertas que ainda não aparecem**, com os contatos e, depois da aprovação do site, as fotos: enquanto o site do corretor aguarda aprovação ou está suspenso, ou enquanto o município do imóvel não está aberto na vitrine. Elas servem para o operador conferir o site e decidir quando abrir cada município, e seguem os mesmos prazos da seção 4.
+
 Uma foto pode mostrar pessoas ou outros dados pessoais. Quem escolhe e publica as fotos é o corretor.
 
 ## 3. Para que usamos e em qual base legal
@@ -42,6 +44,7 @@ Uma foto pode mostrar pessoas ou outros dados pessoais. Quem escolhe e publica a
 | Manter a segurança, prevenir abuso e corrigir falhas, com os registros de acesso | Legítimo interesse (inciso IX) |
 | Cumprir obrigações legais, como guardar registros de acesso quando a lei exigir | Obrigação legal (inciso II) |
 | Controlar o acesso ao painel e auditar as ações | Legítimo interesse (inciso IX) |
+| Usar o nome, o endereço do site, o CRECI, o WhatsApp e o e-mail do anunciante em outros sistemas do operador, para administrar a vitrine e falar com ele | Legítimo interesse (inciso IX) e execução de contrato (inciso V) [apague esta linha se você não usa a API de leitura] |
 
 Não usamos os dados para publicidade, perfilamento nem venda.
 
@@ -49,9 +52,9 @@ Não usamos os dados para publicidade, perfilamento nem venda.
 
 | Dado | Retenção |
 | --- | --- |
-| Contatos do corretor numa oferta ativa | Enquanto a oferta estiver no feed e o site do corretor estiver ativo na vitrine |
+| Contatos do corretor numa oferta ativa, mesmo que ela ainda não apareça | Enquanto a oferta estiver no feed e o site do corretor estiver conectado à vitrine |
 | Oferta retirada | Os dados pessoais são apagados na retirada. Fica só um marcador sem dado pessoal, por 180 dias, para a página responder "removida" |
-| Fotos de uma oferta ativa | Enquanto a oferta estiver ativa e a foto estiver no feed |
+| Fotos de uma oferta ativa, mesmo que ela ainda não apareça | Enquanto a oferta estiver ativa e a foto estiver no feed |
 | Fotos de uma oferta retirada, ou que saíram do feed | Deixam de aparecer na hora, e os arquivos são apagados em seguida pela rotina automática. Cópias no navegador de quem já as viu podem durar mais |
 | Histórico de leituras do feed | 30 dias |
 | Auditoria do painel | 365 dias |
@@ -65,6 +68,7 @@ Dados apagados do banco podem permanecer nos backups até eles expirarem. [Se o 
 
 - **Visitantes**: veem os contatos do corretor e as fotos publicados na oferta.
 - **Prestadores de infraestrutura** que hospedam a vitrine, na medida necessária para o serviço funcionar.
+- **Outros sistemas do próprio operador**: recebem os dados públicos do anunciante, o estado da conexão e as contagens de ofertas, sem o conteúdo das ofertas e sem dados de visitantes. [Apague este item se você não usa a API de leitura. Se usa, diga quais são os sistemas e por quanto tempo eles guardam os dados.]
 - **Autoridades**, quando houver ordem legal.
 
 Não vendemos nem cedemos dados a terceiros para outros fins. [Se houver transferência internacional, por exemplo servidor fora do Brasil, informe aqui o país e a garantia adotada.]

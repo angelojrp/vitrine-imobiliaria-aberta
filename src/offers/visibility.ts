@@ -1,6 +1,6 @@
 import { and, count, eq, gt, inArray, isNotNull, type SQL, sql } from "drizzle-orm";
 import type { Db } from "../db/client.js";
-import { offers, siteConnections } from "../db/schema.js";
+import { offerPublication, offers, releasedCities, siteConnections } from "../db/schema.js";
 import { VISIBLE_STATUSES } from "../sites/states.js";
 
 /** Padrão de SITE_STALE_AFTER (ADR-003, item 2): 72 horas. */
@@ -19,6 +19,43 @@ export interface VisibilityRule {
 }
 
 /**
+ * A publicação por município deixa a oferta aparecer (ADR-013): no modo `all`, sempre; no
+ * `released`, só com o município dela liberado. A oferta sem município resolvido
+ * (`city_code` nulo) não está em nenhum liberado. Sem a linha do modo, nada aparece.
+ */
+export function cityPublishedCondition(): SQL {
+  return sql`(exists (select 1 from ${offerPublication} where ${offerPublication.mode} = 'all')
+    or exists (select 1 from ${releasedCities} where ${releasedCities.cityCode} = ${offers.cityCode}))`;
+}
+
+/** Confirmação de disponibilidade dentro do prazo (ADR-001, item 7). */
+export function availabilityConfirmedCondition(rule: VisibilityRule = {}): SQL {
+  const maxAgeMs = rule.availabilityMaxAgeMs ?? DEFAULT_AVAILABILITY_MAX_AGE_MS;
+  return rule.now
+    ? sql`coalesce(${offers.availabilityCheckedAt}, ${offers.publishedAt}) > ${new Date(rule.now.getTime() - maxAgeMs).toISOString()}::timestamptz`
+    : sql`coalesce(${offers.availabilityCheckedAt}, ${offers.publishedAt}) > now() - ${maxAgeMs} * interval '1 millisecond'`;
+}
+
+/**
+ * A regra de visibilidade sem a parte do município: o que aparece quando o município da
+ * oferta está publicado. Serve para as contagens do painel (src/cities/counts.ts), sobre
+ * `offers` junto com `site_connections`. Consulta pública usa `visibleOfferCondition`.
+ */
+export function offerReadyCondition(rule: VisibilityRule = {}): SQL {
+  const staleAfterMs = rule.staleAfterMs ?? DEFAULT_SITE_STALE_AFTER_MS;
+  const freshSince = rule.now
+    ? gt(siteConnections.lastSuccessAt, new Date(rule.now.getTime() - staleAfterMs))
+    : sql`${siteConnections.lastSuccessAt} > now() - ${staleAfterMs} * interval '1 millisecond'`;
+  return and(
+    eq(offers.status, "active"),
+    inArray(siteConnections.status, [...VISIBLE_STATUSES]),
+    freshSince,
+    availabilityConfirmedCondition(rule),
+    isNotNull(offers.photosReadyAt),
+  ) as SQL;
+}
+
+/**
  * Regra de visibilidade das ofertas nas páginas públicas (ADR-003; blueprint de
  * backend, `visibility`). Toda consulta pública usa esta condição, sobre `offers`
  * junto com `site_connections`; nenhuma rota escreve o filtro à mão.
@@ -27,26 +64,13 @@ export interface VisibilityRule {
  * menos de SITE_STALE_AFTER (site parado: as ofertas ficam guardadas e escondidas até
  * a próxima leitura bem-sucedida, #5) E confirmação de disponibilidade recente
  * (`coalesce(availability_checked_at, published_at)` há menos de AVAILABILITY_MAX_AGE, #6)
- * E fotos prontas (`photos_ready_at`, mantida por src/photos/; ADR-011, item 5).
+ * E fotos prontas (`photos_ready_at`, mantida por src/photos/; ADR-011, item 5)
+ * E município publicado (`cityPublishedCondition`, ADR-013).
  * Ofertas de conexões `pending` e `suspended` ficam gravadas e escondidas; `rejected`
  * e `ended` já foram retiradas.
  */
 export function visibleOfferCondition(rule: VisibilityRule = {}): SQL {
-  const staleAfterMs = rule.staleAfterMs ?? DEFAULT_SITE_STALE_AFTER_MS;
-  const availabilityMaxAgeMs = rule.availabilityMaxAgeMs ?? DEFAULT_AVAILABILITY_MAX_AGE_MS;
-  const freshSince = rule.now
-    ? gt(siteConnections.lastSuccessAt, new Date(rule.now.getTime() - staleAfterMs))
-    : sql`${siteConnections.lastSuccessAt} > now() - ${staleAfterMs} * interval '1 millisecond'`;
-  const availableSince = rule.now
-    ? sql`coalesce(${offers.availabilityCheckedAt}, ${offers.publishedAt}) > ${new Date(rule.now.getTime() - availabilityMaxAgeMs).toISOString()}::timestamptz`
-    : sql`coalesce(${offers.availabilityCheckedAt}, ${offers.publishedAt}) > now() - ${availabilityMaxAgeMs} * interval '1 millisecond'`;
-  return and(
-    eq(offers.status, "active"),
-    inArray(siteConnections.status, [...VISIBLE_STATUSES]),
-    freshSince,
-    availableSince,
-    isNotNull(offers.photosReadyAt),
-  ) as SQL;
+  return and(offerReadyCondition(rule), cityPublishedCondition()) as SQL;
 }
 
 /** Ofertas visíveis, com a conexão junto, para as consultas públicas acrescentarem filtros. */

@@ -15,6 +15,9 @@ decisions:
   - ../../docs/adr/adr-009-leitura-pelo-feed-v2.md
   - ../../docs/adr/adr-010-sites-locais-por-http.md
   - ../../docs/adr/adr-011-copia-local-das-fotos.md
+  - ../../docs/adr/adr-012-termo-de-adesao-no-painel.md
+  - ../../docs/adr/adr-013-publicacao-por-municipio.md
+  - ../../docs/adr/adr-014-api-de-leitura.md
 
 description: >
   Escopo backend: código em src/ dos três processos (web, worker e cli),
@@ -46,19 +49,23 @@ project_structure:
     - "src/queue/ — heartbeat.ts (batimento e saúde do worker), worker-loop.ts (laço a cada 15 s, com tarefas por ciclo), pool.ts (#119: o pool das duas filas, fora do ciclo), feed-queue.ts (#5: leituras com FEED_CONCURRENCY), photo-queue.ts (#119: cópia das fotos, ADR-011) e schedule.ts (#5: fase do site no intervalo, espera crescente e Retry-After)"
     - "src/places/ — normalize.ts (name_key e slug do município) e region.ts (MARKETPLACE_REGION_* conferidas contra a tabela do IBGE na inicialização do web); resolve.ts (#44): resolução do município na gravação"
     - "src/photos/ — storage.ts (#118): armazenamento das cópias das fotos (ADR-011), em disco, e a conferência da pasta no início do worker; a cópia (#119): plan.ts (o que copiar), jpeg.ts (dimensões pelos bytes), download.ts (download e conferência), copy.ts (reivindicação e turno de um site), state.ts (offer_photos e photos_ready_at), gallery.ts (#80: as fotos copiadas de cada oferta para as páginas), space.ts (limites de disco), cleanup.ts (arquivos das fotos soltas), check.ts (#81: conferência entre o disco e offer_photos) e report.ts (consultas do painel)"
-    - "src/views/ — page.ts, home.ts, offer.ts (offer e gone, #7), search.ts (search e OfferCard, #6) e connect.ts (connect, redirect e result, #33): tipos e montadores dos modelos de visão (API do tema); panel.ts e panel-engine.ts (#4) e panel-sites.ts (#34): modelos de visão e motor Liquid do painel, fora da API do tema"
+    - "src/views/ — page.ts, home.ts, offer.ts (offer e gone, #7), search.ts (search e OfferCard, #6) e connect.ts (connect, redirect e result, #33): tipos e montadores dos modelos de visão (API do tema); terms.ts (o termo publicado no painel, #82); panel.ts e panel-engine.ts (#4), panel-sites.ts (#34), panel-terms.ts (#82), panel-cities.ts (#132) e panel-api-keys.ts (#128): modelos de visão e motor Liquid do painel, fora da API do tema"
     - "src/theme/ — engine.ts (motor Liquid público), identity.ts (theme.json), api.ts (versão da API do tema), filters.ts, static-files.ts, presentation.ts (/tema.css e SiteView), contrast.ts (WCAG) e derived.ts (derivadas de cor do tema padrão e pares de contraste, #55)"
     - "src/security/ — headers.ts (cabeçalhos e CSP por hook, PUBLIC_CSP, PANEL_CSP e STATIC_CSP) e csrf.ts (token HMAC do formulário, HKDF vitrine/csrf/v1) (#4)"
-    - "src/routes/ — public/home.ts (GET /), public/health.ts (GET /healthz), public/theme.ts (GET /tema.css, /tema/* e /assets/*), public/photos.ts (GET /fotos/<uuid>-<largura>.jpg, #80), public/connections.ts (documentos do protocolo, /conectar e /conectar/retorno, #33) e public/legal.ts (/privacidade e /termo-de-adesao, #33), public/offer.ts (GET /imovel/:slug, #7), public/connection-status.ts (GET /api/conexoes/status, #34), public/connection-notices.ts (POST /api/conexoes/avisos, #95); panel/ (#4): index.ts (formbody e limite por IP), context.ts, auth.ts (entrar, código, sair e ativar), home.ts, accounts.ts, audit.ts e sites.ts (moderação, #34); demais rotas públicas nas issues seguintes"
+    - "src/routes/ — public/home.ts (GET /), public/health.ts (GET /healthz), public/theme.ts (GET /tema.css, /tema/* e /assets/*), public/photos.ts (GET /fotos/<uuid>-<largura>.jpg, #80), public/connections.ts (documentos do protocolo, /conectar e /conectar/retorno, #33) e public/legal.ts (/privacidade e /termo-de-adesao, #33), public/offer.ts (GET /imovel/:slug, #7), public/connection-status.ts (GET /api/conexoes/status, #34), public/connection-notices.ts (POST /api/conexoes/avisos, #95); panel/ (#4): index.ts (formbody e limite por IP), context.ts, auth.ts (entrar, código, sair e ativar no modo local; o código e o sair valem nos dois modos), oidc.ts (entrada, retorno, cadastro do código e ativação no modo oidc, #32), home.ts, accounts.ts, audit.ts, sites.ts (moderação, #34), terms.ts (termo de adesão, #82), cities.ts (publicação por município, #132) e api-keys.ts (chaves da API, #128); demais rotas públicas nas issues seguintes"
     - "src/crypto/ — keyring.ts (#33): cifragem v1 com as chaves mestras, subchave HKDF por finalidade, SHA-256, token aleatório e comparação em tempo constante; a rotação (reencrypt-keys) continua planned, sem issue definida"
     - "src/net/ — addresses.ts (endereços bloqueados, net.BlockList por família) e safe-fetch.ts (undici Agent com lookup conferido, sem redirecionamento, prazo e limite de bytes; adaptador customFetch do openid-client) (#33); site-url.ts (regra única do esquema dos sites: https, ou http de host local no modo local, e as fontes da CSP) (#103)"
     - "src/feed/ — contract.ts (#44, #75): contrato do feed v2 em TypeBox (página com nextCursor, erro do 400, busca por ids (#94), oferta, fotos, url no domínio do site, limite por oferta, hash do payload); read.ts (#44, #5, #75): reivindicação por id (CLI) e em lote (fila, claimDueSites), a passada completa de um site, página a página, e serveClaimed, que escolhe entre a passada e os avisos; notices.ts (#94): busca por ids e atendimento dos avisos de mudança, sozinhos ou entre duas páginas; session.ts (#94): SiteSession, por onde passa todo pedido ao feed (espaçamento, renovação da concessão, chave, 401, 429 e encerramento do worker); stop.ts (#94): o que se grava quando a leitura para antes do fim; tally.ts (#75): contagens e avisos da leitura, para o resultado e o histórico"
     - "src/connections/ — conexão pelo protocolo de marketplace v1 (ADR-008, #33): documents.ts (documento do cliente, descoberta e disponibilidade), site-origin.ts, installation.ts (metadados da instalação e recusas), oauth.ts (openid-client: autorização, troca do código e revogação), requests.ts (pedidos de conexão), store.ts (gravação e reconexão), flow.ts (início e retorno), messages.ts, status.ts (conexão pelo connection_token, status informado à instalação, #34, e limite por token) e change-notice.ts (#95): corpo do aviso de mudança no esquema change-notice-v1"
     - "src/sites/ — states.ts (estados lidos, fechados e que exibem ofertas; rótulos e textos padrão do status), moderation.ts (aprovar, recusar, suspender, reativar, encerrar, ler agora, remover e as consultas do painel) e revocation.ts (revogação na instalação e retentativas do worker) (#34); reads.ts (histórico de leituras site_reads, #5); lease.ts (#75): concessão de leitura do site (conferir, renovar e liberar); notices.ts (#94): gravações de change_notices (enqueueNotice, pendentes, resultado, falha e descarte)"
-    - "src/auth/ — (#4) password.ts (scrypt), totp.ts (RFC 6238 e base32), qr.ts (QR em SVG), sessions.ts, throttle.ts (espera por conta), login.ts (entrada em duas etapas) e accounts.ts (contas, ativação, bloqueio, papel e redefinição)"
-    - "src/authz/ — (#4) permissions.ts (mapa de papéis e permissões) e guard.ts (hook da raiz que nega por padrão, Origin e CSRF, e a lista de rotas do painel para o teste)"
+    - "src/auth/ — (#4) password.ts (scrypt), totp.ts (RFC 6238 e base32), qr.ts (QR em SVG), sessions.ts, throttle.ts (espera por conta), login.ts (entrada em duas etapas) e accounts.ts (contas, ativação, bloqueio, papel e redefinição); modo oidc (#32): oidc-client.ts (descoberta, pedido de autorização e conferência do ID token, com openid-client), oidc-transaction.ts (cookie assinado com state, nonce e PKCE) e oidc-login.ts (conta pelo emissor e sub, papel pelo claim, vínculo, sessão e cadastro do TOTP)"
+    - "src/authz/ — (#4) permissions.ts (mapa de papéis e permissões) e guard.ts (hook da raiz que nega por padrão, Origin e CSRF, e a lista de rotas do painel para o teste); api-guard.ts (#128): chave, escopo e limite por chave da API de leitura"
+    - "src/terms/ — termo de adesão (ADR-012, #82): store.ts (rascunho, publicação, versões e CurrentTerms, o termo em vigor), markdown.ts (Markdown restrito para HTML escapado e campos por preencher) e model.ts (o modelo de docs/modelos/ como ponto de partida)"
+    - "src/cities/ — publication.ts (#131, ADR-013): modo de publicação, municípios liberados e limite de referência, com trava, auditoria e revisão na mesma transação; counts.ts (#132): a contagem por município e a comparação com o limite; countBySite (#128), a mesma contagem aberta por site"
+    - "src/api/ — API de leitura (ADR-014, #128): keys.ts (criação, revogação e conferência das chaves), page.ts (versão do contrato, limit e cursor), cities.ts e connections.ts (os documentos das duas coleções)"
+    - "src/routes/api/index.ts — GET /api/v1/municipios e GET /api/v1/conexoes (#128); a tela das chaves é src/routes/panel/api-keys.ts"
     - "src/audit/ — (#4) log.ts: gravação na transação da ação, consulta paginada e limpeza"
-    - "src/offers/ — page.ts (#7): busca da oferta pelo id curto do slug (faixa do uuid) e o veredito found, gone, hidden ou missing; store.ts (#44, #75): gravação e confirmação das ofertas de uma resposta do feed (storeOffers), fim da passada com a retirada por marcação (finishPass), marcadores e retirada de todas as ofertas; slug.ts (#44): slug e id curto; visibility.ts (#44, #5, #6): regra de visibilidade (oferta ativa, conexão approved, site não parado, disponibilidade confirmada há pouco e fotos prontas, #119)"
+    - "src/offers/ — page.ts (#7): busca da oferta pelo id curto do slug (faixa do uuid) e o veredito found, gone, hidden ou missing; store.ts (#44, #75): gravação e confirmação das ofertas de uma resposta do feed (storeOffers), fim da passada com a retirada por marcação (finishPass), marcadores e retirada de todas as ofertas; slug.ts (#44): slug e id curto; visibility.ts (#44, #5, #6): regra de visibilidade (oferta ativa, conexão approved, site não parado, disponibilidade confirmada há pouco, fotos prontas, #119, e município publicado, #131); cache.ts (#131): OfferCache, as listas em memória do web, com validade curta e conferência da revisão da publicação"
     - "src/search/ — params.ts (#6): parâmetros da URL validados por TypeBox, cursor opaco e montagem da query string; query.ts (#6): consulta (filtros, texto, ordenação e keyset nos dois sentidos), sugestões por trigramas, lista de municípios e existência por município e tipo"
     - "src/routes/public/search.ts — GET /busca e GET /<uf>/<municipio>[/<tipo>] (#6)"
     - "src/seo/ — head.ts (#8): bloco de metadados do <head> (description, canônica, robots, Open Graph e JSON-LD escapado); sitemap.ts: consulta das páginas por município e tipo, cache em memória e índice acima de 50 mil URLs; robots.ts. As rotas /robots.txt, /sitemap.xml e /sitemap-N.xml ficam em src/routes/public/seo.ts"
@@ -79,8 +86,8 @@ project_structure:
 # ─────────────────────────────────────────────────────────────────────────────
 
 config:
-  status: planned # #3 lê DATABASE_URL, PUBLIC_URL, PORT, LOG_LEVEL, THEME_DIR e SEARCH_TEXT_ENABLED; a #33, FEED_KEYS(_FILE), FEED_KEY_ACTIVE, FEED_ALLOW_PRIVATE, CONNECTION_APPROVAL, MARKETPLACE_* e TRUST_PROXY; a #4, AUTH_MODE (só local) e AUDIT_RETENTION_DAYS; a #44, FEED_TIMEOUT, FEED_MAX_RESPONSE_BYTES e FEED_MAX_OFFER_BYTES; a #5, FEED_READ_INTERVAL, FEED_CONCURRENCY, SITE_STALE_AFTER, SITE_STALE_RETIRE_AFTER, TOMBSTONE_RETENTION_DAYS e READ_LOG_RETENTION_DAYS; a #6, AVAILABILITY_MAX_AGE; a #8, ROBOTS_DISALLOW_ALL; a #118, MEDIA_DIR, PHOTOS_MAX_PER_OFFER e PHOTOS_MAX_BYTES; as demais entram com cada issue
-  source: "Só variáveis de ambiente, validadas por um schema TypeBox em src/config.ts, e o THEME_DIR. Nada de configuração no banco: o painel gerencia só sites e contas."
+  status: planned # #3 lê DATABASE_URL, PUBLIC_URL, PORT, LOG_LEVEL, THEME_DIR e SEARCH_TEXT_ENABLED; a #33, FEED_KEYS(_FILE), FEED_KEY_ACTIVE, FEED_ALLOW_PRIVATE, CONNECTION_APPROVAL, MARKETPLACE_* e TRUST_PROXY; a #4, AUTH_MODE e AUDIT_RETENTION_DAYS; a #32, OIDC_*; a #44, FEED_TIMEOUT, FEED_MAX_RESPONSE_BYTES e FEED_MAX_OFFER_BYTES; a #5, FEED_READ_INTERVAL, FEED_CONCURRENCY, SITE_STALE_AFTER, SITE_STALE_RETIRE_AFTER, TOMBSTONE_RETENTION_DAYS e READ_LOG_RETENTION_DAYS; a #6, AVAILABILITY_MAX_AGE; a #8, ROBOTS_DISALLOW_ALL; a #118, MEDIA_DIR, PHOTOS_MAX_PER_OFFER e PHOTOS_MAX_BYTES; as demais entram com cada issue
+  source: "Só variáveis de ambiente, validadas por um schema TypeBox em src/config.ts, e o THEME_DIR. Nada de configuração no banco: o painel gerencia só sites, contas, o termo de adesão, que é conteúdo com histórico (ADR-012), a publicação por município, que é moderação com auditoria (ADR-013), e as chaves da API de leitura, que são credenciais (ADR-014)."
   variables:
     DATABASE_URL: "obrigatória"
     PUBLIC_URL: "obrigatória; só a origem, com https:// (http:// só para localhost, 127.0.0.1 e .test) (canônicas, Origin do CSRF, links de ativação)"
@@ -105,13 +112,13 @@ config:
     READ_LOG_RETENTION_DAYS: "padrão 30; de 1 a 3650"
     AUDIT_RETENTION_DAYS: "padrão 365; de 1 a 3650"
     TRUST_PROXY: "padrão vazio; endereços IP ou faixas CIDR do proxy confiável, separados por vírgula (trustProxy do Fastify; o limite por IP de /conectar depende dele)"
-    AUTH_MODE: "local (padrão) ou oidc (ADR-007); até a #32, oidc impede a inicialização com mensagem própria"
-    OIDC_ISSUER: "obrigatória com AUTH_MODE=oidc; https:// em produção"
+    AUTH_MODE: "local (padrão) ou oidc (ADR-007). As OIDC_* só são conferidas no modo oidc: um provedor mal configurado não impede a volta ao local"
+    OIDC_ISSUER: "obrigatória com AUTH_MODE=oidc; https:// (http:// só em host local, com PUBLIC_URL também local), sem query nem /.well-known/. Precisa ser igual ao issuer da descoberta: emissor de vários inquilinos é recusado"
     OIDC_CLIENT_ID: "obrigatória com AUTH_MODE=oidc"
-    OIDC_CLIENT_SECRET_FILE: "obrigatória com AUTH_MODE=oidc (ou OIDC_CLIENT_SECRET)"
-    OIDC_SCOPES: "padrão openid email profile"
-    OIDC_LABEL: "texto do botão de entrada"
-    OIDC_ROLE_CLAIM: "opcional; caminho do claim de papéis (ex.: groups, realm_access.roles)"
+    OIDC_CLIENT_SECRET_FILE: "obrigatória com AUTH_MODE=oidc (ou OIDC_CLIENT_SECRET, nunca as duas); a quebra de linha do fim do arquivo é ignorada"
+    OIDC_SCOPES: "padrão openid email profile; precisa ter openid"
+    OIDC_LABEL: "texto do botão de entrada, até 80 caracteres; padrão Entrar com o provedor de identidade. Na ativação, 'Entrar com X' vira 'Vincular com X'"
+    OIDC_ROLE_CLAIM: "opcional; nome ou caminho do claim de papéis no ID token (ex.: groups, realm_access.roles), com um texto ou uma lista de textos"
     OIDC_ROLE_ADMIN: "valor do claim que vira admin (obrigatória com OIDC_ROLE_CLAIM)"
     OIDC_ROLE_OPERATOR: "valor do claim que vira operator (obrigatória com OIDC_ROLE_CLAIM)"
     OIDC_ALLOWED_DOMAIN: "opcional; exige o claim hd (Google Workspace)"
@@ -133,7 +140,7 @@ config:
 # ─────────────────────────────────────────────────────────────────────────────
 
 database:
-  status: planned # #3 criou extensões, states, municipalities e worker_state; a #33, site_connections e connection_requests; a #4, accounts, sessions, activation_tokens e audit_log; a #44, offers e a configuração de busca vitrine_pt; a #5, site_reads (drizzle/0008_leituras.sql); a #75, offers.confirmed_at e kind e pages de site_reads (drizzle/0009_feed_v2_passadas.sql); a #94, change_notices, site_connections.retry_at e site_reads.lookups (drizzle/0010_avisos_de_mudanca.sql); a #118, offer_photos e offers.photos_ready_at (drizzle/0011_fotos_das_ofertas.sql); a #119, offers.photos_settled e as colunas photos_ de site_connections (drizzle/0012_copia_das_fotos.sql); a #81, worker_state.last_photo_check_at (drizzle/0013_conferencia_das_fotos.sql)
+  status: planned # #3 criou extensões, states, municipalities e worker_state; a #33, site_connections e connection_requests; a #4, accounts, sessions, activation_tokens e audit_log; a #44, offers e a configuração de busca vitrine_pt; a #5, site_reads (drizzle/0008_leituras.sql); a #75, offers.confirmed_at e kind e pages de site_reads (drizzle/0009_feed_v2_passadas.sql); a #94, change_notices, site_connections.retry_at e site_reads.lookups (drizzle/0010_avisos_de_mudanca.sql); a #118, offer_photos e offers.photos_ready_at (drizzle/0011_fotos_das_ofertas.sql); a #119, offers.photos_settled e as colunas photos_ de site_connections (drizzle/0012_copia_das_fotos.sql); a #81, worker_state.last_photo_check_at (drizzle/0013_conferencia_das_fotos.sql); a #82, adhesion_terms e adhesion_term_draft (drizzle/0014_termo_de_adesao.sql); a #131, offer_publication e released_cities (drizzle/0015_publicacao_por_municipio.sql); a #32, o vínculo com o provedor em accounts e a etapa totp_setup de sessions (drizzle/0016_entrada_por_oidc.sql); a #128, api_keys (drizzle/0017_chaves_da_api.sql)
   engine: "PostgreSQL >= 17, drizzle-orm com postgres.js; extensões unaccent e pg_trgm na primeira migração"
   migrations:
     - "SQL gerado pelo drizzle-kit, revisado no PR, em drizzle/."
@@ -158,6 +165,26 @@ database:
         - "last_read_at, last_success_at (só a passada completa), last_result, last_error, offer_count"
         - "created_at, updated_at"
       indexes: ["(status, next_read_at) para a reivindicação", "base_url única", "connection_token_hash único"]
+    adhesion_terms:
+      purpose: "Versões publicadas do termo de adesão (ADR-012). Só inserção; vale a de maior id. site_connections.terms_version e connection_requests.terms_version trazem a version, sem chave estrangeira, porque a versão também pode vir do tema. Não entra na limpeza"
+      columns: ["id integer (identity), version (única, até 40 caracteres), body (Markdown restrito, de 1 a 50 mil caracteres), published_at, published_by (FK accounts, set null)"]
+      indexes: ["version única"]
+    adhesion_term_draft:
+      purpose: "O rascunho do termo: uma linha só (CHECK id = 1), apagada ao publicar (ADR-012)"
+      columns: ["id, body, revision (uuid novo a cada gravação, conferido ao salvar e ao publicar), updated_at, updated_by (FK accounts, set null)"]
+      indexes: []
+    offer_publication:
+      purpose: "Modo de publicação e limite de referência (ADR-013): uma linha só (CHECK id = 1), criada pela migração (drizzle/0015_publicacao_por_municipio.sql, #131). Sem ela, nenhuma oferta aparece. Só src/cities/ escreve"
+      columns: ["id, mode (CHECK all | released; padrão all), threshold_advertisers (de 1 a 1000; padrão 3), threshold_offers (de 1 a 100000; padrão 20), revision (sobe a cada mudança no que é visível), updated_at"]
+      indexes: []
+    released_cities:
+      purpose: "Municípios liberados (ADR-013). Fechar apaga a linha; o histórico é a auditoria"
+      columns: ["city_code (PK, FK municipalities), released_at"]
+      indexes: []
+    api_keys:
+      purpose: "Chaves da API de leitura em vigor (ADR-014, #128). Revogar apaga a linha; o histórico é a auditoria. Só src/api/keys.ts escreve"
+      columns: ["id uuid, name (1 a 80 caracteres, único), key_hash (SHA-256 em hexadecimal, único), scopes text[] (CHECK: ao menos um, entre cities:read e connections:read), created_at, created_by (FK accounts, set null), last_used_at (precisão de um minuto)"]
+      indexes: ["name única", "key_hash única"]
     connection_requests:
       purpose: "Pedidos de conexão em aberto, da sessão anônima de /conectar (ADR-008, item 2); expiram em 10 minutos e são limpos pelo worker"
       columns: ["id, session_hash (SHA-256 do cookie), state, code_verifier_ciphertext (formato v1, AAD connection_request:<id>), site_origin, installation_metadata jsonb (issuer e endpoints conferidos no início; a troca do código usa os mesmos), terms_version, terms_accepted_at, created_at, expires_at"]
@@ -211,13 +238,14 @@ database:
       columns:
         - "id uuid, username (único; CHECK ^[a-z0-9][a-z0-9._-]{2,63}$, gravado em minúsculas), display_name (CHECK 1 a 100 caracteres), role (CHECK admin | operator), status (CHECK pending | active | blocked)"
         - "password_hash (scrypt$N$r$p$sal$hash, sal e hash em base64url; null até a ativação e no modo oidc), totp_secret_ciphertext (formato v1, AAD account:<id>), totp_last_step (último passo aceito), activated_at (null até a ativação e depois de redefinir o acesso)"
-        - "CHECK: status active exige password_hash, totp_secret_ciphertext e activated_at"
-        - "(planned: #32) oidc_issuer, oidc_subject (únicos em conjunto; null no modo local), role_source (panel | claim) (ADR-007)"
+        - "oidc_issuer, oidc_subject (#32, ADR-007): únicos em conjunto, os dois nulos ou os dois preenchidos, sub de 1 a 255 caracteres; role_source (CHECK panel | claim)"
+        - "CHECK: status active exige activated_at e, além dele, o vínculo com o provedor ou password_hash e totp_secret_ciphertext"
         - "failed_attempts, retry_after, last_login_at, created_at, updated_at"
     sessions:
       columns:
-        - "token_hash (SHA-256 em hexadecimal, chave primária), account_id (cascade), stage (CHECK totp | active), created_at, last_seen_at, expires_at"
-        - "stage totp: senha conferida, código pendente; vale 5 minutos e não dá acesso. stage active: expires_at = entrada + 12 h; o limite de 1 h sem uso é conferido por last_seen_at"
+        - "token_hash (SHA-256 em hexadecimal, chave primária), account_id (cascade), stage (CHECK totp | totp_setup | active), totp_secret_ciphertext (só e sempre em totp_setup), created_at, last_seen_at, expires_at"
+        - "stage totp_setup (#32): provedor conferido, código por cadastrar; guarda o segredo ainda não confirmado (cifrado, AAD account:<id>), vale 15 minutos e não dá acesso."
+        - "stage totp: senha ou provedor conferido, código pendente; vale 5 minutos e não dá acesso. stage active: expires_at = entrada + 12 h; o limite de 1 h sem uso é conferido por last_seen_at"
       indexes: ["account_id (encerrar as sessões da conta)", "expires_at (limpeza)"]
     activation_tokens:
       columns: ["token_hash (SHA-256, chave primária), account_id (cascade), created_by (conta do admin; null quando veio do CLI), created_at, expires_at (24 h), used_at"]
@@ -348,19 +376,59 @@ places:
     - "Nome e UF exibidos vêm da tabela; city do payload só quando não resolvido."
 
 visibility:
-  status: implemented # #44: visibleOfferCondition e visibleOffers em src/offers/visibility.ts, com oferta active e conexão approved (VISIBLE_STATUSES de src/sites/states.ts); a #5, SITE_STALE_AFTER; a #6, AVAILABILITY_MAX_AGE; a #119, photos_ready_at
+  status: implemented # #44: visibleOfferCondition e visibleOffers em src/offers/visibility.ts, com oferta active e conexão approved (VISIBLE_STATUSES de src/sites/states.ts); a #5, SITE_STALE_AFTER; a #6, AVAILABILITY_MAX_AGE; a #119, photos_ready_at; a #131, o município (cityPublishedCondition)
   module: src/offers/
   rule: >-
     Uma oferta é visível nas páginas públicas quando: offers.status = active E
     site_connections.status = approved E
     site_connections.last_success_at > agora - SITE_STALE_AFTER E
     coalesce(availability_checked_at, published_at) > agora - AVAILABILITY_MAX_AGE E
-    offers.photos_ready_at preenchido (ADR-011; photo_copy).
+    offers.photos_ready_at preenchido (ADR-011; photo_copy) E
+    (offer_publication.mode = all OU offers.city_code em released_cities) (ADR-013; city_publication).
   rules:
     - "A regra existe numa única função (ou fragmento SQL) do módulo de ofertas, e toda consulta pública a usa: busca, município, oferta, sitemap e lista de municípios."
     - "visibleOfferCondition e visibleOffers recebem {staleAfterMs, availabilityMaxAgeMs, now} opcionais: a rota passa SITE_STALE_AFTER e AVAILABILITY_MAX_AGE da configuração; sem eles, valem 72 h e 30 dias contra o now() do banco."
     - "Testes cobrem cada condição isolada, inclusive marcador, conexão pending, suspended, rejected e ended, site parado, availabilityCheckedAt null (vale publishedAt) e disponibilidade vencida (test/search.test.ts, com o relógio e com o now() do banco)."
     - "Oferta não visível que ainda está ativa responde 404 na página da oferta; marcador responde 410 (ADR-003)."
+    - "cityPublishedCondition é a parte do município, separada só para o status da conexão contar o que ela esconde. offerReadyCondition é o resto da regra, e availabilityConfirmedCondition, o prazo da disponibilidade, separadas para as contagens do painel (city_publication). Consulta pública usa visibleOfferCondition."
+
+city_publication:
+  status: implemented # #131: regra, banco, funções de domínio, caches e aviso ao corretor; #132: tela do painel, contagens por município e destaque pelo limite
+  module: src/cities/
+  rules:
+    - "Modos (ADR-013): all (padrão) mostra qualquer município; released, só os de released_cities. A oferta com city_code nulo não aparece em released. Nada é apagado nem deixa de ser lido, e as fotos continuam copiadas."
+    - "releaseCity, closeCity, changePublicationMode e changePublicationThreshold são o único caminho de escrita. Cada uma trava a linha de offer_publication (FOR UPDATE), grava e audita na mesma transação; repetir o que já vale devolve false, sem gravar nem auditar. Município fora da tabela do IBGE, modo ou limite inválido: PublicationError."
+    - "A lista e o modo são independentes: libera-se em qualquer modo, mudar para released não libera nada sozinho e voltar para all mantém a lista."
+    - "Quem chama confere cities:manage (admin e operator)."
+    - "Liberar, fechar e mudar o modo sobem offer_publication.revision. A lista de municípios, o início e o sitemap (OfferCache, src/offers/cache.ts) leem a revisão antes de usar a lista em memória e antes de montar a nova: a mudança vale na requisição seguinte, em qualquer processo web. Mudar o limite não sobe a revisão."
+    - "O limite de referência só orienta o operador; não libera nem esconde."
+    - "MARKETPLACE_REGION_* só declaram a região no documento do cliente: não escondem ofertas nem limitam a lista."
+    - "countByCity (src/cities/counts.ts) é a única contagem por município, usada pelo painel e pela API de leitura (read_api). Lê o modo, o limite e as contagens no mesmo instante (repeatable read), só de ofertas ativas, e o anunciante é o site. stored: tudo o que está guardado, de qualquer conexão, e quantas têm a disponibilidade confirmada no prazo; ready: o que aparece com o município publicado (offerReadyCondition); visible: o que as páginas mostram agora (visibleOfferCondition); hidden: o guardado que não aparece, por qualquer motivo. A lista traz os municípios com ofertas guardadas e os liberados sem oferta; as ofertas sem município resolvido vêm à parte (unresolved)."
+    - "O destaque compara ready com o limite, e não stored: oferta de site pendente, suspenso ou parado, vencida ou sem fotos não apareceria ao abrir o município. Atingiu (reached): anunciantes e ofertas iguais ou acima do limite. Perto (near): os dois em pelo menos 75% do limite, arredondado para baixo e nunca zero (nearThreshold). A tela mostra o destaque com texto."
+    - "Testes em test/publication.test.ts: cada página e contador nos dois modos, os três caches ligados, a mudança durante a montagem da lista, a auditoria, a concorrência e o status da conexão. Os da tela, em test/panel-cities.test.ts: as contagens, o destaque, a permissão, a confirmação e a auditoria."
+  panel_routes: "GET /painel/municipios; POST /painel/municipios/limite; GET/POST /painel/municipios/modo; GET/POST /painel/municipios/:code/{liberar,fechar}. Todas com cities:manage"
+  panel_rules:
+    - "Liberar, fechar e mudar o modo pedem confirmação: o GET mostra o efeito no modo em vigor, sem gravar, e só o POST muda. A confirmação da mudança de modo diz quantas ofertas aparecem antes e depois, e avisa quando a vitrine ficaria vazia (ADR-013). O limite é salvo sem confirmação, porque não muda o que aparece."
+    - "Os municípios não liberados vêm primeiro (os que atingiram o limite, depois os que estão perto), com mais ofertas prontas na frente; os liberados, no fim."
+
+read_api:
+  status: implemented # #128
+  modules: [src/api/, src/authz/api-guard.ts, src/routes/api/index.ts]
+  routes: "GET /api/v1/municipios (cities:read) e GET /api/v1/conexoes (connections:read); qualquer outro caminho sob /api/v1/, 404 em JSON"
+  panel_routes: "GET/POST /painel/chaves-da-api e GET/POST /painel/chaves-da-api/:id/revogar, todas com api_keys:manage (src/routes/panel/api-keys.ts)"
+  contract: ../../docs/api/leitura-v1.openapi.json
+  rules:
+    - "Só leitura (ADR-014). O contrato é o OpenAPI de docs/api/: campo novo entra nele no mesmo PR e sobe o MINOR (API_VERSION e info.version); remover, renomear ou mudar o significado de um campo exige /api/v2."
+    - "Chave: vitrine_api_ e 32 bytes em base64url, só em Authorization: Bearer. O banco guarda o SHA-256, e a chave aparece uma vez, na resposta que a criou. Lida do banco a cada pedido, sem cache: a revogada não vale na requisição seguinte. Sem nenhuma chave, tudo responde 401."
+    - "Ordem de cada pedido: limite por IP (120 por minuto, as rotas juntas), formato da chave, limite por chave (60 por minuto, TokenRateLimiter pelo hash), busca pelo hash com comparação em tempo constante, escopo e, só então, os dados. 401 não distingue o motivo; 403 para a chave sem o escopo; 429 com Retry-After."
+    - "Toda rota da API declara config.apiScope (um escopo, ou any para qualquer chave em vigor); sem declaração, 403 e erro no log."
+    - "last_used_at é gravado na conferência, no máximo uma vez por minuto por chave. É a única escrita da API."
+    - "municipios usa countByCity e conexoes usa countBySite, com a regra de visibilidade da configuração: os números são os do painel (há teste)."
+    - "Os campos são escolhidos um a um. Do advertiser saem só name, url (conferida por parseSiteUrl, senão null), creci, whatsapp e email. Conexão rejected ou ended sai com advertiser null."
+    - "Nunca saem: credenciais (chave do feed, final dela, connection_token e hashes), endpoints da instalação, notes, status_message, last_error, contas, auditoria, dados de visitantes e conteúdo das ofertas (id, slug, título, preço, texto e fotos)."
+    - "limit de 1 a 200 (padrão 100) e cursor opaco, que leva a chave do último item (código do IBGE ou id da conexão); valor inválido, ou cursor da outra coleção, responde 400. Parâmetro desconhecido é ignorado."
+    - "Respostas e erros em JSON ({error}), com Cache-Control: no-store. Sem CORS: quem chama é um servidor."
+    - "Testes em test/read-api.test.ts; test/helpers/read-api-schemas.ts fecha os objetos do OpenAPI, e um campo a mais reprova."
 
 retention:
   status: implemented # #4, #5 e #94
@@ -445,19 +513,33 @@ connections:
     - "O POST reduz o endereço à origem https (no modo local, também http de um host local, ADR-010), busca /.well-known/oauth-authorization-server pelo safe_fetch e confere: esquema, issuer idêntico à origem, protocol_versions com \"1\" e authorization_endpoint, token_endpoint, revocation_endpoint e feed_endpoint https na origem do issuer. O feed é lido no feed_endpoint dos metadados, nunca montado."
     - "Recusas com motivo e o que fazer (ADR-008): sem metadados (404, 4xx, corpo que não é JSON ou acima de 16 KiB) ou sem imobiliaria_aberta → site sem a Imobiliária Aberta ou com uma versão antiga, com o pedido de atualizar para a 0.11.0 (ADR-011); feed_endpoint terminado em /api/marketplace/v1/offers (versões 0.8 e 0.9), conferido depois do resto dos metadados → outdated_feed, atualizar e conectar de novo (ADR-009, item 1; outro caminho é aceito e julgado pelo version da primeira leitura); protocol_versions sem \"1\" → protocolo incompatível; issuer ou esquema errados → dados de conexão inválidos; rede, prazo, 5xx, redirecionamento ou endereço privado → não foi possível acessar o site com segurança."
     - "Limites do POST /conectar: 10 pedidos por IP a cada 10 minutos (@fastify/rate-limit, em memória), teto de 1000 pedidos abertos e um pedido por navegador (o anterior é descartado). O retorno tem 30 pedidos por IP a cada 10 minutos. Sem TRUST_PROXY, uma requisição com X-Forwarded-For gera um aviso no log (uma vez)."
-    - "Termo: o checkbox leva a versão atual (theme.json legal.adhesionTermsVersion); versão diferente da atual é recusada. Sem política de privacidade, termo ou versão, /conectar responde 503 e os documentos do protocolo 404, com aviso na inicialização."
+    - "Termo: o checkbox leva a versão em vigor, lida do banco a cada pedido (adhesion_terms; sem nenhuma publicada, theme.json legal.adhesionTermsVersion, ADR-012); versão diferente da atual é recusada. Sem política de privacidade, termo ou versão, /conectar responde 503 e os documentos do protocolo 404, com aviso na inicialização. O termo publicado durante um pedido em andamento não muda o aceite dele."
     - "A sessão do fluxo é anônima: cookie __Host- (HttpOnly, Secure, SameSite=Lax, 256 bits, uso único; sem Secure e sem prefixo só fora de produção) que aponta para um connection_requests com state, code_verifier cifrado, origem do site e aceite do termo, por até 10 minutos. O pedido é descartado no retorno, qualquer que seja o resultado."
     - "A saída para a instalação e o retorno de uma navegação cruzada usam página de passagem (cabeçalho Refresh e link, sem script), não 302, por causa do form-action 'self' da CSP. O retorno responde com Cache-Control: no-store e Referrer-Policy: no-referrer."
     - "Retorno: confere o state da sessão e o iss (obrigatório), trata error (access_denied, temporarily_unavailable e demais) com mensagem ao corretor, troca o código pelo openid-client (modo oauth2, client.None()) com o connection_token como parâmetro extra, e valida a resposta (access_token até 255 caracteres, Bearer, escopo com feed.read)."
     - "Gravação numa transação: cria ou atualiza o site_connection da origem (chave cifrada, hash do connection_token, endpoints, aceite do termo, estado inicial e next_read_at = agora para a primeira leitura) e a auditoria system (site.connected ou site.reconnected, sem IP; #4). Reconectar troca chave e connection_token na mesma transação, sobe key_version e mantém as ofertas. Falha depois da emissão (resposta 200 fora do contrato, inclusive a que a biblioteca recusa, ou erro ao gravar): revoga a chave emitida. A reconexão não revoga a chave anterior: a instalação a invalida ao emitir a nova para a mesma origem."
     - "Estado inicial: CONNECTION_APPROVAL=manual (padrão) grava pending; auto grava approved. Reconexão: pending, approved e suspended mantêm o estado; ended volta para pending (ou approved no modo auto); rejected volta sempre para pending."
     - "Estados e efeitos (ADR-008, item 6): pending e suspended são lidos e não exibem; approved exibe; rejected e ended revogam a chave (RFC 7009, pelo safe_fetch, no revocation_endpoint dos metadados do momento), apagam a chave cifrada e retiram as ofertas. Se a revogação falhar, o estado muda e revocation_pending fica ligado até o worker concluir."
-    - "GET /api/conexoes/status (src/connections/status.ts e src/routes/public/connection-status.ts): Bearer connection_token (esquema sem diferença de maiúsculas, token de 43 caracteres base64url; outro formato nem chega ao banco); SHA-256 do token, busca pelo hash e timingSafeEqual; 200 com {status, updated_at, message} no esquema connection-status-v1 e Cache-Control: no-store. updated_at é status_changed_at; message é a do operador ou o texto padrão do estado (src/sites/states.ts). Token ausente, mal formado ou desconhecido responde 401 com WWW-Authenticate: Bearer e {error: invalid_token}, sem distinguir. Só leitura, sem auditoria. Limite: 120 pedidos por IP por minuto (@fastify/rate-limit) e 20 por token por minuto (em memória, pelo hash do token, com teto de entradas; cheio, descarta as janelas vencidas e depois a usada há mais tempo), 429 com Retry-After. Registrada sempre que há conexões, mesmo com /conectar indisponível. Sem action_url."
+    - "GET /api/conexoes/status (src/connections/status.ts e src/routes/public/connection-status.ts): Bearer connection_token (esquema sem diferença de maiúsculas, token de 43 caracteres base64url; outro formato nem chega ao banco); SHA-256 do token, busca pelo hash e timingSafeEqual; 200 com {status, updated_at, message} no esquema connection-status-v1 e Cache-Control: no-store. updated_at é status_changed_at; message é a do operador, inteira, ou o texto padrão do estado (src/sites/states.ts); em approved, o texto padrão diz quantas ofertas ativas não aparecem por estarem em município não liberado ou sem município reconhecido (approvedMessage, ADR-013), sem mudar updated_at. Token ausente, mal formado ou desconhecido responde 401 com WWW-Authenticate: Bearer e {error: invalid_token}, sem distinguir. Só leitura, sem auditoria. Limite: 120 pedidos por IP por minuto (@fastify/rate-limit) e 20 por token por minuto (em memória, pelo hash do token, com teto de entradas; cheio, descarta as janelas vencidas e depois a usada há mais tempo), 429 com Retry-After. Registrada sempre que há conexões, mesmo com /conectar indisponível. Sem action_url."
     - "POST /api/conexoes/avisos (src/connections/change-notice.ts e src/routes/public/connection-notices.ts, ADR-009, item 3): Bearer connection_token conferido como no status (formato, SHA-256, timingSafeEqual, o mesmo 401), antes de ler o corpo. A rota só enfileira, com enqueueNotice, e responde 202 sem corpo e com Cache-Control: no-store; nenhuma chamada a um site acontece nela. Conexão rejected ou ended: 202 e aviso gravado como descartado. eventId repetido no site: 202 e repeats + 1, sem nova busca. Registrada sempre que há conexões."
     - "Corpo do aviso: até 16 KiB (acima, 413), lido como JSON seja qual for o Content-Type, no esquema change-notice-v1 da especificação (cópia em test/fixtures/marketplace-v1/), com os campos desconhecidos ignorados e os formatos uuid e date-time (RFC 3339, anos 0001 a 9999 em UTC) conferidos; offerIds só em offers.changed, de 1 a 100 sem repetição. Fora disso, 400. Os ids vão em minúsculas."
     - "Limites do aviso, em memória: 120 pedidos por IP por minuto (@fastify/rate-limit) e 30 por conexão por minuto (TokenRateLimiter, pelo hash do token, antes do banco); acima deles, 429 com Retry-After, sem gravar nada. O que a rota recusa (400, 401, 413 e 429) vai só para o log, sem o token nem o corpo; o aviso aceito registra site, eventId, tipo, quantidade de ids e desfecho (queued, repeated ou discarded). Avisos não entram na auditoria."
     - "Nenhum log, URL, tela ou resposta contém a chave do feed, o connection_token, o code, o code_verifier ou o state; a rota /conectar/retorno é redigida no log."
     - "As páginas de /conectar são templates públicos novos: a #33 os acrescenta ao catálogo do blueprint de tema e sobe o MINOR da API do tema (ADR-006)."
+
+adhesion_terms:
+  status: implemented # #82
+  module: src/terms/
+  routes: "GET e POST /painel/termo, GET e POST /painel/termo/publicar (terms:manage); GET /painel/termo/versoes/:version (sites:read); GET /termo-de-adesao (pública)"
+  rules:
+    - "Precedência: com uma versão publicada no painel, ela vale em /termo-de-adesao, /conectar e page.site.legal.adhesionTermsUrl, e o termo do tema (URL, versão e template) é ignorado. Sem nenhuma, vale o tema. Política de privacidade e termos de uso continuam no tema."
+    - "/conectar, /termo-de-adesao e os documentos do protocolo leem o termo no banco a cada pedido (CurrentTerms.read); as outras páginas usam a última leitura (CurrentTerms.latest), feita na inicialização e a cada publicação. Falha do banco não volta para o termo do tema: a rota responde 500."
+    - "Uma versão publicada não é alterada nem apagada. A versão é a data da publicação no horário de Brasília (AAAA-MM-DD), com .2, .3... quando o valor já foi usado por outra publicação, por uma conexão, por um pedido em aberto ou pelo tema."
+    - "Salvar e publicar correm sob pg_advisory_xact_lock e conferem o campo base do formulário (model, published:<versão> ou draft:<revisão>); se mudou, 409, sem gravar, e o texto digitado volta na tela. Só o 409 devolve a base nova: nos outros erros, volta a que veio do formulário."
+    - "Publicar exige a tela de revisão, com a prévia, a confirmação de que o texto foi revisado, nenhum [campo] por preencher e um texto diferente do que está em vigor. A versão nova, a exclusão do rascunho e a auditoria ficam na mesma transação."
+    - "Sem rascunho, o formulário parte da versão em vigor ou, no primeiro uso, de docs/modelos/termo-de-adesao.md (copiado para a imagem), com o aviso de que é um modelo. O GET não grava nada."
+    - "Markdown restrito (src/terms/markdown.ts): títulos, parágrafos, listas, citação, negrito e links https:, mailto: ou de caminho relativo. O resto, inclusive HTML, sai escapado. O HTML é gerado na hora de mostrar; o banco guarda só o texto."
+    - "O histórico conta, por versão, as conexões cujo último aceite é dela, em qualquer estado. As versões aceitas do tema aparecem só com a contagem: o texto delas não fica guardado."
 
 sites:
   status: implemented # #34; a retirada das ofertas na mudança de estado e a leitura sob demanda (read-site), #44; a leitura pela fila, o histórico de leituras e o site parado no detalhe, #5; as páginas e a primeira passada em andamento, #75; os avisos de mudança no detalhe, #95
@@ -476,14 +558,14 @@ sites:
     - "Remover só vale para rejected ou ended sem revogação pendente (a chave ainda é necessária) e passa por página de confirmação; a auditoria site.deleted guarda só o id e o domínio."
     - "O operador pode escrever uma mensagem (texto simples, até 500 caracteres, sem caracteres de controle além de quebra de linha e tabulação) ao recusar, suspender ou encerrar; sem ela, o status usa um texto padrão por estado. Toda mudança de estado troca a mensagem (sem mensagem, null)."
     - "states.ts concentra READABLE_STATUSES (pending, approved, suspended), CLOSED_STATUSES (rejected, ended) e offersVisible (só approved): a fila e a regra de visibilidade da #5 usam essas funções."
-    - "A lista mostra abas por estado com a contagem, a idade do estado, a revogação pendente, o anunciante, as ofertas, a última leitura com sucesso e o último erro na mesma célula (em destaque a partir de 3 falhas). O estado aparece num selo de cinco tons, sempre com o texto, e a última leitura em tempo relativo, com a data completa no horário de Brasília em title. O detalhe mostra origem, anunciante, ofertas, leituras, último erro, aceite do termo, final da chave e se as ofertas aparecem; as ações aparecem só para o papel e o estado que as permitem. O início do painel mostra a saudação, a faixa do worker (ícone de estado e tempo relativo) e os contadores de conexões aguardando aprovação, sites aprovados e ofertas na vitrine (a regra de visibilidade das ofertas, em countVisibleOffers)."
+    - "A lista mostra abas por estado com a contagem, a idade do estado, a revogação pendente, o anunciante, as ofertas, a última leitura com sucesso e o último erro na mesma célula (em destaque a partir de 3 falhas). O estado aparece num selo de cinco tons, sempre com o texto, e a última leitura em tempo relativo, com a data completa no horário de Brasília em title. O detalhe mostra origem, anunciante, ofertas, leituras, último erro, aceite do termo, final da chave e se as ofertas aparecem, com quantas a publicação por município esconde (countUnpublished, a mesma contagem do status da conexão); as ações aparecem só para o papel e o estado que as permitem. O início do painel mostra a saudação, a faixa do worker (ícone de estado e tempo relativo) e os contadores de conexões aguardando aprovação, sites aprovados e ofertas na vitrine (a regra de visibilidade das ofertas, em countVisibleOffers)."
     - "Com CONNECTION_APPROVAL=auto, a lista avisa que a conexão nasce aprovada; o operador suspende, encerra ou recusa a reconexão de um site recusado."
     - "Nenhuma tela traz a chave, a chave cifrada nem o hash do connection_token."
 
 auth:
-  status: implemented # #4, modo local; o modo oidc (abaixo) entra na #32
+  status: implemented # #4, modo local; #32, modo oidc (abaixo)
   module: src/auth/
-  routes: "GET/POST /painel/entrar (senha, modo local), POST /painel/entrar/codigo (TOTP), POST /painel/sair, GET/POST /painel/ativar/:token e POST /painel/ativar/:token/codigo; modo oidc: GET /painel/oidc/iniciar e GET /painel/oidc/retorno (ADR-007, #32)"
+  routes: "GET/POST /painel/entrar (senha, modo local), POST /painel/entrar/codigo (TOTP), POST /painel/sair, GET/POST /painel/ativar/:token e POST /painel/ativar/:token/codigo; modo oidc (ADR-007, #32): GET /painel/entrar (botão), GET /painel/oidc/iniciar, GET /painel/oidc/retorno, GET/POST /painel/entrar/codigo e GET/POST /painel/entrar/cadastrar-codigo (só com OIDC_MFA=totp) e GET/POST /painel/ativar/:token (só sem OIDC_ROLE_CLAIM)"
   rules:
     - "scrypt (N=2^15, r=8, p=1) com sal de 16 bytes e parâmetros no hash; comparação com timingSafeEqual; senha de 12 a 128 caracteres (ADR-002). Hash com parâmetros mais fracos é refeito na entrada."
     - "TOTP RFC 6238 (SHA-1, 6 dígitos, 30 s, ±1 passo), segredo de 20 bytes cifrado (AAD account:<id>), recusa de passo igual ou anterior ao último aceito; o passo é gravado com UPDATE condicional, então dois envios do mesmo código não entram os dois."
@@ -496,29 +578,32 @@ auth:
     - "A tela de entrada põe um cookie __Host-vitrine-entrada (15 min) que dá o vínculo do CSRF antes de haver sessão."
     - "CLI: create-admin <usuario> e reset-access <usuario> imprimem só o link de ativação no stdout e entram na auditoria com ator cli. reset-access vale para qualquer conta e a desbloqueia; pelo painel, redefinir não vale para a própria conta nem para conta bloqueada."
   oidc: # ADR-007
-    status: planned # #32
+    status: implemented # #32
     rules:
       - "AUTH_MODE escolhido na instalação; modos exclusivos: no oidc não há rota de senha, no local não há rotas /painel/oidc/*."
-      - "Authorization code flow com PKCE S256, state e nonce, pelo servidor, com openid-client; descoberta pelo emissor; nenhum script do IdP na página."
-      - "state, nonce e verificador PKCE num cookie HMAC (HKDF, info vitrine/oidc/v1), SameSite=Lax, 10 minutos."
-      - "O retorno grava a sessão e responde com página que navega para /painel, não com 302 (o cookie SameSite=Strict não acompanha a cadeia vinda do IdP)."
-      - "Conta identificada por oidc_issuer + oidc_subject, nunca por e-mail; a vitrine não guarda o e-mail."
-      - "Com OIDC_ROLE_CLAIM: conta criada no primeiro login só se o claim mapear para admin ou operator (os dois: admin; nenhum: recusa auditada); papel sincronizado a cada login; o painel não muda o papel, mas o bloqueio da vitrine prevalece."
-      - "Sem OIDC_ROLE_CLAIM: conta criada pelo admin; o link de ativação vincula o IdP; sub desconhecido é recusado e auditado."
-      - "OIDC_ALLOWED_DOMAIN: token sem hd igual ao domínio é recusado."
-      - "OIDC_MFA=totp (padrão): TOTP da vitrine depois do IdP; OIDC_MFA=idp: sem TOTP, com aviso no log de inicialização."
+      - "Authorization code flow com PKCE S256, state e nonce, pelo servidor, com openid-client; descoberta pelo emissor, guardada em memória por 1 hora; nenhum script do IdP na página."
+      - "O openid-client confere emissor, público, validade e nonce; a assinatura do ID token só é conferida com enableNonRepudiationChecks, que fica ligado. Autenticação no token endpoint por client_secret_post quando o IdP a anuncia; senão, client_secret_basic."
+      - "state, nonce e verificador PKCE num cookie HMAC (HKDF, info vitrine/oidc/v1), SameSite=Lax, 10 minutos (__Host-vitrine-oidc), de uso único. Na ativação, leva o hash do link."
+      - "O retorno grava a sessão e responde com página que navega para /painel, não com 302 (o cookie SameSite=Strict não acompanha a cadeia vinda do IdP). O POST da ativação também sai por página de passagem, por causa do form-action 'self' da CSP."
+      - "Conta identificada por oidc_issuer + oidc_subject, nunca por e-mail; a vitrine não guarda o e-mail (um name ou preferred_username com @ é ignorado). O usuário da conta nova sai de preferred_username e, se já existir, ganha um sufixo: nunca entra na conta existente."
+      - "Com OIDC_ROLE_CLAIM: conta criada no primeiro login só se o claim mapear para admin ou operator (os dois: admin; nenhum: recusa auditada); papel sincronizado a cada login; o painel não muda o papel, mas o bloqueio da vitrine prevalece. Mudar ou perder o papel encerra as sessões abertas da conta. Conta nova pelo painel e link de ativação não existem neste modo."
+      - "Com OIDC_ROLE_CLAIM, redefinir o acesso (painel ou reset-access) apaga o TOTP e encerra as sessões, sem link: a pessoa cadastra o código na entrada seguinte."
+      - "Sem OIDC_ROLE_CLAIM: conta criada pelo admin; o link de ativação vincula o IdP; sub desconhecido é recusado e auditado. Uma pessoa não se vincula a duas contas. Redefinir o acesso desfaz o vínculo e gera outro link; feito no modo local (emergência), mantém o vínculo."
+      - "OIDC_ALLOWED_DOMAIN: token sem hd igual ao domínio é recusado, na entrada e na ativação."
+      - "OIDC_MFA=totp (padrão): TOTP da vitrine depois do IdP, cadastrado na primeira entrada (ou na seguinte, para a conta que ainda não tem); OIDC_MFA=idp: sem TOTP, com aviso no log de inicialização."
       - "Sair encerra só a sessão da vitrine."
-      - "create-admin recusado com OIDC_ROLE_CLAIM; emergência: AUTH_MODE=local, reiniciar e reset-access."
-      - "Erros de IdP mostram mensagem genérica; o log registra o motivo sem tokens nem segredo do cliente."
-      - "Descoberta e troca do código por cliente HTTP próprio, sem o bloqueio de endereços privados da leitura dos feeds (o emissor é configurado pelo operador); https obrigatório em produção."
+      - "create-admin recusado com OIDC_ROLE_CLAIM; emergência: AUTH_MODE=local, reiniciar e reset-access. A senha criada na emergência é apagada na primeira entrada pelo provedor."
+      - "Trocar de modo não encerra as sessões abertas, que duram até 12 horas."
+      - "Erros de IdP mostram mensagem genérica; o log registra o motivo (código da biblioteca, erro OAuth ou nome do claim) sem tokens nem segredo do cliente. As recusas vão para a auditoria como auth.login_failed, com stage oidc, o motivo e, quando conhecidos, o emissor e o sub."
+      - "Descoberta, JWKS e troca do código por uma instância própria do cliente de src/net/ (sem redirecionamento, com prazo e limite de bytes), sem o bloqueio de endereços privados da leitura dos feeds (o emissor é configurado pelo operador); https obrigatório em produção."
 
 authorization:
   status: implemented # #4
   module: src/authz/
   roles:
-    operator: ["sites:read", "sites:approve", "sites:suspend", "sites:read_now", "sites:end"]
-    admin: ["sites:read", "sites:approve", "sites:suspend", "sites:read_now", "sites:end", "sites:delete", "accounts:manage", "audit:read"]
-  panel_routes: "GET/POST /painel/contas, /painel/contas/:id e ações {bloquear,desbloquear,papel,redefinir}; GET /painel/auditoria"
+    operator: ["sites:read", "sites:approve", "sites:suspend", "sites:read_now", "sites:end", "cities:manage"]
+    admin: ["sites:read", "sites:approve", "sites:suspend", "sites:read_now", "sites:end", "sites:delete", "accounts:manage", "audit:read", "terms:manage", "cities:manage", "api_keys:manage"]
+  panel_routes: "GET/POST /painel/contas, /painel/contas/:id e ações {bloquear,desbloquear,papel,redefinir}; GET /painel/auditoria; as do termo estão em adhesion_terms, e as das chaves da API, em read_api"
   rules:
     - "O mapa acima vive num único módulo do código, não no banco (ADR-002)."
     - "Toda rota sob /painel declara exatamente um acesso em config: permission (sessão e a permissão no papel), authenticated: true (só a sessão: início do painel e sair) ou public: true (entrar, código e ativar). Um hook onRequest na raiz da aplicação (src/authz/guard.ts) vale para toda rota sob /painel, de qualquer plugin, e nega com 403 a rota sem declaração ou com declaração inválida. As rotas de connections ficam fora de /painel e são públicas por desenho (ADR-008)."
@@ -533,9 +618,9 @@ audit:
   status: implemented # #4; as ações de moderação de sites com a #34; o encerramento pelo 401 do feed com a #5
   module: src/audit/
   rules:
-    - "Ações auditadas: entrada, falha de entrada, entrada recusada pela espera, saída, criação, ativação, bloqueio, desbloqueio, mudança de papel e redefinição de contas; conexão e reconexão (#4); aprovação, recusa, suspensão, reativação, encerramento, revogação, revogação sem sucesso, leitura imediata e remoção de sites (#34); encerramento pelo 401 do feed (site.ended_by_feed, #5). Os identificadores ficam em AUDIT_ACTIONS (auth.*, account.*, site.*), com o rótulo em português."
+    - "Ações auditadas: entrada, falha de entrada, entrada recusada pela espera, saída, criação, ativação, bloqueio, desbloqueio, mudança de papel, redefinição e cadastro do código de contas (#32); conexão e reconexão (#4); aprovação, recusa, suspensão, reativação, encerramento, revogação, revogação sem sucesso, leitura imediata e remoção de sites (#34); encerramento pelo 401 do feed (site.ended_by_feed, #5); rascunho salvo e publicação do termo de adesão (#82), sem o texto, só o tamanho ou a versão; município liberado e fechado, modo e limite alterados (#131); chave da API criada e revogada, com o nome e os escopos (#128). A conexão e a reconexão registram a versão do termo aceita. Os identificadores ficam em AUDIT_ACTIONS (auth.*, account.*, site.*, terms.*, city.*, publication.*, api_key.*), com o rótulo em português."
     - "Eventos sem conta (a conexão feita pelo corretor, o 401 do feed, as retentativas de revogação) entram com actor_kind system e sem IP."
-    - "Falha de entrada entra com actor_kind anonymous, o IP e, quando a conta existe, o alvo account; details traz só a etapa (password | totp) e o motivo. O usuário digitado não é gravado (pode ser uma senha colada no campo errado)."
+    - "Falha de entrada entra com actor_kind anonymous, o IP e, quando a conta existe, o alvo account; details traz a etapa (password | totp | oidc) e o motivo e, na etapa oidc, o emissor e o sub. A entrada pelo provedor também registra os dois (#32). O usuário digitado não é gravado (pode ser uma senha colada no campo errado)."
     - "A gravação acontece na mesma transação da ação, quando houver."
     - "details nunca guarda segredo: sem senha, código, token ou chave (no máximo key_last4); recordAudit recusa chaves de details com nome de segredo."
     - "Só audit:read consulta; a lista (/painel/auditoria) é paginada por chave (50 por página, ?antes=<id>) e filtrável por ator (conta, cli, system ou anonymous), ação e alvo (tipo e id)."
@@ -556,7 +641,7 @@ search:
     - "Toda consulta parte de visibleOfferCondition; o cartão (OfferCard) é montado de colunas extraídas do payload no banco (título, quartos, área, localização e fotos), nunca do payload inteiro."
     - "SEARCH_TEXT_ENABLED=false: o modelo de visão informa o modo, o campo some e uma URL com q (em /busca e nas páginas por município) responde 301 para a mesma URL sem q."
     - "Indexação (ADR-004): /busca responde sempre com noindex, follow; página por município ou tipo, só com parâmetros na query. A canônica, o Open Graph e o sitemap são da #8."
-    - "Lista de municípios (filtro e início) só com ofertas visíveis, em memória do processo web com validade de 60 s (web.ts); o worker é outro processo e não há canal entre eles, então a lista se renova pelo prazo, não ao fim de cada ciclo de leitura. Nos testes não há cache."
+    - "Lista de municípios (filtro e início) só com ofertas visíveis, em memória do processo web com validade de 60 s (web.ts); o worker é outro processo e não há canal entre eles, então a lista se renova pelo prazo, não ao fim de cada ciclo de leitura. Uma mudança na publicação por município vale antes, na requisição seguinte (city_publication). Nos testes não há cache, salvo onde o teste o liga."
     - "(#61) Total (search.total): countSearchOffers conta com as mesmas condições da página (visibilidade, filtros e texto), sem cursor nem ordenação, em paralelo com a consulta da página. Medido com 50 mil ofertas: cerca de 15 ms sem filtros (varredura das ativas), 1 ms com município, tipo e finalidade (offers_filter_idx) e o mesmo tempo da página com texto."
     - "(#61) Início: tipos com contagem (listVisibleTypes), as ofertas mais recentes (listRecentOffers, na ordem de 'Mais recentes', até theme.json home.recentLimit) e as candidatas ao destaque (listFeaturedCandidates: as 5 mais recentes com foto copiada; o modelo de visão escolhe a primeira que vira cartão), todas a partir de visibleOfferCondition e guardadas em memória por HomeOfferList com a mesma validade da lista de municípios."
     - "A unidade da busca é a oferta: venda e aluguel do mesmo property_id aparecem em cartões separados, cada um com a própria página (ADR-004, item 3)."
@@ -567,7 +652,7 @@ offer_page:
   routes: "GET /imovel/:slug (ADR-004)"
   rules:
     - "Busca pelo id curto do slug; slug diferente do atual responde 301."
-    - "Visível (visibleOfferCondition, calculada na própria consulta de findOfferBySlug com SITE_STALE_AFTER da configuração): 200 com modelo de visão tipado; ativa não visível (conexão pending ou suspended, site parado): 404; marcador: 410 com links para a busca do mesmo município e do mesmo tipo (/busca?municipio=…&tipo=…); inexistente: 404."
+    - "Visível (visibleOfferCondition, calculada na própria consulta de findOfferBySlug com SITE_STALE_AFTER da configuração): 200 com modelo de visão tipado; ativa não visível (conexão pending ou suspended, site parado, município não liberado): 404; marcador: 410 com links para a busca do mesmo município e do mesmo tipo (/busca?municipio=…&tipo=…); inexistente: 404."
     - "Localização nunca mais precisa que location.precision; coordenadas só com precision point."
     - "Contato: whatsappUrl do responsible, ou do advertiser na falta dele, e listingUrl (url da oferta); sem formulário e sem número da vitrine. Nome e CRECI do responsável visíveis."
     - "(#80) Fotos: só as cópias da vitrine (photo_serving), com srcset, sizes, loading=lazy e width e height da versão de 800 px."
@@ -581,7 +666,7 @@ seo:
     - "Oferta: canônica na url do feed; JSON-LD schema.org com o url original."
     - "Município e município + tipo: canônica própria; com outros parâmetros ou a partir da 2ª página, noindex, follow e canônica na 1ª página."
     - "/busca: noindex, follow; não é bloqueada no robots.txt."
-    - "sitemap.xml: início e páginas de município e município + tipo com oferta visível (a regra única de visibilidade); lastmod da oferta mais recente; índice acima de 50 mil URLs (/sitemap-N.xml). O web e o worker são processos separados: o cache em memória expira sozinho (CITY_LIST_CACHE_MS, 60 s no web), então o sitemap reflete cada leitura em até um minuto."
+    - "sitemap.xml: início e páginas de município e município + tipo com oferta visível (a regra única de visibilidade); lastmod da oferta mais recente; índice acima de 50 mil URLs (/sitemap-N.xml). O web e o worker são processos separados: o cache em memória expira sozinho (CITY_LIST_CACHE_MS, 60 s no web), então o sitemap reflete cada leitura em até um minuto, e uma mudança na publicação por município, na requisição seguinte (city_publication)."
     - "404, 410, páginas de retorno do fluxo de conexão e a oferta retirada: noindex, follow e sem canônica."
     - "buildPageView recebe um PageSeo (canonicalUrl, noindex, imageUrl, ogType, jsonLd); sem ele, a canônica é PUBLIC_URL + o caminho da página. Texto de qualquer origem passa por escapeHtml; o JSON-LD escapa <, > e & em unicode."
     - "robots.txt: Sitemap e Disallow: /painel; ROBOTS_DISALLOW_ALL=true bloqueia tudo."
@@ -639,7 +724,7 @@ cli:
     reencrypt-keys: "recifra chaves do feed e segredos TOTP com FEED_KEY_ACTIVE"
     read-site: "read-site <id|origem> lê um site sob demanda (conexão pending, approved ou suspended), respeitando a concessão, audita site.read_requested com ator cli e imprime só o resumo (#44)"
     create-admin: "create-admin <usuario> cria um admin e imprime o link de ativação (ADR-002); recusado com OIDC_ROLE_CLAIM (ADR-007)"
-    reset-access: "reset-access <usuario> redefine o acesso, desbloqueia e imprime um link novo"
+    reset-access: "reset-access <usuario> redefine o acesso, desbloqueia e imprime um link novo; com OIDC_ROLE_CLAIM, apaga o código, sem link (ADR-007)"
     healthcheck: "healthcheck web|worker para o HEALTHCHECK do Compose"
   rules:
     - "Nenhum comando imprime segredo existente; só o que acabou de gerar (chave nova ou link de ativação)."
@@ -667,7 +752,7 @@ testing:
     - "Cifragem, SSRF, leitura do feed, cópia das fotos, autenticação e autorização têm meta de cobertura própria no CI (números na #3)."
     - "TOTP testado com os vetores da RFC 6238 (SHA-1, SHA-256 e SHA-512) e da RFC 4226."
     - "Painel (#4) testado com um navegador mínimo (test/helpers/panel-app.ts) e relógio controlado: criar, ativar e entrar; papel sem permissão (403) e visitante sem sessão (303); Origin e CSRF; espera por conta, limite por IP, repetição de código e auditoria das falhas; último admin; expiração da sessão; link e senha fora do log; e o teste que percorre as rotas do painel."
-    - "Modo oidc testado contra um IdP simulado: state, nonce e emissor errados, sub desconhecido, claim sem papel, hd errado e os dois valores de OIDC_MFA."
+    - "Modo oidc testado contra um IdP simulado (test/helpers/mock-idp.ts e test/oidc.test.ts, #32): state, nonce e emissor errados, sub desconhecido, claim sem papel, hd errado, assinatura forjada, entradas simultâneas, troca de modo com reset-access e os dois valores de OIDC_MFA."
     - "Conexão testada contra uma instalação simulada (servidor de autorização mínimo que segue a especificação v1): fluxo completo, reconexão com troca de chave, state ou iss errados, issuer diferente da origem, protocol_versions sem \"1\", endpoint fora da origem, invalid_grant e access_denied; http, redirecionamento e IP privado recusados (também por DNS) nas buscas à instalação."
     - "Dados de teste fictícios: domínios .test ou example.com, nomes e telefones inventados."
 

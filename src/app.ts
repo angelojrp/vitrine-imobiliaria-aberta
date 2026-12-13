@@ -1,10 +1,16 @@
 import cookie from "@fastify/cookie";
 import Fastify, { type FastifyInstance, LogController } from "fastify";
 import type { DestinationStream } from "pino";
+import { OidcClient } from "./auth/oidc-client.js";
 import { loadSession } from "./auth/sessions.js";
 import { registerPanelGuard } from "./authz/guard.js";
-import type { Config, ConnectionApproval, MarketplaceConfig } from "./config.js";
-import { CONNECT_PATH, clientIdFor, resolveMarketplace } from "./connections/documents.js";
+import type { Config, ConnectionApproval, MarketplaceConfig, OidcConfig } from "./config.js";
+import {
+  CONNECT_PATH,
+  clientIdFor,
+  type MarketplaceAvailability,
+  resolveMarketplace,
+} from "./connections/documents.js";
 import type { Keyring } from "./crypto/keyring.js";
 import type { Db } from "./db/client.js";
 import { LOG_SERIALIZERS } from "./logger.js";
@@ -14,8 +20,10 @@ import {
   DEFAULT_SITE_STALE_AFTER_MS,
 } from "./offers/visibility.js";
 import type { PhotoStorage } from "./photos/storage.js";
+import { API_PREFIX, apiRoutes } from "./routes/api/index.js";
 import { panelCookieNames } from "./routes/panel/context.js";
 import { panelRoutes } from "./routes/panel/index.js";
+import { OIDC_CALLBACK_PATH } from "./routes/panel/oidc.js";
 import { connectionNoticeRoutes } from "./routes/public/connection-notices.js";
 import { connectionStatusRoutes } from "./routes/public/connection-status.js";
 import { connectionRoutes } from "./routes/public/connections.js";
@@ -31,8 +39,9 @@ import { CityList, HomeOfferList } from "./search/query.js";
 import { Csrf } from "./security/csrf.js";
 import { registerSecurityHeaders } from "./security/headers.js";
 import { Sitemap } from "./seo/sitemap.js";
+import { CurrentTerms, type PublishedTerms, TERMS_PATH } from "./terms/store.js";
 import { createPublicEngine } from "./theme/engine.js";
-import { type LoadedTheme, loadTheme } from "./theme/identity.js";
+import { type LoadedTheme, loadTheme, type ThemeLegal } from "./theme/identity.js";
 import { BUILTIN_ASSETS, BUILTIN_ASSETS_PREFIX, buildPresentation } from "./theme/presentation.js";
 import { buildPageView, type PageContext } from "./views/page.js";
 import { buildLayout } from "./views/panel.js";
@@ -66,6 +75,11 @@ export interface PanelDependencies {
    * revogação fica pendente para o worker.
    */
   safeFetch?: SafeFetch;
+  /**
+   * Entrada pelo provedor de identidade (ADR-007); sem ela, o modo local. O cliente HTTP é
+   * outro, que aceita endereços privados: o emissor é configurado pelo operador.
+   */
+  oidc?: { config: OidcConfig; fetch: SafeFetch } | null;
   /** CONNECTION_APPROVAL, mostrado na lista de sites (padrão manual). */
   approval?: ConnectionApproval;
   /** SITE_STALE_AFTER, para o painel dizer que as ofertas de um site parado sumiram. */
@@ -162,22 +176,35 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
   const connections = deps.connections;
   let cities: CityList | null = null;
   let homeOffers: HomeOfferList | null = null;
-  const availability = connections
-    ? resolveMarketplace({
-        publicUrl: connections.publicUrl,
-        marketplace: connections.marketplace,
-        siteName: theme.identity.name,
-        logoUrl: presentation.site.logoUrl,
-        legal: theme.identity.legal,
-      })
-    : null;
-  if (availability && !availability.available) {
+  // O termo publicado no painel vale no lugar do tema (ADR-012). A leitura daqui é a que o
+  // rodapé e o menu usam; /conectar e /termo-de-adesao leem de novo a cada pedido.
+  const terms = new CurrentTerms(connections?.db ?? deps.panel?.db ?? null);
+  await terms.read();
+  const legal = (published: PublishedTerms | null): ThemeLegal =>
+    published
+      ? {
+          ...theme.identity.legal,
+          adhesionTermsUrl: TERMS_PATH,
+          adhesionTermsVersion: published.version,
+        }
+      : theme.identity.legal;
+  const availability = (published: PublishedTerms | null) =>
+    connections
+      ? resolveMarketplace({
+          publicUrl: connections.publicUrl,
+          marketplace: connections.marketplace,
+          siteName: theme.identity.name,
+          logoUrl: presentation.site.logoUrl,
+          legal: legal(published),
+        })
+      : null;
+  const atStart = availability(terms.latest);
+  if (atStart && !atStart.available) {
     app.log.warn(
-      { missing: availability.missing },
-      "conexão de sites indisponível: configure no theme.json o que falta",
+      { missing: atStart.missing },
+      "conexão de sites indisponível: publique o termo de adesão no painel e configure no theme.json o que falta",
     );
   }
-  const connectUrl = availability?.available ? CONNECT_PATH : null;
   // Base das canônicas, do Open Graph e do sitemap (ADR-004).
   const publicUrl =
     deps.config.publicUrl ?? connections?.publicUrl ?? deps.panel?.publicUrl ?? null;
@@ -185,8 +212,11 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     currentPath,
     publicUrl,
     searchTextEnabled: deps.config.searchTextEnabled,
-    site: presentation.site,
-    connectUrl,
+    site: {
+      ...presentation.site,
+      legal: { ...presentation.site.legal, adhesionTermsUrl: legal(terms.latest).adhesionTermsUrl },
+    },
+    connectUrl: availability(terms.latest)?.available ? CONNECT_PATH : null,
     localMode,
   });
 
@@ -291,12 +321,12 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     builtinAssets: BUILTIN_ASSETS,
   });
   if (deps.photos) await app.register(photoRoutes, { storage: deps.photos });
-  await app.register(legalRoutes, { engine, pageContext, pages: theme.legalPages });
-  if (connections && availability) {
+  await app.register(legalRoutes, { engine, pageContext, pages: theme.legalPages, terms });
+  if (connections) {
     await app.register(connectionRoutes, {
       engine,
       pageContext,
-      availability,
+      availability: async () => availability(await terms.read()) as MarketplaceAvailability,
       publicUrl: connections.publicUrl,
       secureCookie: deps.config.publicUrlIsHttps,
       flow: {
@@ -342,6 +372,13 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
       db: connections.db,
       ...(clock ? { now: clock } : {}),
     });
+    await app.register(apiRoutes, {
+      prefix: API_PREFIX,
+      db: connections.db,
+      visibility,
+      localMode,
+      now: clock ?? (() => new Date()),
+    });
   }
   let sitemap: Sitemap | null = null;
   if (connections && publicUrl) {
@@ -374,7 +411,16 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     offers: homeOffers,
   });
   if (panel && csrf) {
+    const { oidc } = panel;
     await app.register(panelRoutes, {
+      oidc: oidc
+        ? new OidcClient(
+            oidc.config,
+            `${panel.publicUrl}${OIDC_CALLBACK_PATH}`,
+            oidc.fetch,
+            panelNow,
+          )
+        : null,
       db: panel.db,
       keyring: panel.keyring,
       csrf,
@@ -383,6 +429,8 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
       chrome: panelChrome,
       cookies: panelCookies,
       themeWarnings: theme.warnings,
+      terms,
+      themeLegal: theme.identity.legal,
       now: panelNow,
       approval: panel.approval ?? "manual",
       siteStaleAfterMs: panel.siteStaleAfterMs ?? DEFAULT_SITE_STALE_AFTER_MS,
