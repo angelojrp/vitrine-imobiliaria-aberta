@@ -65,7 +65,9 @@ async function checkOffers(): Promise<void> {
   const found = new Map(SITES.map((site) => [site.identity.name, 0]));
   for (const offer of offers) {
     const html = await page(VITRINE_URL + offer, notice);
-    const site = SITES.find(({ identity }) => html.includes(`rel="noopener">${identity.name}</a>`));
+    const site = SITES.find(({ identity }) =>
+      html.includes(`rel="noopener">${identity.name}<span`),
+    );
     expect(site, `${offer}: anunciante desconhecido`);
     found.set(site.identity.name, (found.get(site.identity.name) ?? 0) + 1);
     // As fotos são as cópias da vitrine (ADR-011): nenhuma vem do site do anunciante.
