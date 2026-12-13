@@ -68,7 +68,7 @@ export interface PageContext {
   /** Origem pública (PUBLIC_URL, sem barra final), base das canônicas; null sem ela. */
   publicUrl?: string | null;
   /**
-   * Modo local (FEED_ALLOW_PRIVATE): links e fotos `http:` de hosts locais aparecem. Só os
+   * Modo local (FEED_ALLOW_PRIVATE): links `http:` de hosts locais aparecem. Só os
    * montadores dos modelos o usam; não vai para os templates.
    */
   localMode?: boolean;
@@ -82,7 +82,7 @@ export interface PageSeo {
   canonicalUrl?: string;
   /** `noindex, follow`; a canônica continua, apontando para a página indexável. */
   noindex?: boolean;
-  /** Imagem do Open Graph (https). */
+  /** Imagem do Open Graph, em endereço absoluto. */
   imageUrl?: string | null;
   ogType?: "website" | "article";
   jsonLd?: Record<string, unknown> | null;

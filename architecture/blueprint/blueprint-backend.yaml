@@ -45,11 +45,11 @@ project_structure:
     - "src/db/ — client.ts (postgres.js e Drizzle), schema.ts, migrate.ts (runMigrations, usado só pelo cli migrate)"
     - "src/queue/ — heartbeat.ts (batimento e saúde do worker), worker-loop.ts (laço a cada 15 s, com tarefas por ciclo), pool.ts (#119: o pool das duas filas, fora do ciclo), feed-queue.ts (#5: leituras com FEED_CONCURRENCY), photo-queue.ts (#119: cópia das fotos, ADR-011) e schedule.ts (#5: fase do site no intervalo, espera crescente e Retry-After)"
     - "src/places/ — normalize.ts (name_key e slug do município) e region.ts (MARKETPLACE_REGION_* conferidas contra a tabela do IBGE na inicialização do web); resolve.ts (#44): resolução do município na gravação"
-    - "src/photos/ — storage.ts (#118): armazenamento das cópias das fotos (ADR-011), em disco, e a conferência da pasta no início do worker; a cópia (#119): plan.ts (o que copiar), jpeg.ts (dimensões pelos bytes), download.ts (download e conferência), copy.ts (reivindicação e turno de um site), state.ts (offer_photos e photos_ready_at), space.ts (limites de disco), cleanup.ts (arquivos das fotos soltas) e report.ts (consultas do painel)"
+    - "src/photos/ — storage.ts (#118): armazenamento das cópias das fotos (ADR-011), em disco, e a conferência da pasta no início do worker; a cópia (#119): plan.ts (o que copiar), jpeg.ts (dimensões pelos bytes), download.ts (download e conferência), copy.ts (reivindicação e turno de um site), state.ts (offer_photos e photos_ready_at), gallery.ts (#80: as fotos copiadas de cada oferta para as páginas), space.ts (limites de disco), cleanup.ts (arquivos das fotos soltas) e report.ts (consultas do painel)"
     - "src/views/ — page.ts, home.ts, offer.ts (offer e gone, #7), search.ts (search e OfferCard, #6) e connect.ts (connect, redirect e result, #33): tipos e montadores dos modelos de visão (API do tema); panel.ts e panel-engine.ts (#4) e panel-sites.ts (#34): modelos de visão e motor Liquid do painel, fora da API do tema"
     - "src/theme/ — engine.ts (motor Liquid público), identity.ts (theme.json), api.ts (versão da API do tema), filters.ts, static-files.ts, presentation.ts (/tema.css e SiteView), contrast.ts (WCAG) e derived.ts (derivadas de cor do tema padrão e pares de contraste, #55)"
-    - "src/security/ — headers.ts (cabeçalhos e CSP por hook, PANEL_CSP e LOCAL_PUBLIC_CSP) e csrf.ts (token HMAC do formulário, HKDF vitrine/csrf/v1) (#4)"
-    - "src/routes/ — public/home.ts (GET /), public/health.ts (GET /healthz), public/theme.ts (GET /tema.css, /tema/* e /assets/*), public/connections.ts (documentos do protocolo, /conectar e /conectar/retorno, #33) e public/legal.ts (/privacidade e /termo-de-adesao, #33), public/offer.ts (GET /imovel/:slug, #7), public/connection-status.ts (GET /api/conexoes/status, #34), public/connection-notices.ts (POST /api/conexoes/avisos, #95); panel/ (#4): index.ts (formbody e limite por IP), context.ts, auth.ts (entrar, código, sair e ativar), home.ts, accounts.ts, audit.ts e sites.ts (moderação, #34); demais rotas públicas nas issues seguintes"
+    - "src/security/ — headers.ts (cabeçalhos e CSP por hook, PUBLIC_CSP, PANEL_CSP e STATIC_CSP) e csrf.ts (token HMAC do formulário, HKDF vitrine/csrf/v1) (#4)"
+    - "src/routes/ — public/home.ts (GET /), public/health.ts (GET /healthz), public/theme.ts (GET /tema.css, /tema/* e /assets/*), public/photos.ts (GET /fotos/<uuid>-<largura>.jpg, #80), public/connections.ts (documentos do protocolo, /conectar e /conectar/retorno, #33) e public/legal.ts (/privacidade e /termo-de-adesao, #33), public/offer.ts (GET /imovel/:slug, #7), public/connection-status.ts (GET /api/conexoes/status, #34), public/connection-notices.ts (POST /api/conexoes/avisos, #95); panel/ (#4): index.ts (formbody e limite por IP), context.ts, auth.ts (entrar, código, sair e ativar), home.ts, accounts.ts, audit.ts e sites.ts (moderação, #34); demais rotas públicas nas issues seguintes"
     - "src/crypto/ — keyring.ts (#33): cifragem v1 com as chaves mestras, subchave HKDF por finalidade, SHA-256, token aleatório e comparação em tempo constante; a rotação (reencrypt-keys) continua planned, sem issue definida"
     - "src/net/ — addresses.ts (endereços bloqueados, net.BlockList por família) e safe-fetch.ts (undici Agent com lookup conferido, sem redirecionamento, prazo e limite de bytes; adaptador customFetch do openid-client) (#33); site-url.ts (regra única do esquema dos sites: https, ou http de host local no modo local, e as fontes da CSP) (#103)"
     - "src/feed/ — contract.ts (#44, #75): contrato do feed v2 em TypeBox (página com nextCursor, erro do 400, busca por ids (#94), oferta, fotos, url no domínio do site, limite por oferta, hash do payload); read.ts (#44, #5, #75): reivindicação por id (CLI) e em lote (fila, claimDueSites), a passada completa de um site, página a página, e serveClaimed, que escolhe entre a passada e os avisos; notices.ts (#94): busca por ids e atendimento dos avisos de mudança, sozinhos ou entre duas páginas; session.ts (#94): SiteSession, por onde passa todo pedido ao feed (espaçamento, renovação da concessão, chave, 401, 429 e encerramento do worker); stop.ts (#94): o que se grava quando a leitura para antes do fim; tally.ts (#75): contagens e avisos da leitura, para o resultado e o histórico"
@@ -407,16 +407,24 @@ photo_copy:
     - "Painel (report.ts): o detalhe do site mostra as fotos copiadas, pendentes, com falha e sem versão reduzida, as ofertas à espera e até 20 fotos não copiadas, com o id da oferta, a posição, o motivo e a situação. O início avisa a partir de 80% de PHOTOS_MAX_BYTES e quando a cópia parou. O aviso sai de offer_photos, não de site_reads. O endereço da foto não vai para a tabela, o painel nem o log."
     - "Testes em test/photo-plan.test.ts e test/photo-copy.test.ts (helper test/helpers/photos.ts): cada falha, limites, site fora do ar, retirada, suspensão e remoção durante o download, encerramento do worker, dois workers, espaço e painel."
 
+photo_serving:
+  status: implemented # #80 (ADR-011, item 8)
+  modules: [src/photos/gallery.ts, src/routes/public/photos.ts, src/views/photos.ts]
+  routes: "GET /fotos/<uuid>-<largura>.jpg"
+  rules:
+    - "As páginas públicas tiram as fotos de offer_photos (copiedPhotosColumn: só copied, na ordem da galeria, na própria consulta da oferta, sem consulta por cartão). O endereço no site do corretor não sai do banco para nenhuma página."
+    - "Rota: nome conferido por PHOTO_FILE_NAME antes de abrir o arquivo, sem consulta ao banco. Content-Type image/jpeg fixo, nosniff, STATIC_CSP e Cache-Control public, max-age=31536000, immutable. Inexistente, nome fora do padrão ou link simbólico: 404 com no-store."
+    - "O web só lê MEDIA_DIR."
+    - "og:image e JSON-LD com a maior cópia de cada foto, em endereço absoluto (PUBLIC_URL)."
+    - "Testes em test/photo-pages.test.ts: rota, cabeçalhos, modelo de visão e nenhuma página pública com endereço de foto do site."
+
 photos:
-  status: planned # ADR-011, épico #77. Cada regra traz a issue que a implementa; ao implementar, leve-a para a seção do código (photo_copy, offer_page, http_security). Até a #80, vale o que offer_page e search descrevem: as fotos vêm do site do corretor
+  status: planned # ADR-011, épico #77. Falta a #81; ao implementar, leve as regras para a seção do código
   module: src/photos/
   rules:
     - "(#81) Conferência do disco com a tabela, uma vez por dia e ao iniciar o worker: arquivo sem linha com mais de 1 hora é apagado; copied sem arquivo volta a pending, e a oferta sem nenhuma foto é ocultada."
     - "(#81) Painel: o espaço ocupado por site; no total, o espaço, o limite e a última conferência."
-    - "(#80) GET /fotos/<uuid>-<largura>.jpg no web: nome conferido por expressão fixa antes de abrir o arquivo, sem consulta ao banco. Content-Type image/jpeg fixo, nosniff, STATIC_CSP e Cache-Control public, max-age=31536000, immutable. Inexistente: 404 com no-store."
-    - "(#80) og:image e JSON-LD com a maior versão local, em endereço absoluto. Nenhuma página pública cita a foto no site do corretor."
-    - "(#80) CSP das páginas públicas: img-src 'self' data:, sem https: e, no modo local, sem os hosts locais (LOCAL_PUBLIC_CSP sai)."
-    - "Testes: conferência do disco, rota com nome inválido e cabeçalhos."
+    - "Testes: conferência do disco."
 
 # ─────────────────────────────────────────────────────────────────────────────
 # SITES, AUTENTICAÇÃO, PAPÉIS E AUDITORIA (PAINEL)
@@ -547,7 +555,7 @@ search:
     - "Indexação (ADR-004): /busca responde sempre com noindex, follow; página por município ou tipo, só com parâmetros na query. A canônica, o Open Graph e o sitemap são da #8."
     - "Lista de municípios (filtro e início) só com ofertas visíveis, em memória do processo web com validade de 60 s (web.ts); o worker é outro processo e não há canal entre eles, então a lista se renova pelo prazo, não ao fim de cada ciclo de leitura. Nos testes não há cache."
     - "(#61) Total (search.total): countSearchOffers conta com as mesmas condições da página (visibilidade, filtros e texto), sem cursor nem ordenação, em paralelo com a consulta da página. Medido com 50 mil ofertas: cerca de 15 ms sem filtros (varredura das ativas), 1 ms com município, tipo e finalidade (offers_filter_idx) e o mesmo tempo da página com texto."
-    - "(#61) Início: tipos com contagem (listVisibleTypes), as ofertas mais recentes (listRecentOffers, na ordem de 'Mais recentes', até theme.json home.recentLimit) e as candidatas ao destaque (listFeaturedCandidates: as 5 mais recentes com fotos; o modelo de visão escolhe a primeira com foto https), todas a partir de visibleOfferCondition e guardadas em memória por HomeOfferList com a mesma validade da lista de municípios."
+    - "(#61) Início: tipos com contagem (listVisibleTypes), as ofertas mais recentes (listRecentOffers, na ordem de 'Mais recentes', até theme.json home.recentLimit) e as candidatas ao destaque (listFeaturedCandidates: as 5 mais recentes com foto copiada; o modelo de visão escolhe a primeira que vira cartão), todas a partir de visibleOfferCondition e guardadas em memória por HomeOfferList com a mesma validade da lista de municípios."
     - "A unidade da busca é a oferta: venda e aluguel do mesmo property_id aparecem em cartões separados, cada um com a própria página (ADR-004, item 3)."
     - "Testes (test/search.test.ts) rodam com a busca textual ligada e desligada."
 
@@ -559,7 +567,7 @@ offer_page:
     - "Visível (visibleOfferCondition, calculada na própria consulta de findOfferBySlug com SITE_STALE_AFTER da configuração): 200 com modelo de visão tipado; ativa não visível (conexão pending ou suspended, site parado): 404; marcador: 410 com links para a busca do mesmo município e do mesmo tipo (/busca?municipio=…&tipo=…); inexistente: 404."
     - "Localização nunca mais precisa que location.precision; coordenadas só com precision point."
     - "Contato: whatsappUrl do responsible, ou do advertiser na falta dele, e listingUrl (url da oferta); sem formulário e sem número da vitrine. Nome e CRECI do responsável visíveis."
-    - "Fotos direto da url do feed (https; no modo local, também http de um host local), com loading=lazy, width e height do feed; sem cache nem proxy. Muda com a cópia local das fotos (photos, ADR-011): a #80 passa a servi-las da própria vitrine."
+    - "(#80) Fotos: só as cópias da vitrine (photo_serving), com srcset, sizes, loading=lazy e width e height da versão de 800 px."
     - "Campos adicionais (attributes) exibidos com rótulo, valor e unidade, sempre escapados."
 
 seo:
@@ -594,13 +602,13 @@ http_security:
   status: planned # #3 implementou o hook de cabeçalhos com a CSP pública; a #9, a CSP isolada de /tema/* e /assets/*; a #4, a CSP do painel, o Cache-Control no-store, o X-Frame-Options e o CSRF
   module: src/security/
   headers:
-    public_pages: "Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https: data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
-    public_pages_local_mode: "no modo local (ADR-010), o img-src ganha só http://localhost:* http://127.0.0.1:* http://*.localhost:* http://*.test:* (LOCAL_PUBLIC_CSP, com as fontes de src/net/site-url.ts); o resto é igual, e o painel e os estáticos não mudam"
-    panel: "mesma CSP, com img-src 'self' data: (PANEL_CSP); Cache-Control: no-store; X-Frame-Options: DENY; o painel usa /assets/painel.css, nunca o CSS do tema"
+    public_pages: "Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+    panel: "mesma CSP (PANEL_CSP); Cache-Control: no-store; X-Frame-Options: DENY; o painel usa /assets/painel.css, nunca o CSS do tema"
     theme_static: "Content-Security-Policy: sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data: (ADR-006)"
     all: "X-Content-Type-Options: nosniff; Referrer-Policy: strict-origin-when-cross-origin; Strict-Transport-Security em produção; Permissions-Policy restritiva"
   rules:
     - "Cabeçalhos aplicados por hook próprio, sem helmet."
+    - "(#80, ADR-011) Nenhuma imagem de outra origem, também no modo local: as fotos são as cópias servidas pela vitrine."
     - "Sem script nem estilo inline em nenhuma página."
     - "CSRF: Origin igual a PUBLIC_URL e token HMAC (HKDF vitrine/csrf/v1) em todo POST do painel (ADR-002): da sessão nas rotas com sessão; do cookie da entrada, da sessão pendente ou do link de ativação nas públicas."
     - "Nenhuma rota muda estado em GET."

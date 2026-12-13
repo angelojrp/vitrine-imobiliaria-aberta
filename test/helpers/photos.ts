@@ -1,5 +1,7 @@
+import { sql } from "drizzle-orm";
 import type { MockAgent } from "undici";
 import type { Db } from "../../src/db/client.js";
+import type { CopiedPhoto } from "../../src/photos/gallery.js";
 
 /** Fotos fictícias dos testes: JPEGs mínimos, gerados na hora, com as dimensões pedidas. */
 
@@ -85,11 +87,29 @@ export function feedPhoto(
   };
 }
 
+/** As versões que o worker guardaria: três larguras na principal e duas nas demais. */
+const COPIED_FILES = [480, 800, 1200].map((width) => ({
+  width,
+  height: heightOf(width),
+  bytes: 1,
+}));
+
+/** Uma foto copiada, como as consultas das páginas a entregam. */
+export function copiedPhoto(position: number): CopiedPhoto {
+  return {
+    id: `0f9e8d7c-6b5a-4f3e-8d1c-${String(position).padStart(12, "0")}`,
+    position,
+    files: position === 1 ? COPIED_FILES : COPIED_FILES.slice(0, 2),
+  };
+}
+
 /** Dá as fotos por copiadas, sem baixar: para os testes que só precisam da oferta no ar. */
 export async function markPhotosCopied(db: Db): Promise<void> {
-  await db.execute(
-    "update offer_photos set status = 'copied', copied_at = now() where offer_id is not null",
-  );
+  await db.execute(sql`
+    update offer_photos set status = 'copied', copied_at = now(), files = case
+      when position = 1 then ${JSON.stringify(copiedPhoto(1).files)}::jsonb
+      else ${JSON.stringify(copiedPhoto(2).files)}::jsonb end
+    where offer_id is not null`);
   await db.execute(
     "update offers set photos_ready_at = now(), photos_settled = true where status = 'active' and photos_ready_at is null",
   );

@@ -173,9 +173,9 @@ Aceito, responde `202` sem corpo: o aviso entra na fila, soma uma repetição (`
 
 O detalhe do site no painel mostra os 20 últimos avisos, com o resultado ou o motivo do descarte. Eles não entram na auditoria.
 
-### Cópia local das fotos *(#118 e #119; planned: #80 e #81)*
+### Cópia local das fotos *(#118, #119 e #80; planned: #81)*
 
-A vitrine guarda a própria cópia das versões reduzidas das fotos ([ADR-011](../../docs/adr/adr-011-copia-local-das-fotos.md)), e a oferta só aparece depois da cópia. As regras normativas estão em `photo_storage`, `photo_copy` e `photos` do [blueprint de backend](../blueprint/blueprint-backend.yaml). **Até a #80, as páginas ainda mostram as fotos do site do corretor.**
+A vitrine guarda a própria cópia das versões reduzidas das fotos ([ADR-011](../../docs/adr/adr-011-copia-local-das-fotos.md)), e a oferta só aparece depois da cópia. As regras normativas estão em `photo_storage`, `photo_copy`, `photo_serving` e `photos` do [blueprint de backend](../blueprint/blueprint-backend.yaml).
 
 | Arquivo em `src/photos/` | O que faz |
 | --- | --- |
@@ -185,6 +185,7 @@ A vitrine guarda a própria cópia das versões reduzidas das fotos ([ADR-011](.
 | `download.ts`, `jpeg.ts` | O download pelo `safe_fetch` e a conferência do arquivo |
 | `space.ts` | Para a cópia no `PHOTOS_MAX_BYTES` ou com menos de 2 GB livres |
 | `cleanup.ts` | Apaga os arquivos das fotos soltas |
+| `gallery.ts` | `copiedPhotosColumn()` e `hasCopiedPhoto()`: as fotos copiadas nas consultas das páginas |
 | `report.ts` | As contagens, os avisos e o espaço, para o painel |
 | `storage.ts` | `createDiskStorage(config.photos.dir)`: `write`, `open`, `delete` e `list`, com o nome de `photoFileName(id, largura)`; `storageProblem`, a conferência da pasta no início do worker |
 
@@ -195,6 +196,8 @@ O fluxo:
 3. O arquivo é conferido e gravado, e uma transação confere de novo a conexão, a oferta e o vínculo. Se algo mudou, o arquivo é apagado.
 4. Quando nenhuma foto está `pending` e ao menos uma foi copiada, `offers.photos_ready_at` é preenchido, e a oferta passa na regra de visibilidade.
 5. No ciclo seguinte à retirada, o worker apaga os arquivos das fotos sem vínculo e, depois, a linha.
+
+Na entrega, a consulta da página traz as fotos `copied`, `src/views/photos.ts` monta `url`, `variants` e `srcset`, e o `web` serve o arquivo em `GET /fotos/<uuid>-<largura>.jpg` (`src/routes/public/photos.ts`), com cache `immutable` e sem consultar o banco. As páginas nunca citam a foto no site do corretor, e a CSP (`img-src 'self' data:`) não a deixaria carregar.
 
 | Situação | Oferta |
 | --- | --- |
@@ -261,13 +264,13 @@ Os sites se conectam pelo **protocolo de marketplace v1** da Imobiliária Aberta
 - receba o modo como parâmetro (`localMode`), desligado por padrão, e passe o `config.feedAllowPrivate` até o ponto de uso;
 - num ponto novo, acrescente a recusa a `test/local-mode.test.ts`: `http` local com o modo desligado e `http` de outro host com o modo ligado.
 
-**Não faça:** comparar `protocol` com `"https:"` por conta própria; ler a variável de ambiente fora de `src/config.ts`; acrescentar host à lista sem conferir se a CSP consegue liberá-lo; pôr `http:` inteiro na CSP.
+**Não faça:** comparar `protocol` com `"https:"` por conta própria; ler a variável de ambiente fora de `src/config.ts`; liberar imagem de outra origem na CSP (as fotos são servidas pela vitrine, também no modo local).
 
 #### Onde está no código
 
 | Arquivo | O que faz |
 | --- | --- |
-| `src/net/site-url.ts` | Regra única do esquema dos endereços de site e fontes da CSP no modo local |
+| `src/net/site-url.ts` | Regra única do esquema dos endereços de site |
 | `src/connections/documents.ts` | `/oauth/client.json`, `/.well-known/imobiliaria-aberta` e a disponibilidade (política, termo e versão do termo no `theme.json`) |
 | `src/connections/installation.ts` | Busca e confere os metadados da instalação; classifica a recusa (`no_metadata`, `incompatible_protocol`, `outdated_feed`, `invalid_metadata`, `unreachable`) |
 | `src/connections/oauth.ts` | `openid-client` em modo oauth2: pedido de autorização, troca do código (com o `connection_token`), `revokeKey` e `revokeKeyAtOrigin` (usada por `src/sites/revocation.ts`) |
