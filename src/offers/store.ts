@@ -385,7 +385,7 @@ export async function finishPass(
       now,
       or(isNull(offers.confirmedAt), lt(offers.confirmedAt, input.passStart)),
     );
-    await requeueFailedPhotos(tx, siteId);
+    await requeueFailedPhotos(tx, siteId, now);
     const active = await countActive(tx, siteId);
     await tx
       .update(siteConnections)

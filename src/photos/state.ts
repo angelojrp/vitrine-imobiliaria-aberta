@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, isNull, type SQL, sql } from "drizzle-orm";
+import { and, asc, eq, gt, isNotNull, isNull, type SQL, sql } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
 import type { Db } from "../db/client.js";
 import { offerPhotos, offers, siteConnections } from "../db/schema.js";
@@ -53,6 +53,7 @@ export async function syncOfferPhotos(
       sourceHash: offerPhotos.sourceHash,
       position: offerPhotos.position,
       status: offerPhotos.status,
+      attempts: offerPhotos.attempts,
       nextAttemptAt: offerPhotos.nextAttemptAt,
       files: offerPhotos.files,
     })
@@ -85,9 +86,11 @@ export async function syncOfferPhotos(
       byHash.delete(sourceHash);
       if (row.position !== position) moved.push({ id: row.id, position });
       const widths = new Set(row.files.map((file) => file.width));
+      // Com tentativas e fora da fila, ela desistiu da versão: só a passada completa a devolve.
       if (
         row.status === "copied" &&
         row.nextAttemptAt === null &&
+        row.attempts === 0 &&
         versions.some((version) => !widths.has(version.width))
       ) {
         incomplete.push(row.id);
@@ -114,7 +117,7 @@ export async function syncOfferPhotos(
   if (incomplete.length > 0) {
     await tx
       .update(offerPhotos)
-      .set({ nextAttemptAt: now, attempts: 0 })
+      .set({ nextAttemptAt: now })
       .where(idIn(offerPhotos.id, incomplete));
   }
   for (let i = 0; i < added.length; i += INSERT_CHUNK) {
@@ -173,7 +176,7 @@ export async function releaseOfferPhotos(tx: Tx, offerIds: readonly string[]): P
  * que ainda não estreou (`photos_settled` falso), elas esperam o desfecho das outras: voltar
  * antes disso poderia manter sempre uma pendente, e a oferta nunca apareceria.
  */
-export async function requeueFailedPhotos(tx: Tx, siteId: string): Promise<void> {
+export async function requeueFailedPhotos(tx: Tx, siteId: string, now: Date): Promise<void> {
   await tx
     .update(offerPhotos)
     .set({ status: "pending", attempts: 0, nextAttemptAt: null })
@@ -182,6 +185,19 @@ export async function requeueFailedPhotos(tx: Tx, siteId: string): Promise<void>
         eq(offerPhotos.siteId, siteId),
         eq(offerPhotos.status, "failed"),
         sql`exists (select 1 from ${offers} where ${offers.id} = ${offerPhotos.offerId} and ${offers.photosSettled})`,
+      ),
+    );
+  // A foto no ar que desistiu de uma versão (a que virou principal) volta do mesmo jeito.
+  await tx
+    .update(offerPhotos)
+    .set({ attempts: 0, nextAttemptAt: now })
+    .where(
+      and(
+        eq(offerPhotos.siteId, siteId),
+        eq(offerPhotos.status, "copied"),
+        isNull(offerPhotos.nextAttemptAt),
+        gt(offerPhotos.attempts, 0),
+        isNotNull(offerPhotos.offerId),
       ),
     );
 }

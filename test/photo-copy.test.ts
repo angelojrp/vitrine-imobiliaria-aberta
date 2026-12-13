@@ -35,7 +35,7 @@ import {
 import { PHOTO_MAX_BYTES } from "../src/photos/download.js";
 import { photoSpaceStatus, sitePhotoSummary } from "../src/photos/report.js";
 import { createPhotoSpace, MIN_FREE_BYTES, storedPhotoBytes } from "../src/photos/space.js";
-import { queueStoredOffers } from "../src/photos/state.js";
+import { queueStoredOffers, syncOfferPhotos } from "../src/photos/state.js";
 import { createDiskStorage, type PhotoStorage, photoFileName } from "../src/photos/storage.js";
 import { createPhotoQueue } from "../src/queue/photo-queue.js";
 import { changeStatus, deleteSite, requestReadNow } from "../src/sites/moderation.js";
@@ -582,6 +582,28 @@ describe("falhas", () => {
       lastError: "http_404",
     });
     expect(await visible()).toHaveLength(1);
+
+    // Gravar a oferta de novo (um aviso de mudança, uma página) não a devolve à fila...
+    const { db } = ctx.database;
+    const [offer] = await db.select().from(offers);
+    const now = ctx.clock.now();
+    await db.transaction((tx) =>
+      syncOfferPhotos(
+        tx,
+        site.id,
+        [{ id: offer?.id as string, payload: offer?.payload ?? {} }],
+        20,
+        now,
+      ),
+    );
+    expect((await photoRows())[0]).toMatchObject({ attempts: 4, nextAttemptAt: null });
+    // ...só a passada completa.
+    await read(site, [offerWith(site, ["b", "a"])]);
+    expect((await photoRows())[0]).toMatchObject({
+      status: "copied",
+      attempts: 0,
+      nextAttemptAt: now,
+    });
   });
 });
 
