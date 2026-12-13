@@ -3,8 +3,8 @@ import type { Role } from "../db/schema.js";
 /**
  * Mapa de papéis e permissões do painel (ADR-002, item 3, com as permissões `sites:*`
  * revistas pelo ADR-008, item 8, `terms:manage`, do ADR-012, `cities:manage`, do ADR-013, e
- * `api_keys:manage`, do ADR-014). É o único lugar onde o mapa existe: papel ou permissão nova é mudança revisada em PR, com
- * ADR.
+ * `api_keys:manage`, do ADR-014). É o único lugar onde o mapa existe: papel ou permissão
+ * nova é mudança revisada em PR, com ADR.
  */
 
 export const PERMISSIONS = [

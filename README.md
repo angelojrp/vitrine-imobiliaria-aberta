@@ -101,7 +101,7 @@ A vitrine roda em **contêineres Docker num servidor Linux com processo persiste
 ## Responsabilidades de quem opera uma vitrine
 
 - **Dados pessoais.** Quem opera a vitrine é o controlador dos dados que ela trata, como os contatos dos corretores e eventuais registros de acesso, e responde por eles perante a LGPD. O projeto traz [modelos de política de privacidade, de termo de adesão e de termos de uso](docs/modelos/README.md). Eles não são aconselhamento jurídico: peça a revisão de um profissional habilitado e adapte-os.
-- **Termo com o corretor.** Antes de conectar o site, o corretor aceita o termo na página `/conectar`: declara que tem autorização do proprietário, informa o CRECI e confirma que tem direito sobre as fotos e os textos. A política de privacidade e o termo, com a versão, são publicados pelo [tema](docs/tema.md#5-política-de-privacidade-termo-de-adesão-e-conexão-dos-sites); sem eles, a conexão de sites fica indisponível.
+- **Termo com o corretor.** Antes de conectar o site, o corretor aceita o termo na página `/conectar`: declara que tem autorização do proprietário, informa o CRECI e confirma que tem direito sobre as fotos e os textos. O termo é publicado no painel, e a política de privacidade, pelo [tema](docs/tema.md#5-política-de-privacidade-termo-de-adesão-e-conexão-dos-sites); sem eles, a conexão de sites fica indisponível.
 - **Marca.** A sua vitrine tem nome próprio. Você pode dizer que ela é "feita com Imobiliária Aberta", mas não pode apresentá-la como site oficial do projeto.
 - **Backup.** Faça todo dia o backup do banco e guarde o da chave mestra, que cifra as chaves dos sites, separado dele. Sem a chave mestra, os corretores precisam autorizar a conexão de novo.
 - **Servidor no ar.** Atualizações, segurança e suporte a quem você atende são seus.
@@ -116,6 +116,8 @@ A vitrine roda em **contêineres Docker num servidor Linux com processo persiste
 - Metadados, sitemap e robots para os buscadores.
 - Cópia local das fotos: a vitrine serve as próprias cópias, em tamanhos para cada tela, apaga as que saíram e mostra no painel o espaço ocupado ([guia](docs/operacao/fotos.md)).
 - Painel com contas, papéis, verificação em duas etapas e auditoria. A entrada é por senha ou por um provedor OIDC, como Keycloak ou Google.
+- Publicação por município: você aprova o site agora e abre cada cidade quando houver ofertas suficientes, com as contagens no painel.
+- Termo de adesão editado e publicado no painel, com versões e histórico do que cada site aceitou.
 - API de leitura opcional, protegida por chave, para levar os números por município e os sites conectados aos seus outros sistemas ([guia](docs/api/README.md)).
 - Tema próprio, imagem para amd64 e arm64 e demonstração local.
 
