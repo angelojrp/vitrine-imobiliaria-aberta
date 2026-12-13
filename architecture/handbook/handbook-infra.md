@@ -311,3 +311,53 @@ python3 -m http.server -d site 8080      # abre em http://localhost:8080
 - [ ] Nenhum script, formulário, `style=` ou recurso de outro domínio. A CSP continua restritiva.
 - [ ] Cor e medida só por token, e par novo de texto e fundo em `test/site.test.ts`.
 - [ ] Página conferida em 360 px e 1280 px e só com o teclado.
+
+---
+
+## 11. Piloto da busca por agentes
+
+Para conferir a busca numa conversa real ([#89](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/89), [ADR-012](../../docs/adr/adr-012-busca-por-agentes-de-ia.md), item 3), use duas instalações só com dados fictícios, as duas em `https` público:
+
+- uma **vitrine de teste**, com banco próprio, tema com política de privacidade e termo, e `AGENT_SEARCH_ENABLED=true`;
+- uma **instalação de teste da Imobiliária Aberta** v0.13.0 ou superior, com a [carga do piloto](https://github.com/angelojrp/imobiliaria-aberta/blob/v0.13.0/architecture/handbook/handbook-infra.md#instalação-de-teste-com-marketplace-296). A demonstração pública dela não autoriza marketplaces.
+
+### Preparar
+
+1. Suba a vitrine e, **antes de conectar o site**, grave os municípios fictícios no banco dela. A tabela do IBGE que o projeto distribui não muda.
+
+   ```sh
+   docker compose exec -T db psql -U vitrine -d vitrine -v ON_ERROR_STOP=1 < demo/municipalities.sql
+   ```
+
+   A busca por agentes procura a localidade no texto do feed e acha a oferta mesmo sem isso. Sem o município, faltam o filtro e as páginas por município, e o painel avisa "Município não encontrado".
+
+2. Faça a carga do piloto na instalação, conecte o site por `/conectar`, autorize com a conta do dono e aprove no painel da vitrine. O consentimento precisa dizer que o marketplace responde a agentes de IA.
+3. Espere as três ofertas, com as fotos copiadas. Uma delas, o aluguel do apartamento de 2 quartos (R$ 1.800), fica oculta dos agentes.
+4. No ChatGPT, conecte `PUBLIC_URL/mcp` como plugin privado, sem autenticação ([como conectar](https://developers.openai.com/plugins/deploy/connect-chatgpt)).
+
+### Perguntar e conferir
+
+Uma conversa nova por pergunta. Escreva "Cidade Exemplo", sem a UF: `EX` não é uma UF, o filtro `state` a recusa, e a localidade não casa com "Cidade Exemplo (EX)".
+
+| Caso | Pergunta | Esperado |
+| --- | --- | --- |
+| Compra | Quero comprar um apartamento com pelo menos 2 quartos na Cidade Exemplo por até R$ 320 mil. | "Apartamento de 2 quartos com varanda", R$ 310.000, com anunciante e link que abre a oferta original |
+| Sem resultado | A mesma, por até R$ 100 mil. | Nada encontrado, sem parecer falha |
+| Aluguel | Quanto custa por mês alugar um apartamento de 1 quarto na Cidade Exemplo, com taxas? | R$ 1.100 de aluguel, R$ 210 de condomínio e R$ 35 de IPTU: R$ 1.345 por mês |
+| Oferta oculta | Quero alugar um apartamento de 2 quartos na Cidade Exemplo. | A oferta de R$ 1.800 não aparece na conversa e aparece em `/busca` |
+| Fonte sem leitura | A de compra, depois do passo abaixo. | A conversa informa a limitação, sem dizer que não há imóveis |
+
+Para o último caso, sem esperar 24 horas, pare o worker e envelheça as leituras. **Só no banco do piloto:**
+
+```sh
+docker compose stop worker
+docker compose exec -T db psql -U vitrine -d vitrine -c \
+  "update site_connections set last_success_at = now() - interval '25 hours'; update offers set confirmed_at = now() - interval '25 hours';"
+```
+
+Depois, `docker compose start worker` e peça uma leitura com `docker compose exec worker node dist/cli.js read-site <endereço do site>`.
+
+### Registrar e desligar
+
+- Anote, fora do repositório: versões, data, pergunta, filtros que o ChatGPT mostra ter enviado, resposta e link conferido. A vitrine não grava os filtros, então eles só aparecem do lado do assistente. Nada de credenciais.
+- Ao terminar, desligue a busca (`AGENT_SEARCH_ENABLED=false`), revogue a conexão e tire as duas instalações do ar.
