@@ -1062,6 +1062,31 @@ describe("conferência do disco", () => {
     expect(await files()).toHaveLength(5);
   });
 
+  it("versão perdida durante o download de outra continua na fila", async () => {
+    const { site } = await published();
+    // "b" vira a principal e passa a precisar da versão de 1200.
+    await read(site, [offerWith(site, ["b", "a"])]);
+    const door = gate();
+    const safeFetch: typeof ctx.safeFetch = async (request) => {
+      await door.reply();
+      return ctx.safeFetch(request);
+    };
+    const queue = createPhotoQueue({ deps: deps({ safeFetch }) });
+    await queue.fill();
+    await door.arrived;
+    const [main] = await photoRows();
+    await rm(pathOf(photoFileName(main?.id as string, 480)));
+    expect(await check()).toMatchObject({ requeued: 1, hidden: 0 });
+    door.open();
+    await queue.idle();
+    await copyAll();
+    expect((await photoRows())[0]).toMatchObject({
+      status: "copied",
+      files: [{ width: 480 }, { width: 800 }, { width: 1200 }],
+      nextAttemptAt: null,
+    });
+  });
+
   it("para sem terminar quando o worker encerra", async () => {
     await published();
     expect(await check({ signal: AbortSignal.abort() })).toBeNull();

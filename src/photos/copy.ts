@@ -377,12 +377,15 @@ class PhotoTurn {
       const added = versions.map(({ width, height, bytes }) => ({ width, height, bytes }));
       const widths = new Set(added.map((file) => file.width));
       const files = [...row.files.filter((file) => !widths.has(file.width)), ...added];
+      // A conferência do disco (check.ts) deu por perdida uma versão que a foto tinha no
+      // começo deste download: a foto segue na fila, para baixá-la no turno seguinte.
+      const incomplete = photo.files.some(({ width }) => !files.some((f) => f.width === width));
       await tx
         .update(offerPhotos)
         .set({
           status: "copied",
           attempts: 0,
-          nextAttemptAt: null,
+          nextAttemptAt: incomplete ? now : null,
           lastError: null,
           files: files.sort((a, b) => a.width - b.width),
           copiedAt: now,

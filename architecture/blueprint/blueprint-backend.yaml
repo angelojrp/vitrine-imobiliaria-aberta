@@ -119,7 +119,7 @@ config:
     ROBOTS_DISALLOW_ALL: "padrão false (ADR-004)"
     LOG_LEVEL: "padrão info"
     PORT: "padrão 3000"
-    MEDIA_DIR: "padrão ./media; pasta das cópias das fotos (ADR-011), /media no Compose. Sem conseguir gravar nela, o worker não inicia; o web só a usa para o aviso de espaço"
+    MEDIA_DIR: "padrão ./media; pasta das cópias das fotos (ADR-011), /media no Compose. Sem conseguir gravar nela, o worker não inicia; o web só a lê, para servir /fotos e para o aviso de espaço"
     PHOTOS_MAX_PER_OFFER: "padrão 20; de 1 a 50 fotos copiadas por oferta, as primeiras na ordem da galeria; uma mudança vale a partir da próxima leitura de cada site"
     PHOTOS_MAX_BYTES: "padrão 20GB; B, KB, MB ou GB (base 1024), de 1MB a 100000GB; total das fotos guardadas, e no limite nada mais é copiado"
   rules:
@@ -425,7 +425,7 @@ photo_check:
     - "Conferência (check.ts) entre MEDIA_DIR e offer_photos, na primeira volta do ciclo do worker e depois a cada 24 h (em 1 h, se falhar), fora do ciclo, uma subpasta por vez. Interrompida no encerramento, sem registrar."
     - "Arquivo sem linha em offer_photos, ou sobra de gravação, com mais de 1 hora (mtime) é apagado. O prazo cobre a cópia em andamento, que grava o arquivo antes de registrá-lo. Os arquivos das fotos soltas têm linha e são de cleanup.ts."
     - "Foto copied sem nenhum arquivo volta a pending, e a oferta que ficou sem nenhuma foto copiada perde photos_ready_at (photos_settled continua: a primeira cópia a devolve). Se só parte das versões sumiu, a foto continua copied, com next_attempt_at, e só as que faltam são baixadas."
-    - "O requeue é feito com a conexão do site travada, relendo a linha e o disco: a retirada e o fim de um download não se cruzam com ele."
+    - "O requeue é feito com a conexão do site travada, relendo a linha e o disco: a retirada e o fim de um download não se cruzam com ele. Se a conferência der por perdida uma versão de uma foto com outra versão em download, o fim do download a mantém na fila (copy.ts)."
     - "worker_state.last_photo_check_at registra a última conferência terminada; o início do painel mostra a mais recente."
     - "Testes em test/photo-copy.test.ts: retirada (feed, 401, recusa, site parado, remoção), suspensão, órfãos, pasta vazia, versão faltando, agenda da tarefa e painel."
 
