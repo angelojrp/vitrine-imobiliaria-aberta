@@ -14,10 +14,11 @@ decisions:
   - ../../docs/adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md
   - ../../docs/adr/adr-009-leitura-pelo-feed-v2.md
   - ../../docs/adr/adr-010-sites-locais-por-http.md
+  - ../../docs/adr/adr-011-copia-local-das-fotos.md
 
 description: >
   Escopo backend: código em src/ dos três processos (web, worker e cli),
-  configuração, banco, cifragem, leitura segura do feed, fila, conexão dos
+  configuração, banco, cifragem, leitura segura do feed, fila, cópia local das fotos (ADR-011), conexão dos
   sites pelo protocolo de marketplace v1 (ADR-008), sites,
   autenticação, papéis e auditoria, municípios, visibilidade e retenção das
   ofertas, busca, página da oferta, SEO, renderização com modelos de visão,
@@ -358,6 +359,42 @@ retention:
     - "worker_state.last_housekeeping_at registra a última execução."
 
 # ─────────────────────────────────────────────────────────────────────────────
+# FOTOS DAS OFERTAS (CÓPIA LOCAL)
+# ─────────────────────────────────────────────────────────────────────────────
+
+photos:
+  status: planned # ADR-011, épico #77. Cada regra traz a issue que a implementa; ao implementar, leve-a para a seção do código (database, config, visibility, retention, offer_page, http_security). Até a #80, vale o que offer_page e search descrevem: as fotos vêm do site do corretor
+  module: src/photos/
+  config:
+    MEDIA_DIR: "(#118) pasta das fotos; /media no Compose (./media). A partir da #119, o worker não inicia sem conseguir gravar nela"
+    PHOTOS_MAX_PER_OFFER: "(#118) padrão 20; de 1 a 50; as primeiras na ordem da galeria"
+    PHOTOS_MAX_BYTES: "(#118) padrão 20GB; total das fotos guardadas; no limite, nada mais é copiado"
+  tables:
+    offer_photos: "(#118) estado da cópia, nunca os dados da foto: id uuid v4 (nome do arquivo), site_id, offer_id (FK offers, ON DELETE SET NULL; nulo = arquivo a apagar), source_hash (SHA-256 da url da foto no feed), position, status (CHECK pending | copied | failed), attempts, next_attempt_at, last_error (só o código), files jsonb (largura, altura e bytes de cada versão), copied_at. Única por (offer_id, source_hash). O endereço não é gravado: sai do payload na hora do download"
+    offers_photos_ready_at: "(#118) coluna nova em offers, photos_ready_at timestamptz; null no marcador"
+  rules:
+    - "(#118) Contrato 2.1: photos[].variants (url, width, height) é opcional. Cada versão é conferida à parte, com a regra de endereço da foto (src/net/site-url.ts); a inválida é descartada sem recusar a foto nem a oferta. Ausente e vazia são a mesma coisa."
+    - "(#118) Versão mínima pedida nos textos: Imobiliária Aberta v0.11.0. O feed 2.0 continua sendo lido; o painel avisa que o site precisa atualizar (#119)."
+    - "(#118) Armazenamento por uma interface (gravar, abrir, apagar, listar), só com a implementação em disco: <2 primeiros caracteres>/<uuid>-<largura>.jpg, arquivo temporário e rename, e recusa de caminho fora de MEDIA_DIR."
+    - "(#119) Larguras: 480, 800 e 1200 na principal (a primeira da galeria com versão reduzida); 480 e 800 nas demais. Para cada uma, a menor versão do feed com pelo menos essa largura, até 1600; sem nenhuma, a maior abaixo. Repetida, uma vez só. A original nunca é baixada."
+    - "(#119) Foto sem versão reduzida é ignorada: não é copiada nem mostrada, e entra na contagem do painel."
+    - "(#119) storeOffers ajusta offer_photos na mesma transação: cria pending para endereço novo, atualiza a posição e solta (offer_id nulo) a foto que saiu. A identidade é o endereço no feed: mudar preço, texto ou posição não baixa de novo. A foto que vira principal continua no ar enquanto a versão de 1200 é baixada. Um endereço já copiado não é revisitado."
+    - "(#119) Fila própria, fora do ciclo e da fila do feed: só conexões approved, uma concessão de fotos por site, 2 downloads simultâneos por site e até 4 sites por worker, oferta por oferta. Não usa nem atrasa a concessão do feed (ADR-009, item 6)."
+    - "(#119) Todo download passa pelo safe_fetch, sem a chave do feed nem outro cabeçalho de autorização: até 2 MB e 30 s. Só JPEG, reconhecido pelos bytes do arquivo, com a largura informada e a altura com até 1 px de diferença. A imagem não é decodificada nem alterada."
+    - "(#119) Depois do download, uma transação confere a conexão approved, a oferta ativa e o vínculo da foto; se algo mudou, o arquivo é apagado."
+    - "(#119) Falha da foto (404, tipo, tamanho, dimensões, redirecionamento, endereço recusado) espera 1, 5 e 15 minutos. Falha do site (rede, prazo, 429, 5xx) adia todas as fotos do site em 1 minuto, dobrando até 1 hora, ou pelo Retry-After, se for maior; a tentativa seguinte começa por outra foto. Na quarta falha, a foto fica failed. Toda passada completa com sucesso devolve as failed do site à fila."
+    - "(#119) Com PHOTOS_MAX_BYTES atingido ou menos de 2 GB livres no disco, nada é baixado e nenhuma tentativa é contada. O que está no ar continua. O painel avisa a partir de 80% do limite."
+    - "(#119) Visibilidade: visibleOfferCondition ganha offers.photos_ready_at preenchido. Sem foto com versão reduzida, fica pronta na gravação. Na estreia, quando nenhuma foto está pending e ao menos uma foi copiada. Depois, só volta a nulo se não sobrar nenhuma copiada e ainda houver foto com versão reduzida. Nenhuma rota escreve o filtro à mão."
+    - "(#119) Na migração, as ofertas já gravadas ficam com photos_ready_at nulo e entram na fila a partir do payload, sem nova conexão do site."
+    - "(#119) Retirada: a transação que transforma a oferta em marcador solta as fotos e limpa photos_ready_at. O worker apaga os arquivos no ciclo seguinte e depois a linha. O web nunca apaga arquivo. Conexão suspended ou site parado não apaga nada."
+    - "(#81) Conferência do disco com a tabela, uma vez por dia e ao iniciar o worker: arquivo sem linha com mais de 1 hora é apagado; copied sem arquivo volta a pending, e a oferta sem nenhuma foto é ocultada."
+    - "(#119, #81) Painel: por site, fotos copiadas, pendentes, com falha e sem versão reduzida, e o espaço ocupado; no total, o espaço, o limite e a última conferência. Aviso com o id da oferta, a posição e o motivo. O endereço da foto não vai para o banco de avisos, o painel nem o log."
+    - "(#80) GET /fotos/<uuid>-<largura>.jpg no web: nome conferido por expressão fixa antes de abrir o arquivo, sem consulta ao banco. Content-Type image/jpeg fixo, nosniff, STATIC_CSP e Cache-Control public, max-age=31536000, immutable. Inexistente: 404 com no-store."
+    - "(#80) og:image e JSON-LD com a maior versão local, em endereço absoluto. Nenhuma página pública cita a foto no site do corretor."
+    - "(#80) CSP das páginas públicas: img-src 'self' data:, sem https: e, no modo local, sem os hosts locais (LOCAL_PUBLIC_CSP sai)."
+    - "Testes: cópia, cada falha, limite de bytes, tipo e dimensões errados, site fora do ar, retirada e reconexão durante o download, encerramento do worker, limite de disco, dois workers, conferência do disco, rota com nome inválido e cabeçalhos, e a chave do feed ausente dos pedidos de foto."
+
+# ─────────────────────────────────────────────────────────────────────────────
 # SITES, AUTENTICAÇÃO, PAPÉIS E AUDITORIA (PAINEL)
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -366,7 +403,7 @@ connections:
   module: src/connections/
   routes: "GET /oauth/client.json, GET /.well-known/imobiliaria-aberta, GET e POST /conectar, GET /conectar/retorno, GET /api/conexoes/status e POST /api/conexoes/avisos; todas públicas e anônimas (config.public: true), sem sessão do painel"
   rules:
-    - "Protocolo de marketplace v1 da Imobiliária Aberta (v0.10.0 ou superior, ADR-009), ou outro software com o mesmo protocolo e o feed v2: a vitrine é cliente público, sem segredo, com PKCE S256, state e conferência de iss (RFC 9207). Quem conecta é o corretor, sem conta na vitrine; o operador não cadastra sites nem cola chaves."
+    - "Protocolo de marketplace v1 da Imobiliária Aberta (v0.11.0 ou superior, ADR-011; a v0.10.0, com o feed 2.0, ainda conecta), ou outro software com o mesmo protocolo e o feed v2: a vitrine é cliente público, sem segredo, com PKCE S256, state e conferência de iss (RFC 9207). Quem conecta é o corretor, sem conta na vitrine; o operador não cadastra sites nem cola chaves."
     - "client_id = PUBLIC_URL + /oauth/client.json; redirect_uris = [PUBLIC_URL + /conectar/retorno]; scope feed.read; token_endpoint_auth_method none; imobiliaria_aberta com protocol_versions [\"1\"], capabilities [\"feed.read\", \"feed.notify\"], connection_status_endpoint, webhook_endpoint (PUBLIC_URL + /api/conexoes/avisos) e region (MARKETPLACE_REGION_*). A instalação só avisa quem declarava os dois no último consentimento: uma conexão autorizada antes disso precisa ser reconectada (ADR-009, item 2). policy_uri vem de legal.privacyUrl do tema; sem ela, aviso na inicialização e /conectar indisponível."
     - "Descoberta em /.well-known/imobiliaria-aberta: client_id, connect_uri (PUBLIC_URL + /conectar) e protocol_versions. Os dois documentos são validados nos testes contra os JSON Schemas da especificação, copiados para test/fixtures/marketplace-v1/."
     - "GET /conectar não busca nem grava nada: com ?site=, só preenche o endereço e pede confirmação. O POST confere Origin contra PUBLIC_URL, tem limite por IP e teto de pedidos abertos, e exige o aceite do termo de adesão."
@@ -497,7 +534,7 @@ offer_page:
     - "Visível (visibleOfferCondition, calculada na própria consulta de findOfferBySlug com SITE_STALE_AFTER da configuração): 200 com modelo de visão tipado; ativa não visível (conexão pending ou suspended, site parado): 404; marcador: 410 com links para a busca do mesmo município e do mesmo tipo (/busca?municipio=…&tipo=…); inexistente: 404."
     - "Localização nunca mais precisa que location.precision; coordenadas só com precision point."
     - "Contato: whatsappUrl do responsible, ou do advertiser na falta dele, e listingUrl (url da oferta); sem formulário e sem número da vitrine. Nome e CRECI do responsável visíveis."
-    - "Fotos direto da url do feed (https; no modo local, também http de um host local), com loading=lazy, width e height do feed; sem cache nem proxy (ADR-001, item 8)."
+    - "Fotos direto da url do feed (https; no modo local, também http de um host local), com loading=lazy, width e height do feed; sem cache nem proxy. Muda com a cópia local das fotos (photos, ADR-011): a #80 passa a servi-las da própria vitrine."
     - "Campos adicionais (attributes) exibidos com rótulo, valor e unidade, sempre escapados."
 
 seo:

@@ -31,7 +31,7 @@ Fotos, textos e marcas das ofertas pertencem aos respectivos corretores ou a ter
 
 ## 5. Links e conteúdo de terceiros
 
-As fotos são carregadas diretamente do site do corretor, e as ofertas levam ao site dele. Não controlamos esses sites, e a política de privacidade e os termos deles valem lá.
+As fotos são cópias reduzidas das que o corretor publica no site dele, e quem responde por elas é o corretor. As ofertas levam ao site dele. Não controlamos esses sites, e a política de privacidade e os termos deles valem lá.
 
 ## 6. Privacidade
 

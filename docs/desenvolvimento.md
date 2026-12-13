@@ -81,7 +81,7 @@ Só o serviço `migrate` aplica migrações (`node dist/cli.js migrate`). O `web
 
 ## Conexão dos sites
 
-A vitrine conecta os sites pelo [protocolo de marketplace v1](https://github.com/angelojrp/imobiliaria-aberta/blob/v0.10.0/docs/api/marketplace/README.md) ([ADR-008](adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md)). Os testes automáticos usam uma instalação simulada (`test/helpers/mock-installation.ts`) e não precisam de rede.
+A vitrine conecta os sites pelo [protocolo de marketplace v1](https://github.com/angelojrp/imobiliaria-aberta/blob/v0.11.0/docs/api/marketplace/README.md) ([ADR-008](adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md)). Os testes automáticos usam uma instalação simulada (`test/helpers/mock-installation.ts`) e não precisam de rede.
 
 Para abrir `/conectar` no ambiente local, o tema precisa da política de privacidade, do termo de adesão e da versão do termo. O tema de exemplo traz os três:
 
@@ -100,7 +100,7 @@ O nome precisa levar ao site tanto no navegador quanto nos contêineres `web` e 
 
 ### Teste manual com uma instalação real
 
-Uma instalação real da Imobiliária Aberta (v0.10.0 ou superior, com o feed v2; `/conectar` recusa as anteriores) só conversa com a vitrine por `https` público, nos dois sentidos: ela busca o documento do cliente da vitrine (`/oauth/client.json`) pela internet e recusa endereços privados fora dos dublês de teste dela. Por isso o teste de ponta a ponta usa um **túnel `https`**, qualquer serviço que publique um endereço `https` público para uma porta local.
+Uma instalação real da Imobiliária Aberta (v0.11.0 ou superior; a v0.10.0 conecta, mas não informa as versões reduzidas das fotos, e `/conectar` recusa as anteriores) só conversa com a vitrine por `https` público, nos dois sentidos: ela busca o documento do cliente da vitrine (`/oauth/client.json`) pela internet e recusa endereços privados fora dos dublês de teste dela. Por isso o teste de ponta a ponta usa um **túnel `https`**, qualquer serviço que publique um endereço `https` público para uma porta local.
 
 1. Abra um túnel `https` para a porta do `web` (`WEB_PORT`, padrão 3000) e anote o endereço, por exemplo `https://vitrine-teste.example.net`.
 2. No `.env`, ponha `DEV_PUBLIC_URL=https://vitrine-teste.example.net`. O `compose.dev.yaml` usa esse valor como `PUBLIC_URL` do `web` e do `worker`.
@@ -156,7 +156,7 @@ Se o `web` foi aberto com `DEV_PUBLIC_URL`, use esse endereço no `curl`.
 
 A vitrine lê só o feed v2 ([ADR-009](adr/adr-009-leitura-pelo-feed-v2.md)), e o endereço do feed gravado **só muda na reconexão**. Um site de teste conectado antes disso continua com o endereço do v1: a leitura falha com `HTTP 404` (instalação já atualizada) ou "versão do feed não suportada" (instalação antiga), sem retirar ofertas, e o detalhe do site no painel diz o que fazer.
 
-1. Atualize a instalação para a Imobiliária Aberta v0.10.0 ou superior.
+1. Atualize a instalação para a Imobiliária Aberta v0.11.0 ou superior.
 2. Conecte o site de novo em `/conectar`, com o mesmo endereço, e autorize na instalação.
 3. A reconexão grava o endereço novo, troca a chave, mantém as ofertas e o estado aprovado e agenda a leitura para agora.
 

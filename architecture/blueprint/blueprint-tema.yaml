@@ -8,6 +8,7 @@ decisions:
   - ../../docs/adr/adr-004-urls-canonica-e-indexacao.md
   - ../../docs/adr/adr-006-contrato-do-tema.md
   - ../../docs/adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md
+  - ../../docs/adr/adr-011-copia-local-das-fotos.md
 
 description: >
   Escopo tema: o contrato entre a vitrine e um tema (API do tema), a estrutura
@@ -197,6 +198,19 @@ view_models:
     fields: "success, title, message, nextStep | null, host | null, status | null, errorCode | null, retryUrl"
     rules:
       - "Nunca traz state, code, chave do feed nem connection_token."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# FOTOS COPIADAS PELA VITRINE (API 1.5)
+# ─────────────────────────────────────────────────────────────────────────────
+
+local_photos:
+  status: planned # ADR-011, item 8; implementada na #80, que sobe a API para 1.5 e leva os campos para view_models
+  rules:
+    - "Toda foto dos modelos (OfferCard.photo e offer.photos[]) ganha variants[{url, width, height}], em ordem crescente de largura, e srcset (texto pronto para o atributo)."
+    - "url, width e height continuam, com o mesmo sentido, e passam a ser os da versão escolhida para 800 px, na própria vitrine (/fotos/...). Um tema da 1.4 continua funcionando."
+    - "photos e photoCount trazem só as fotos que a vitrine copiou; sem nenhuma, photo é null e vale o estado sem foto."
+    - "Os templates embutidos usam srcset e sizes no cartão, no destaque, no mosaico e na lista completa, com sizes conforme a largura real de cada um. loading=lazy, width e height continuam."
+    - "A CSP deixa de liberar imagem de outra origem: imagem própria do tema fica em static/. Entra nas notas da versão."
 
 # ─────────────────────────────────────────────────────────────────────────────
 # FILTROS LIQUID PRÓPRIOS

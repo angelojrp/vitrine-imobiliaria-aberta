@@ -15,6 +15,7 @@ A vitrine reúne ofertas de imóveis de corretores e imobiliárias de [REGIÃO A
 | Dado | De quem | Origem |
 | --- | --- | --- |
 | Nome, CRECI, telefone ou WhatsApp e e-mail de corretores e anunciantes | Corretores e anunciantes | Feed público do site do corretor |
+| Fotos das ofertas, em cópia reduzida, que podem conter dados pessoais | Pessoas que apareçam nas fotos | Site do corretor |
 | Registros de acesso da aplicação: método, rota, status e duração da requisição | Visitantes | Navegação na vitrine |
 | Registros de acesso do servidor web, com endereço IP e data e hora, quando o operador os mantém ligados | Visitantes | Navegação na vitrine |
 | Dados de cadastro de quem administra o painel (nome de usuário, nome e papel) | Usuários do painel | Cadastro feito pelo operador |
@@ -24,15 +25,18 @@ A vitrine **não pede cadastro ao visitante**, **não usa cookies de rastreament
 
 A aplicação não grava o endereço IP do visitante nem os parâmetros de busca nos seus registros.
 
-### Fotos carregadas do site do corretor
+### Fotos das ofertas
 
-As fotos das ofertas **não ficam copiadas na vitrine**. O navegador do visitante as carrega **direto do site do corretor**. Por isso, o site do corretor recebe o endereço IP do visitante, o tipo de navegador e a página de origem, como em qualquer acesso a um site. A vitrine não controla esse tratamento, que segue a política de privacidade do corretor.
+A vitrine **guarda uma cópia reduzida das fotos** que o corretor publica no site dele e a mostra a partir do próprio servidor. Por isso, navegar pelas ofertas **não envia dados do visitante ao site do corretor**. O site dele só recebe o endereço IP, o tipo de navegador e a página de origem quando o visitante clica no link da oferta, como em qualquer acesso a um site. A vitrine não controla esse tratamento, que segue a política de privacidade do corretor.
+
+Uma foto pode mostrar pessoas ou outros dados pessoais. Quem escolhe e publica as fotos é o corretor.
 
 ## 3. Para que usamos e em qual base legal
 
 | Finalidade | Base legal (LGPD, art. 7º) |
 | --- | --- |
 | Exibir os dados de contato do corretor junto da oferta, para o interessado falar com ele | Legítimo interesse (inciso IX) e execução de contrato, porque o corretor adere à vitrine e publica os dados no próprio feed (inciso V) |
+| Guardar e exibir a cópia reduzida das fotos, para a oferta aparecer rápido e mesmo com o site do corretor fora do ar | Legítimo interesse (inciso IX) |
 | Manter a segurança, prevenir abuso e corrigir falhas, com os registros de acesso | Legítimo interesse (inciso IX) |
 | Cumprir obrigações legais, como guardar registros de acesso quando a lei exigir | Obrigação legal (inciso II) |
 | Controlar o acesso ao painel e auditar as ações | Legítimo interesse (inciso IX) |
@@ -45,13 +49,15 @@ Não usamos os dados para publicidade, perfilamento nem venda.
 | --- | --- |
 | Contatos do corretor numa oferta ativa | Enquanto a oferta estiver no feed e o site do corretor estiver ativo na vitrine |
 | Oferta retirada | Os dados pessoais são apagados na retirada. Fica só um marcador sem dado pessoal, por 180 dias, para a página responder "removida" |
+| Fotos de uma oferta ativa | Enquanto a oferta estiver ativa e a foto estiver no feed |
+| Fotos de uma oferta retirada, ou que saíram do feed | Deixam de aparecer na hora, e os arquivos são apagados em seguida pela rotina automática. Cópias no navegador de quem já as viu podem durar mais |
 | Histórico de leituras do feed | 30 dias |
 | Auditoria do painel | 365 dias |
 | Registros da aplicação | Pela rotação configurada no servidor. Não contêm o IP do visitante |
 | Registros de acesso do servidor web | [PRAZO DE RETENÇÃO DOS LOGS] |
 | Cópias de segurança (backups) | No máximo [PRAZO DOS BACKUPS] |
 
-Dados apagados do banco podem permanecer nos backups até eles expirarem.
+Dados apagados do banco podem permanecer nos backups até eles expirarem. [Se o seu backup incluir a pasta das fotos, diga aqui que elas seguem o mesmo prazo.]
 
 ## 5. Com quem compartilhamos
 
@@ -65,7 +71,7 @@ Não vendemos nem cedemos dados a terceiros para outros fins. [Se houver transfe
 
 Nos termos do art. 18 da LGPD, você pode pedir: confirmação de que tratamos seus dados; acesso; correção; anonimização, bloqueio ou eliminação de dados desnecessários ou tratados em desacordo com a lei; portabilidade; informação sobre compartilhamento; e revogação do consentimento, quando ele for a base. Você também pode se opor a um tratamento baseado em legítimo interesse.
 
-**Corretores e anunciantes**: como os dados vêm do site do corretor, a forma mais rápida de corrigir ou remover é alterar a oferta ou o seu nome no próprio site. A mudança aparece na leitura seguinte do feed. Para a remoção imediata, fale com o encarregado, que pode suspender ou remover o site da vitrine.
+**Corretores e anunciantes**: como os dados vêm do site do corretor, a forma mais rápida de corrigir ou remover é alterar a oferta, a foto ou o seu nome no próprio site. A mudança aparece na leitura seguinte do feed. Para a remoção imediata, fale com o encarregado, que pode suspender ou remover o site da vitrine.
 
 Respondemos aos pedidos em até [15] dias. Você também pode reclamar à Autoridade Nacional de Proteção de Dados (ANPD).
 

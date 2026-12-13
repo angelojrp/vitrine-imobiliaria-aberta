@@ -40,13 +40,13 @@ A mesma imagem roda três processos ([ADR-001](../../docs/adr/adr-001-hospedagem
 **Modelo das ofertas:** colunas de consulta mais o `payload` em `jsonb` ([ADR-001](../../docs/adr/adr-001-hospedagem-e-stack.md), item 3). Um campo do payload só vira coluna quando precisa de filtro ou ordenação frequente. A oferta retirada é um **marcador**, com payload e colunas de busca `null` ([ADR-003](../../docs/adr/adr-003-retencao-dos-dados-das-ofertas-e-dos-sites.md)).
 
 **Faça:** `timestamptz` em UTC, dinheiro em centavos, `CHECK` nos enumerados (`status`, `role`). A tabela `offers` tem um `CHECK` (`offers_marker_check`) que impede oferta ativa sem payload e marcador com payload: grave o marcador sempre pelas funções de `src/offers/store.ts`.
-**Não faça:** tabelas para fotos, características ou responsável (alternativa M do ADR-001); colunas geradas com `unaccent` (não é imutável).
+**Não faça:** tabelas para os dados das fotos, das características ou do responsável (alternativa M do ADR-001; a `offer_photos` do [ADR-011](../../docs/adr/adr-011-copia-local-das-fotos.md) guarda só o estado da cópia dos arquivos); colunas geradas com `unaccent` (não é imutável).
 
 ---
 
 ## 4. Conexão e leitura do feed *(#5, #75, #94)*
 
-A vitrine lê **só o feed v2**, da Imobiliária Aberta v0.10.0 ou superior ([ADR-009](../../docs/adr/adr-009-leitura-pelo-feed-v2.md)). A leitura completa de um site é uma **passada**: todas as páginas, até `nextCursor` nulo.
+A vitrine lê **só o feed v2** ([ADR-009](../../docs/adr/adr-009-leitura-pelo-feed-v2.md)) e pede a Imobiliária Aberta v0.11.0 ou superior, com o feed 2.1 ([ADR-011](../../docs/adr/adr-011-copia-local-das-fotos.md)). O 2.0 continua sendo lido. A leitura completa de um site é uma **passada**: todas as páginas, até `nextCursor` nulo.
 
 ### Fluxo de uma passada
 
@@ -173,9 +173,32 @@ Aceito, responde `202` sem corpo: o aviso entra na fila, soma uma repetição (`
 
 O detalhe do site no painel mostra os 20 últimos avisos, com o resultado ou o motivo do descarte. Eles não entram na auditoria.
 
+### Cópia local das fotos *(planned: #118, #119, #80 e #81)*
+
+A vitrine guarda a própria cópia das versões reduzidas das fotos ([ADR-011](../../docs/adr/adr-011-copia-local-das-fotos.md)). As regras normativas estão em `photos` do [blueprint de backend](../blueprint/blueprint-backend.yaml). **Até a #80, as páginas ainda mostram as fotos do site do corretor.**
+
+1. `storeOffers` compara as fotos do payload com `offer_photos`, na mesma transação: endereço novo vira `pending`, foto que saiu perde o vínculo (`offer_id` nulo).
+2. A fila de fotos do worker pega um site `approved` com foto vencida e baixa as versões, 2 por vez, oferta por oferta, pelo `safe_fetch` e **sem a chave do feed**.
+3. O arquivo é conferido (JPEG pelos bytes, largura informada, até 2 MB), gravado com arquivo temporário e `rename`, e uma transação confere de novo a conexão, a oferta e o vínculo.
+4. Quando nenhuma foto está `pending` e ao menos uma foi copiada, `offers.photos_ready_at` é preenchido, e a oferta passa na regra de visibilidade.
+5. No ciclo seguinte à retirada, o worker apaga os arquivos das fotos sem vínculo e, depois, a linha.
+
+| Situação | Oferta |
+| --- | --- |
+| Sem foto, ou só fotos sem versão reduzida (`variants` ausente, feed 2.0) | Aparece na hora, "sem foto" |
+| Estreia, com foto `pending` | Oculta |
+| Uma foto falhou 4 vezes, e outra foi copiada | Aparece sem a que falhou |
+| Todas falharam | Oculta, com aviso no painel |
+| Já publicada, e muda o preço | Continua no ar, sem baixar nada |
+| Já publicada, e troca todas as fotos | Oculta até a primeira nova ser copiada |
+| Limite de disco atingido | As publicadas continuam; as novas com foto esperam |
+
+**Faça:** identifique a foto pelo endereço dela no feed; leia os endereços do payload na hora do download; apague arquivo só no worker, depois da transação; devolva as fotos `failed` à fila quando uma passada completa terminar bem.
+**Não faça:** baixar a original; mandar `Authorization` num pedido de foto; baixar foto de conexão `pending` ou `suspended`; confiar no `Content-Type` ou nas dimensões do feed sem conferir o arquivo; gravar o endereço da foto na tabela, no histórico ou no log; apagar arquivo dentro de uma transação; consultar o banco na rota `/fotos`.
+
 ### Conexão dos sites *(#33; status e moderação: #34)*
 
-Os sites se conectam pelo **protocolo de marketplace v1** da Imobiliária Aberta ([ADR-008](../../docs/adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md)), na versão v0.10.0 ou superior ([ADR-009](../../docs/adr/adr-009-leitura-pelo-feed-v2.md)). A vitrine é cliente OAuth público; o operador **não cadastra** sites nem cola chaves.
+Os sites se conectam pelo **protocolo de marketplace v1** da Imobiliária Aberta ([ADR-008](../../docs/adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md)), na versão v0.11.0 ou superior ([ADR-011](../../docs/adr/adr-011-copia-local-das-fotos.md); a v0.10.0 ainda conecta, sem as fotos). A vitrine é cliente OAuth público; o operador **não cadastra** sites nem cola chaves.
 
 | Quem | Faz |
 | --- | --- |
@@ -284,6 +307,8 @@ AND site_connection.status = approved
 AND site_connection.last_success_at > agora - SITE_STALE_AFTER
 AND coalesce(availability_checked_at, published_at) > agora - AVAILABILITY_MAX_AGE
 ```
+
+Com a cópia local das fotos (#119), entra também `offers.photos_ready_at` preenchido ([ADR-011](../../docs/adr/adr-011-copia-local-das-fotos.md)).
 
 **Não faça:** filtros de visibilidade escritos à mão numa rota. Se precisar de outra condição, acrescente-a à função e aos testes.
 
@@ -418,6 +443,14 @@ Use este checklist em todo PR que toque **autenticação, painel, chaves do feed
 - [ ] A rota do aviso confere o `connection_token` pelo hash em tempo constante, responde `401` sem distinguir o motivo e tem limite por conexão e por IP.
 - [ ] O aviso só provoca pedidos ao feed: nenhum dado dele é publicado, e `connection.revoked` só encerra com `401`.
 - [ ] O token, o corpo do aviso e o cursor não aparecem no log.
+
+**Cópia das fotos ([ADR-011](../../docs/adr/adr-011-copia-local-das-fotos.md), a partir da #118)**
+
+- [ ] O download passa pelo `safe_fetch`, sem a chave do feed, e só para conexão `approved`. Os testes cobrem redirecionamento, IP privado, tamanho, tipo e dimensões errados.
+- [ ] O nome do arquivo vem de um uuid gerado pela vitrine, e nenhum caminho sai de `MEDIA_DIR` (há teste).
+- [ ] A rota `/fotos` responde só `image/jpeg`, com `nosniff` e a CSP isolada dos estáticos.
+- [ ] A foto sai com a oferta, inclusive se a retirada acontecer durante o download (há teste).
+- [ ] O endereço da foto não aparece no histórico, no painel nem no log.
 
 **Conexão dos sites ([ADR-008](../../docs/adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md))**
 
