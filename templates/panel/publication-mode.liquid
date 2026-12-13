@@ -1,0 +1,23 @@
+{% layout "layout" %}
+{% block content %}
+<p><a href="{{ backUrl }}">Municípios</a></p>
+<h1>{{ confirm.title }}</h1>
+{%- if confirm.warning %}
+<div class="notice notice-warning" role="status"><p><strong>{{ confirm.warning }}</strong></p></div>
+{%- endif %}
+<dl class="details">
+  <dt>Lista de liberados</dt><dd>{{ confirm.releasedCities }}</dd>
+  <dt>Ofertas na vitrine hoje</dt><dd>{{ confirm.now }}</dd>
+  <dt>Depois da mudança</dt><dd>{{ confirm.after }}</dd>
+  {%- if confirm.unresolved %}
+  <dt>Sem município resolvido</dt><dd>{{ confirm.unresolved }} das ofertas que deixam de aparecer</dd>
+  {%- endif %}
+</dl>
+<p class="hint">A mudança vale na próxima requisição. Nada é apagado, a lista de liberados continua guardada e dá para voltar ao modo anterior.</p>
+<form action="{{ confirm.action }}" method="post" class="inline-form">
+  <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+  <input type="hidden" name="mode" value="{{ confirm.mode }}">
+  <button type="submit">Mudar o modo</button>
+  <a href="{{ backUrl }}">Cancelar</a>
+</form>
+{% endblock %}
