@@ -66,7 +66,7 @@ root_layout:
     - "docs/desenvolvimento.md — guia de desenvolvimento local"
     - "docs/avaliacao.md — roteiro de avaliação com a imagem de demonstração publicada"
     - "scripts/carga/ — (planned: #11) gerador de feeds e scripts do teste de volume; ferramentas de carga só aqui"
-    - "docs/operacao/ — (planned: #11) guia de instalação e operação"
+    - "docs/operacao/ — fotos.md (#81: disco, limpeza e backup das fotos); o guia de instalação e operação é planned (#11)"
     - "docs/modelos/ — (planned: #10) modelos de política e termos"
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -169,7 +169,7 @@ environment:
 # ─────────────────────────────────────────────────────────────────────────────
 
 media_storage:
-  status: planned # ADR-011. A #118 implementou o volume, o dono da pasta e as variáveis; a #119, o worker que exige a pasta e as fotos da demonstração; o guia de operação é da #81
+  status: implemented # ADR-011. A #118 implementou o volume, o dono da pasta e as variáveis; a #119, o worker que exige a pasta e as fotos da demonstração; a #81, o guia de operação (docs/operacao/fotos.md)
   rules:
     - "Volume ./media em /media (MEDIA_DIR=/media): escrita no worker, somente leitura no web (./media:/media:ro). O migrate não o monta."
     - "A pasta pertence ao usuário node da imagem (uid 1000): o serviço media-init do compose.yaml troca o dono a cada subida, qualquer que seja o usuário do host. O make up a cria antes do Docker, como a ./theme. ./media fica no .gitignore e no .dockerignore. O CI confere que o worker grava e o web não."

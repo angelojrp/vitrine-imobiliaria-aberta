@@ -1,12 +1,29 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { mkdir, mkdtemp, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { accounts, auditLog, offerPhotos, offers, siteConnections } from "../src/db/schema.js";
+import {
+  accounts,
+  auditLog,
+  offerPhotos,
+  offers,
+  siteConnections,
+  workerState,
+} from "../src/db/schema.js";
 import { readSite } from "../src/feed/read.js";
+import { runHousekeeping } from "../src/housekeeping/index.js";
 import { SafeFetchError } from "../src/net/safe-fetch.js";
 import { visibleOffers } from "../src/offers/visibility.js";
+import {
+  checkStoredPhotos,
+  lastPhotoCheck,
+  ORPHAN_GRACE_MS,
+  PHOTO_CHECK_INTERVAL_MS,
+  PHOTO_CHECK_RETRY_MS,
+  photoCheckTask,
+} from "../src/photos/check.js";
 import { deleteReleasedPhotos } from "../src/photos/cleanup.js";
 import {
   claimPhotoSites,
@@ -15,10 +32,10 @@ import {
   type PhotoCopyDependencies,
 } from "../src/photos/copy.js";
 import { PHOTO_MAX_BYTES } from "../src/photos/download.js";
-import { photoSpaceWarning, sitePhotoSummary } from "../src/photos/report.js";
+import { photoSpaceStatus, sitePhotoSummary } from "../src/photos/report.js";
 import { createPhotoSpace, MIN_FREE_BYTES, storedPhotoBytes } from "../src/photos/space.js";
 import { queueStoredOffers } from "../src/photos/state.js";
-import { createDiskStorage, type PhotoStorage } from "../src/photos/storage.js";
+import { createDiskStorage, type PhotoStorage, photoFileName } from "../src/photos/storage.js";
 import { createPhotoQueue } from "../src/queue/photo-queue.js";
 import { changeStatus, deleteSite } from "../src/sites/moderation.js";
 import { resetTestDatabase } from "./helpers/db.js";
@@ -796,6 +813,7 @@ describe("painel", () => {
       withoutVariants: 2,
       waitingOffers: 1,
       outdatedFeed: false,
+      usedBytes: await storedPhotoBytes(ctx.database.db),
     });
     const url = `/painel/sites/${site.id}`;
     const waiting = (await operator.browser.get(url)).body;
@@ -834,14 +852,16 @@ describe("painel", () => {
     await copyAll();
     const { db } = ctx.database;
     const used = await storedPhotoBytes(db);
-    const warning = (maxBytes: number, free = MIN_FREE_BYTES) =>
-      photoSpaceWarning(db, { dir, maxBytes }, async () => free);
-    expect(await warning(used * 2)).toBeNull();
-    expect(await warning(used * 1.25)).toMatchObject({ usedBytes: used, stopped: null });
-    expect(await warning(used)).toMatchObject({ stopped: "limit" });
-    expect(await warning(used * 2, MIN_FREE_BYTES - 1)).toMatchObject({ stopped: "disk" });
+    const status = (maxBytes: number, free = MIN_FREE_BYTES) =>
+      photoSpaceStatus(db, { dir, maxBytes }, async () => free);
+    expect(await status(used * 2)).toMatchObject({ usedBytes: used, warning: false });
+    expect(await status(used * 1.25)).toMatchObject({ stopped: null, warning: true });
+    expect(await status(used)).toMatchObject({ stopped: "limit", warning: true });
+    expect(await status(used * 2, MIN_FREE_BYTES - 1)).toMatchObject({ stopped: "disk" });
     // Sem a pasta no web, vale só a conta do banco.
-    expect(await photoSpaceWarning(db, { dir: `${dir}/nada`, maxBytes: used * 2 })).toBeNull();
+    expect(await photoSpaceStatus(db, { dir: `${dir}/nada`, maxBytes: used * 2 })).toMatchObject({
+      stopped: null,
+    });
 
     const other = await sitesApp(databaseUrl, { photos: { dir, maxBytes: used } });
     try {
@@ -850,6 +870,277 @@ describe("painel", () => {
       expect(home).toContain("A cópia das fotos parou: o limite foi atingido.");
     } finally {
       await other.close();
+    }
+  });
+});
+
+/** Um site aprovado com uma oferta publicada, de duas fotos (3 versões e 2 versões). */
+async function published() {
+  const site = await approvedSite();
+  const requests = mockPhotos(ctx.agent, site.origin);
+  await read(site, [offerWith(site, ["a", "b"])]);
+  await copyAll();
+  expect(await files()).toHaveLength(5);
+  expect(await visible()).toHaveLength(1);
+  return { site, requests };
+}
+
+const release = () => deleteReleasedPhotos(ctx.database.db, storage, log);
+
+describe("retirada (ADR-003)", () => {
+  async function expectDeleted() {
+    expect(await release()).toBe(2);
+    expect(await files()).toEqual([]);
+    expect(await photoRows()).toEqual([]);
+  }
+
+  it("oferta que sai do feed perde as fotos no ciclo seguinte", async () => {
+    const { site } = await published();
+    await read(site, []);
+    await expectDeleted();
+  });
+
+  it("conexão encerrada por 401 perde as fotos", async () => {
+    const { site } = await published();
+    ctx.clock.advance(MINUTE);
+    mockFeed(ctx.agent, site.origin, { status: 401, body: "" });
+    await readSite(
+      {
+        db: ctx.database.db,
+        keyring: ctx.keyring,
+        safeFetch: ctx.safeFetch,
+        limits: { timeoutMs: 5000, maxResponseBytes: 1024, maxOfferBytes: 1024 },
+        readIntervalMs: 30 * MINUTE,
+        maxPhotosPerOffer: 20,
+        log: { info: () => {}, warn: () => {} } as never,
+        now: ctx.clock.now,
+      },
+      site.id,
+    );
+    expect((await siteRow(site)).status).toBe("ended");
+    await expectDeleted();
+  });
+
+  it("conexão recusada solta as fotos que houver", async () => {
+    const { site } = await published();
+    // Só uma conexão pendente é recusada; as fotos ficam de quando ela já foi copiada.
+    await ctx.database.db.update(siteConnections).set({ status: "pending" });
+    await act(site, "reject");
+    await expectDeleted();
+  });
+
+  it("site parado além de SITE_STALE_RETIRE_AFTER perde as fotos na limpeza", async () => {
+    await published();
+    ctx.clock.advance(40 * 24 * 60 * MINUTE);
+    await runHousekeeping(
+      ctx.database.db,
+      {
+        auditRetentionDays: 365,
+        tombstoneRetentionDays: 180,
+        readLogRetentionDays: 30,
+        siteStaleRetireAfterMs: 30 * 24 * 60 * MINUTE,
+        workerId: "teste",
+      },
+      ctx.clock.now(),
+    );
+    await expectDeleted();
+  });
+
+  it("o registro removido antes do ciclo ainda tem os arquivos apagados", async () => {
+    const { site } = await published();
+    await act(site, "end");
+    const { db } = ctx.database;
+    await db.update(siteConnections).set({ revocationPending: false });
+    await deleteSite(db, CLI, site.id, ctx.clock.now());
+    await expectDeleted();
+  });
+
+  it("site suspenso guarda as fotos, como as ofertas", async () => {
+    const { site } = await published();
+    await act(site, "suspend");
+    expect(await release()).toBe(0);
+    expect(await files()).toHaveLength(5);
+  });
+});
+
+describe("conferência do disco", () => {
+  const check = (overrides: { storage?: PhotoStorage; signal?: AbortSignal } = {}) =>
+    checkStoredPhotos({ db: ctx.database.db, storage, now: ctx.clock.now, ...overrides });
+
+  const pathOf = (name: string) => path.join(dir, name.slice(0, 2), name);
+
+  /** Grava um arquivo com a idade pedida, medida pelo relógio do teste. */
+  async function put(name: string, ageMs: number) {
+    await mkdir(path.dirname(pathOf(name)), { recursive: true });
+    await writeFile(pathOf(name), "x");
+    const modified = new Date(ctx.clock.now().getTime() - ageMs);
+    await utimes(pathOf(name), modified, modified);
+  }
+
+  const age = async () => {
+    for (const name of await files()) {
+      const old = new Date(ctx.clock.now().getTime() - 2 * ORPHAN_GRACE_MS);
+      await utimes(pathOf(name), old, old);
+    }
+  };
+
+  it("apaga o arquivo sem registro e a sobra de gravação com mais de 1 hora", async () => {
+    await published();
+    await age();
+    const registered = await files();
+    const orphan = photoFileName(randomUUID(), 480);
+    const recent = photoFileName(randomUUID(), 800);
+    const leftover = `${registered[0]}.0123456789abcdef.tmp`;
+    await put(orphan, ORPHAN_GRACE_MS + 1000);
+    await put(recent, ORPHAN_GRACE_MS - 1000);
+    await put(leftover, ORPHAN_GRACE_MS + 1000);
+
+    expect(await check()).toEqual({ deleted: 2, requeued: 0, hidden: 0 });
+    expect(await files()).toEqual([...registered, recent].sort());
+    expect(await visible()).toHaveLength(1);
+  });
+
+  it("não mexe nas fotos soltas, que são do ciclo de retirada", async () => {
+    const { site } = await published();
+    await age();
+    await act(site, "end");
+    expect(await check()).toEqual({ deleted: 0, requeued: 0, hidden: 0 });
+    expect(await files()).toHaveLength(5);
+  });
+
+  it("sem os arquivos, as fotos voltam à fila e a oferta espera a nova cópia", async () => {
+    await published();
+    // Restauração só do banco: a pasta das fotos está vazia.
+    await rm(dir, { recursive: true, force: true });
+    await mkdir(dir);
+
+    expect(await check()).toEqual({ deleted: 0, requeued: 2, hidden: 1 });
+    expect(await visible()).toEqual([]);
+    expect(await photoRows()).toMatchObject([
+      { status: "pending", files: [], copiedAt: null, nextAttemptAt: null },
+      { status: "pending", files: [] },
+    ]);
+
+    await copyAll();
+    expect(await visible()).toHaveLength(1);
+    expect(await files()).toHaveLength(5);
+    expect(await check()).toEqual({ deleted: 0, requeued: 0, hidden: 0 });
+  });
+
+  it("com uma foto de pé, a oferta continua no ar", async () => {
+    await published();
+    const [, second] = await photoRows();
+    for (const { width } of second?.files ?? []) {
+      await storage.delete(photoFileName(second?.id as string, width));
+    }
+    expect(await check()).toEqual({ deleted: 0, requeued: 1, hidden: 0 });
+    expect(await visible()).toHaveLength(1);
+  });
+
+  it("se só uma versão sumiu, a foto continua no ar e ela é baixada de novo", async () => {
+    const { requests } = await published();
+    const [first] = await photoRows();
+    const name = photoFileName(first?.id as string, 800);
+    await rm(pathOf(name));
+    // Um link no lugar do arquivo também vale como ausente.
+    const [, second] = await photoRows();
+    const linked = photoFileName(second?.id as string, 480);
+    await rm(pathOf(linked));
+    await symlink("/etc/hostname", pathOf(linked));
+
+    expect(await check()).toEqual({ deleted: 0, requeued: 2, hidden: 0 });
+    expect(await visible()).toHaveLength(1);
+    expect((await photoRows())[0]).toMatchObject({
+      status: "copied",
+      files: [{ width: 480 }, { width: 1200 }],
+      nextAttemptAt: ctx.clock.now(),
+    });
+
+    const before = requests.length;
+    await copyAll();
+    expect(requests.length - before).toBe(2);
+    expect(await files()).toHaveLength(5);
+  });
+
+  it("para sem terminar quando o worker encerra", async () => {
+    await published();
+    expect(await check({ signal: AbortSignal.abort() })).toBeNull();
+  });
+
+  it("o worker confere ao iniciar e uma vez por dia; depois de uma falha, em 1 hora", async () => {
+    const { db } = ctx.database;
+    await db.delete(workerState);
+    let listings = 0;
+    let broken = false;
+    const counted: PhotoStorage = {
+      ...storage,
+      list: (folder) => {
+        if (folder === "00") listings += 1;
+        if (broken) throw new Error("disco fora");
+        return storage.list(folder);
+      },
+    };
+    const task = photoCheckTask({
+      db,
+      storage: counted,
+      workerId: "teste",
+      log,
+      now: ctx.clock.now,
+    });
+    const cycle = async () => {
+      await task.run();
+      await task.idle();
+    };
+    expect(await lastPhotoCheck(db)).toBeNull();
+    await cycle();
+    await cycle();
+    expect(listings).toBe(1);
+    expect(await lastPhotoCheck(db)).toEqual(ctx.clock.now());
+
+    const first = ctx.clock.now();
+    broken = true;
+    ctx.clock.advance(PHOTO_CHECK_INTERVAL_MS);
+    await cycle();
+    expect(listings).toBe(2);
+    expect(await lastPhotoCheck(db)).toEqual(first);
+    expect(logs.some((entry) => entry.level === "error")).toBe(true);
+
+    broken = false;
+    ctx.clock.advance(PHOTO_CHECK_RETRY_MS);
+    await cycle();
+    expect(listings).toBe(3);
+    expect(await lastPhotoCheck(db)).toEqual(ctx.clock.now());
+
+    await task.stop();
+    ctx.clock.advance(PHOTO_CHECK_INTERVAL_MS);
+    await cycle();
+    expect(listings).toBe(3);
+  });
+
+  it("o painel mostra o espaço total, o de cada site e a última conferência", async () => {
+    const { site } = await published();
+    const { db } = ctx.database;
+    await db.delete(workerState);
+    const app = await sitesApp(databaseUrl, { photos: { dir, maxBytes: 1024 ** 3 } });
+    try {
+      const operator = await activeAccount(app, "oper4", "operator");
+      // 5 versões de 1 MB, para o tamanho aparecer.
+      await db.execute(sql`
+        update offer_photos set files = (
+          select jsonb_agg(file || '{"bytes": 1048576}'::jsonb) from jsonb_array_elements(files) as file)`);
+      const get = async (url: string) => (await operator.browser.get(url)).body;
+      const before = await get("/painel");
+      expect(before).toContain("Espaço ocupado</dt><dd>5 MB de 1 GB");
+      expect(before).toContain("ainda não executada");
+      expect(before).not.toContain("perto do limite");
+
+      await db
+        .insert(workerState)
+        .values({ workerId: "w", heartbeatAt: app.clock.now(), lastPhotoCheckAt: app.clock.now() });
+      expect(await get("/painel")).toMatch(/Última conferência<\/dt><dd><time /);
+      expect(await get(`/painel/sites/${site.id}`)).toContain("Espaço ocupado</dt><dd>5 MB");
+    } finally {
+      await app.close();
     }
   });
 });

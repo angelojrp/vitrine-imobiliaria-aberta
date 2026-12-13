@@ -7,6 +7,7 @@ import { createDatabase } from "./db/client.js";
 import { housekeepingTask } from "./housekeeping/index.js";
 import { createLogger } from "./logger.js";
 import { createSafeFetch } from "./net/safe-fetch.js";
+import { photoCheckTask } from "./photos/check.js";
 import { deleteReleasedPhotos } from "./photos/cleanup.js";
 import { createPhotoSpace } from "./photos/space.js";
 import { queueStoredOffers } from "./photos/state.js";
@@ -19,9 +20,10 @@ import { revocationTask } from "./sites/revocation.js";
 /**
  * Entrada do worker: laço com o batimento, a fila de leitura dos feeds (passadas, #5, e
  * avisos de mudança, #94), a fila da cópia das fotos e a limpeza das retiradas (ADR-011), a
- * limpeza dos pedidos de conexão vencidos, as retentativas de revogação das chaves (ADR-008)
- * e, a cada hora, a limpeza (ADR-003). As leituras e as cópias correm nos pools das filas,
- * fora do ciclo. Sem poder gravar em MEDIA_DIR, o worker não inicia.
+ * limpeza dos pedidos de conexão vencidos, as retentativas de revogação das chaves (ADR-008),
+ * a cada hora, a limpeza (ADR-003) e, ao iniciar e uma vez por dia, a conferência das fotos
+ * (ADR-011, item 9). As leituras, as cópias e a conferência correm fora do ciclo. Sem poder
+ * gravar em MEDIA_DIR, o worker não inicia.
  */
 async function main() {
   const config = loadConfig();
@@ -73,6 +75,8 @@ async function main() {
     if (queued > 0) log.info({ offers: queued }, "ofertas já gravadas na fila das fotos");
   };
 
+  const photoCheck = photoCheckTask({ db: database.db, storage, workerId, log });
+
   const loop = startWorkerLoop({
     db: database.db,
     workerId,
@@ -82,6 +86,7 @@ async function main() {
       async () => void (await deleteReleasedPhotos(database.db, storage, log)),
       queueStored,
       photoQueue.fill,
+      photoCheck.run,
       async () => {
         const removed = await deleteExpiredRequests(database.db);
         if (removed > 0) log.info({ removed }, "pedidos de conexão vencidos apagados");
@@ -114,7 +119,7 @@ async function main() {
   const shutdown = async (signal: string) => {
     log.info({ signal }, "encerrando o worker");
     await loop.stop();
-    await Promise.all([queue.stop(), photoQueue.stop()]);
+    await Promise.all([queue.stop(), photoQueue.stop(), photoCheck.stop()]);
     await database.close();
     process.exit(0);
   };

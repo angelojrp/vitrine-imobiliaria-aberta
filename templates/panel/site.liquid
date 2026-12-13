@@ -68,6 +68,7 @@
   <div class="notice notice-warning" role="status"><p>Este site usa uma versão da Imobiliária Aberta que não informa as fotos reduzidas, então as ofertas aparecem sem foto. Peça ao corretor para atualizar para a 0.11.0 ou superior.</p></div>
   {%- endif %}
   <dl class="details">
+    <dt>Espaço ocupado</dt><dd>{{ photos.used }}</dd>
     <dt>Copiadas</dt><dd>{{ photos.copied }}</dd>
     <dt>Pendentes</dt><dd>{{ photos.pending }}</dd>
     <dt>Com falha</dt><dd>{% if photos.failed > 0 %}<strong>{{ photos.failed }}</strong>{% else %}0{% endif %}</dd>

@@ -1,5 +1,5 @@
 import { statfs } from "node:fs/promises";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import { offerPhotos } from "../db/schema.js";
 
@@ -25,11 +25,15 @@ export interface PhotoSpace {
   added: (bytes: number) => void;
 }
 
-/** Bytes das fotos guardadas, inclusive as soltas que o worker ainda vai apagar. */
-export async function storedPhotoBytes(db: Db): Promise<number> {
+/**
+ * Bytes das fotos guardadas, de todos os sites ou de um, inclusive as soltas que o worker
+ * ainda vai apagar.
+ */
+export async function storedPhotoBytes(db: Db, siteId?: string): Promise<number> {
   const [row] = await db
     .select({ total: sql<string>`coalesce(sum((file->>'bytes')::bigint), 0)` })
-    .from(sql`${offerPhotos}, jsonb_array_elements(${offerPhotos.files}) as file`);
+    .from(sql`${offerPhotos}, jsonb_array_elements(${offerPhotos.files}) as file`)
+    .where(siteId === undefined ? undefined : eq(offerPhotos.siteId, siteId));
   return Number(row?.total ?? 0);
 }
 

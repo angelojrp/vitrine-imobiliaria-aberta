@@ -43,11 +43,15 @@ export const municipalities = pgTable(
   ],
 );
 
-/** Batimento e última limpeza de cada worker (healthcheck do worker e painel). */
+/**
+ * Batimento, última limpeza e última conferência das fotos (ADR-011, item 9) de cada worker
+ * (healthcheck do worker e painel).
+ */
 export const workerState = pgTable("worker_state", {
   workerId: text("worker_id").primaryKey(),
   heartbeatAt: timestamp("heartbeat_at", { withTimezone: true }).notNull(),
   lastHousekeepingAt: timestamp("last_housekeeping_at", { withTimezone: true }),
+  lastPhotoCheckAt: timestamp("last_photo_check_at", { withTimezone: true }),
 });
 
 /** Estados da conexão de um site (protocolo de marketplace v1, ADR-008, item 6). */
