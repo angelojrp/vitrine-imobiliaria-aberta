@@ -27,6 +27,8 @@ A aplicação não grava o endereço IP do visitante nem os parâmetros de busca
 
 ### Fotos das ofertas
 
+[Este trecho vale para uma versão da vitrine com a cópia local das fotos. Numa versão anterior, o navegador do visitante carrega as fotos do site do corretor, que recebe o endereço IP dele: diga isso aqui. Apague esta nota.]
+
 A vitrine **guarda uma cópia reduzida das fotos** que o corretor publica no site dele e a mostra a partir do próprio servidor. Por isso, navegar pelas ofertas **não envia dados do visitante ao site do corretor**. O site dele só recebe o endereço IP, o tipo de navegador e a página de origem quando o visitante clica no link da oferta, como em qualquer acesso a um site. A vitrine não controla esse tratamento, que segue a política de privacidade do corretor.
 
 Uma foto pode mostrar pessoas ou outros dados pessoais. Quem escolhe e publica as fotos é o corretor.
@@ -61,7 +63,7 @@ Dados apagados do banco podem permanecer nos backups até eles expirarem. [Se o 
 
 ## 5. Com quem compartilhamos
 
-- **Visitantes**: veem os contatos do corretor publicados na oferta.
+- **Visitantes**: veem os contatos do corretor e as fotos publicados na oferta.
 - **Prestadores de infraestrutura** que hospedam a vitrine, na medida necessária para o serviço funcionar.
 - **Autoridades**, quando houver ordem legal.
 
