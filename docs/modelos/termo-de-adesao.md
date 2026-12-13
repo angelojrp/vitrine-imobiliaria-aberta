@@ -16,13 +16,15 @@
 
 O Aderente autoriza a Vitrine a ler o feed público do site dele, a copiar versões reduzidas das fotos e a exibir, em [NOME DA VITRINE], as ofertas, as fotos e os dados de contato que o feed traz, para que visitantes encontrem os imóveis e falem com o Aderente. A leitura usa uma chave de acesso que o site do Aderente emite quando ele autoriza a conexão.
 
+A Vitrine decide quando e em quais municípios exibe ofertas. Enquanto a conexão aguarda aprovação ou está suspensa, ou enquanto o município do imóvel não está aberto na Vitrine, as ofertas, as fotos e os dados de contato podem ser lidos e **ficar guardados sem aparecer**. A adesão não garante a exibição nem um prazo para ela.
+
 ## 2. Declarações do Aderente
 
 O Aderente declara e se responsabiliza, sob as penas da lei, que:
 
 1. **Autorização do proprietário.** Tem autorização do proprietário (ou de quem possa dispor do imóvel) para divulgar cada imóvel que publica no feed.
 2. **CRECI.** Está regular perante o Conselho Regional de Corretores de Imóveis e informou o número correto. Se for imobiliária, a pessoa jurídica e o responsável técnico estão regulares. Avisará a Vitrine se a situação mudar.
-3. **Fotos e textos.** Tem direito de usar e de exibir as fotos, os textos e os demais conteúdos das ofertas, inclusive para a cópia e a exibição pela Vitrine. O Aderente autoriza a Vitrine a guardar no servidor dela **cópias reduzidas das fotos** e a exibi-las enquanto a oferta estiver ativa e a foto estiver no feed. Quando a oferta ou a foto sai do feed, ou a conexão é encerrada, a Vitrine deixa de exibir as cópias e as apaga. A Vitrine não altera as fotos, não as usa para outro fim e não adquire a propriedade desses conteúdos.
+3. **Fotos e textos.** Tem direito de usar e de exibir as fotos, os textos e os demais conteúdos das ofertas, inclusive para a cópia e a exibição pela Vitrine. O Aderente autoriza a Vitrine a guardar no servidor dela **cópias reduzidas das fotos** e a exibi-las enquanto a oferta estiver ativa e a foto estiver no feed. A guarda pode começar antes de a oferta aparecer. Quando a oferta ou a foto sai do feed, ou a conexão é encerrada, a Vitrine deixa de exibir as cópias e as apaga. A Vitrine não altera as fotos, não as usa para outro fim e não adquire a propriedade desses conteúdos.
 4. **Veracidade e atualização.** As informações do feed (preço, características, disponibilidade, contato) são verdadeiras e atuais. O Aderente retira ou corrige as ofertas indisponíveis ou desatualizadas no próprio site.
 5. **Dados pessoais.** Os dados pessoais que publica (os dele e os de equipe e anunciantes) podem ser exibidos conforme a [política de privacidade](politica-de-privacidade.md) da Vitrine, e ele tem base legal para publicá-los.
 6. **Conformidade.** Cumpre a legislação aplicável à publicidade e à corretagem de imóveis, e à defesa do consumidor.

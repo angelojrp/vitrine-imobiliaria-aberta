@@ -36,6 +36,8 @@ export async function sitesApp(
     searchText?: boolean;
     /** AVAILABILITY_MAX_AGE em ms (padrão: 30 dias). */
     availabilityMaxAgeMs?: number;
+    /** Validade em ms das listas em memória (padrão: sem cache). */
+    cityListCacheMs?: number;
     /** MEDIA_DIR e PHOTOS_MAX_BYTES do painel e de /fotos (padrão: sem o aviso e sem a rota). */
     photos?: { dir: string; maxBytes: number };
   } = {},
@@ -78,6 +80,9 @@ export async function sitesApp(
       marketplace: { name: null, regionStates: [], regionCities: [] },
       ...(options.availabilityMaxAgeMs !== undefined
         ? { availabilityMaxAgeMs: options.availabilityMaxAgeMs }
+        : {}),
+      ...(options.cityListCacheMs !== undefined
+        ? { cityListCacheMs: options.cityListCacheMs }
         : {}),
       now: clock.now,
     },

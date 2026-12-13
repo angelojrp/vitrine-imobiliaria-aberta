@@ -2,7 +2,7 @@
 
 Guia prático para o código em `src/`, os templates do painel, as migrações e os testes. Fonte normativa: [`../blueprint/blueprint-backend.yaml`](../blueprint/blueprint-backend.yaml). Leia este handbook **antes** de codificar.
 
-> **Status:** o esqueleto (#3) criou os três processos, a configuração, o banco com as migrações iniciais (extensões, municípios do IBGE e batimento do worker), o motor Liquid, a página inicial e o `/healthz`. A #33 trouxe a cifragem (`src/crypto/`), o cliente seguro (`src/net/`) e a conexão dos sites pelo protocolo de marketplace v1 (`src/connections/`). A #4 trouxe o painel no modo `local`: contas, sessões, papéis, auditoria e a limpeza do painel (`src/auth/`, `src/authz/`, `src/audit/`, `src/housekeeping/` e `src/routes/panel/`). A #34 trouxe o status da conexão e a moderação dos sites no painel (`src/sites/`). A #44 trouxe a tabela de ofertas, o contrato do feed (`src/feed/`), a gravação, os marcadores e a visibilidade (`src/offers/`), a resolução do município e o comando `read-site`. A #5 trouxe a fila de leitura no worker (`src/queue/`), o `401`, o `429`, a espera crescente, o histórico `site_reads`, o site parado e a limpeza das ofertas. A #75 trocou o feed v1 pelo **v2**: a leitura completa por páginas (a *passada*), com retirada por marcação. A #94 trouxe a busca por ids e a fila de avisos de mudança (`change_notices`), e a #95, a rota que os recebe e os avisos no painel. A #82 trouxe o termo de adesão editado no painel (`src/terms/`). As seções marcadas como *planned* descrevem as regras decididas; as issues seguintes preenchem os detalhes reais e mudam o status. O layout de `src/` está em `project_structure` do [blueprint de backend](../blueprint/blueprint-backend.yaml), e os comandos no [guia de desenvolvimento](../../docs/desenvolvimento.md).
+> **Status:** o esqueleto (#3) criou os três processos, a configuração, o banco com as migrações iniciais (extensões, municípios do IBGE e batimento do worker), o motor Liquid, a página inicial e o `/healthz`. A #33 trouxe a cifragem (`src/crypto/`), o cliente seguro (`src/net/`) e a conexão dos sites pelo protocolo de marketplace v1 (`src/connections/`). A #4 trouxe o painel no modo `local`: contas, sessões, papéis, auditoria e a limpeza do painel (`src/auth/`, `src/authz/`, `src/audit/`, `src/housekeeping/` e `src/routes/panel/`). A #34 trouxe o status da conexão e a moderação dos sites no painel (`src/sites/`). A #44 trouxe a tabela de ofertas, o contrato do feed (`src/feed/`), a gravação, os marcadores e a visibilidade (`src/offers/`), a resolução do município e o comando `read-site`. A #5 trouxe a fila de leitura no worker (`src/queue/`), o `401`, o `429`, a espera crescente, o histórico `site_reads`, o site parado e a limpeza das ofertas. A #75 trocou o feed v1 pelo **v2**: a leitura completa por páginas (a *passada*), com retirada por marcação. A #94 trouxe a busca por ids e a fila de avisos de mudança (`change_notices`), e a #95, a rota que os recebe e os avisos no painel. A #82 trouxe o termo de adesão editado no painel (`src/terms/`). A #131 trouxe a publicação por município (`src/cities/`), ainda sem tela. As seções marcadas como *planned* descrevem as regras decididas; as issues seguintes preenchem os detalhes reais e mudam o status. O layout de `src/` está em `project_structure` do [blueprint de backend](../blueprint/blueprint-backend.yaml), e os comandos no [guia de desenvolvimento](../../docs/desenvolvimento.md).
 
 ---
 
@@ -25,7 +25,7 @@ A mesma imagem roda três processos ([ADR-001](../../docs/adr/adr-001-hospedagem
 
 - Toda variável passa pelo schema TypeBox em `src/config.ts`. Variável nova entra no schema, no `.env.example` (com valor fictício) e na tabela do [handbook de infra](handbook-infra.md#3-variáveis-de-ambiente) no mesmo PR.
 - Conferência que precisa do banco (como `MARKETPLACE_REGION_*` contra a tabela do IBGE) roda no `web.ts`, depois de abrir o banco, e falha com `ConfigError`, como as demais.
-- A configuração não fica no banco. O painel cuida só de sites, contas e do termo de adesão, que é conteúdo com histórico, não configuração ([ADR-012](../../docs/adr/adr-012-termo-de-adesao-no-painel.md)).
+- A configuração não fica no banco. O painel cuida só de sites, contas, do termo de adesão, que é conteúdo com histórico ([ADR-012](../../docs/adr/adr-012-termo-de-adesao-no-painel.md)), e da publicação por município, que é moderação com auditoria ([ADR-013](../../docs/adr/adr-013-publicacao-por-municipio.md)).
 - O erro de configuração diz **qual** variável falhou, sem ecoar o valor.
 
 ---
@@ -310,7 +310,7 @@ O termo que o corretor aceita em `/conectar` é editado e publicado pelo admin e
 
 #### Status da conexão *(#34)*
 
-`GET /api/conexoes/status` responde `{status, updated_at, message}` no esquema `connection-status-v1`, com `no-store`. `updated_at` é o `status_changed_at`; `message` é a do operador ou o texto padrão do estado. Não há `action_url`. Token ausente, fora do formato (43 caracteres base64url) ou desconhecido responde o mesmo `401`. Limites: 120 pedidos por IP e 20 por token por minuto. A rota só lê: não muda a conexão nem grava auditoria.
+`GET /api/conexoes/status` responde `{status, updated_at, message}` no esquema `connection-status-v1`, com `no-store`. `updated_at` é o `status_changed_at`; `message` é a do operador, inteira, ou o texto padrão do estado. Na conexão aprovada, o texto padrão diz também quantas ofertas não aparecem por causa do município (`approvedMessage`, [ADR-013](../../docs/adr/adr-013-publicacao-por-municipio.md)). Não há `action_url`. Token ausente, fora do formato (43 caracteres base64url) ou desconhecido responde o mesmo `401`. Limites: 120 pedidos por IP e 20 por token por minuto. A rota só lê: não muda a conexão nem grava auditoria.
 
 #### Moderação no painel *(#34)*
 
@@ -339,13 +339,30 @@ Os erros da biblioteca carregam o corpo da resposta e os parâmetros do retorno 
 
 Resolva `city_code` pela tabela do IBGE ([ADR-005](../../docs/adr/adr-005-municipios-pela-tabela-do-ibge.md)) com o `CityResolver` de `src/places/resolve.ts`: primeiro o `cityCode`, depois o nome com a UF, e por fim o nome sem UF, aceito só se for único no país. Se nada resolver, grave `null` e registre um aviso no resumo da leitura em `last_error` e no histórico do site (`site_reads`). Exiba o nome e a UF da tabela.
 
+### Publicação por município *(#131)*
+
+O operador escolhe entre mostrar as ofertas de todos os municípios (`all`, o padrão) ou só as dos liberados (`released`). O porquê está no [ADR-013](../../docs/adr/adr-013-publicacao-por-municipio.md), e as regras normativas, em `city_publication` do [blueprint de backend](../blueprint/blueprint-backend.yaml).
+
+| Onde | O que faz |
+| --- | --- |
+| `src/cities/publication.ts` | `loadPublication`, `releaseCity`, `closeCity`, `changePublicationMode` e `changePublicationThreshold` |
+| `src/offers/visibility.ts` | `cityPublishedCondition`, a parte do município na regra de visibilidade |
+| `src/offers/cache.ts` | `OfferCache`: listas em memória do `web`, refeitas quando a validade acaba ou a revisão da publicação muda |
+
+- As funções travam, gravam e auditam numa transação. Elas devolvem `false` quando não havia nada a mudar e lançam `PublicationError` quando o pedido é inválido.
+- Fechar um município só esconde: as ofertas e as fotos continuam guardadas.
+- A tela, as rotas e as contagens por município entram com a #132.
+
+**Faça:** confira `cities:manage` em quem chama; guarde em memória uma lista de ofertas só com `OfferCache`.
+**Não faça:** escrever em `offer_publication` ou `released_cities` fora de `src/cities/`, porque a revisão não sobe e as listas ficam velhas; tratar `MARKETPLACE_REGION_*` como filtro.
+
 ---
 
 ## 6. Páginas públicas *(oferta #7, busca #6, SEO #8)*
 
 ### Regra de visibilidade
 
-Toda consulta pública usa **a mesma** função de visibilidade de `src/offers/visibility.ts` (`visibleOfferCondition`, ou `visibleOffers` para começar a consulta). Ela confere a oferta ativa, a conexão `approved` (#44), o site parado (#5), a disponibilidade confirmada há pouco (#6) e as fotos prontas (#119, [ADR-011](../../docs/adr/adr-011-copia-local-das-fotos.md)). Passe `{ staleAfterMs: config.retention.siteStaleAfterMs, availabilityMaxAgeMs: config.availabilityMaxAgeMs }` (e `now`, nos testes); sem isso, valem 72 h e 30 dias contra o `now()` do banco:
+Toda consulta pública usa **a mesma** função de visibilidade de `src/offers/visibility.ts` (`visibleOfferCondition`, ou `visibleOffers` para começar a consulta). Ela confere a oferta ativa, a conexão `approved` (#44), o site parado (#5), a disponibilidade confirmada há pouco (#6), as fotos prontas (#119, [ADR-011](../../docs/adr/adr-011-copia-local-das-fotos.md)) e o município publicado (#131, [ADR-013](../../docs/adr/adr-013-publicacao-por-municipio.md)). Passe `{ staleAfterMs: config.retention.siteStaleAfterMs, availabilityMaxAgeMs: config.availabilityMaxAgeMs }` (e `now`, nos testes); sem isso, valem 72 h e 30 dias contra o `now()` do banco:
 
 ```text
 offer.status = active
@@ -353,6 +370,7 @@ AND site_connection.status = approved
 AND site_connection.last_success_at > agora - SITE_STALE_AFTER
 AND coalesce(availability_checked_at, published_at) > agora - AVAILABILITY_MAX_AGE
 AND photos_ready_at preenchido
+AND (offer_publication.mode = all OR city_code em released_cities)
 ```
 
 Num teste que só precisa da oferta no ar, chame `markPhotosCopied` (`test/helpers/photos.ts`) depois da leitura.
@@ -417,11 +435,11 @@ Quem decide é o hook da raiz (`src/authz/guard.ts`): ele vale para **toda** rot
 - **Datas do painel:** a tela mostra o tempo relativo (`timeView`, `partials/time.liquid`) com a data completa no horário de Brasília em `title` e o UTC em `datetime`. A **auditoria** e os detalhes continuam em UTC (`formatDate`). Selo de estado sempre com texto (`.badge-<estado>`), faixa âmbar (`.notice-warning`) para pendência de configuração.
 - **CSS do painel:** sem estilo inline e sem JavaScript (a CSP bloqueia). Cor nova entra como token em `:root`, e o `test/panel-layout.test.ts` confere os pares de contraste (4,5:1 no texto, 3:1 no foco e nas bordas dos controles).
 
-### Matriz ([ADR-002](../../docs/adr/adr-002-autenticacao-e-papeis-do-painel.md), permissões `sites:*` revistas pelo [ADR-008](../../docs/adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md), e `terms:manage`, do [ADR-012](../../docs/adr/adr-012-termo-de-adesao-no-painel.md))
+### Matriz ([ADR-002](../../docs/adr/adr-002-autenticacao-e-papeis-do-painel.md), permissões `sites:*` revistas pelo [ADR-008](../../docs/adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md), `terms:manage`, do [ADR-012](../../docs/adr/adr-012-termo-de-adesao-no-painel.md), e `cities:manage`, do [ADR-013](../../docs/adr/adr-013-publicacao-por-municipio.md))
 
 | Permissão | `operator` | `admin` |
 | --- | --- | --- |
-| `sites:read`, `sites:approve`, `sites:suspend`, `sites:read_now`, `sites:end` | ✓ | ✓ |
+| `sites:read`, `sites:approve`, `sites:suspend`, `sites:read_now`, `sites:end`, `cities:manage` | ✓ | ✓ |
 | `sites:delete`, `accounts:manage`, `audit:read`, `terms:manage` | | ✓ |
 
 **Faça:** leia o papel do banco a cada requisição (vem junto com a sessão); esconda na tela o que o papel não pode fazer, mas confira sempre no servidor.
@@ -505,7 +523,7 @@ Use este checklist em todo PR que toque **autenticação, painel, chaves do feed
 - [ ] A busca dos metadados, a troca do código e a revogação passam pelo `safe_fetch`, e os testes cobrem `http`, redirecionamento e IP privado (também por DNS).
 - [ ] O `issuer` é idêntico à origem e os endpoints estão na origem dele; `state` e `iss` são conferidos e o pedido é descartado no retorno.
 - [ ] O `POST /conectar` confere `Origin`, tem limite por IP e teto de pedidos abertos; o `GET` não busca nem grava.
-- [ ] Só uma conexão `approved` exibe ofertas; `rejected` e `ended` revogam a chave e retiram as ofertas.
+- [ ] Só uma conexão `approved` exibe ofertas, e, no modo `released`, só as de município liberado; `rejected` e `ended` revogam a chave e retiram as ofertas.
 - [ ] O endpoint de status é só leitura, tem limite e responde `401` a token desconhecido sem distinguir os casos.
 - [ ] Recusar e encerrar chamam a revogação fora da transação, mantêm a chave cifrada só enquanto a revogação está pendente e auditam o resultado.
 

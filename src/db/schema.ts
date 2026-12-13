@@ -634,3 +634,52 @@ export const adhesionTermDraft = pgTable(
     check("adhesion_term_draft_body_check", sql`char_length(${t.body}) between 1 and 50000`),
   ],
 );
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Publicação por município (ADR-013; #131)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** all: ofertas de qualquer município (padrão); released: só as dos municípios liberados. */
+export const PUBLICATION_MODES = ["all", "released"] as const;
+export type PublicationMode = (typeof PUBLICATION_MODES)[number];
+
+/** Tetos do limite de referência, só para recusar um valor digitado errado. */
+export const MAX_THRESHOLD_ADVERTISERS = 1_000;
+export const MAX_THRESHOLD_OFFERS = 100_000;
+
+/**
+ * Modo de publicação e limite de referência: uma linha só, criada pela migração. Sem ela,
+ * nenhuma oferta aparece. `revision` sobe a cada mudança no que é visível e descarta as
+ * listas em memória do web (src/offers/cache.ts). Só src/cities/ escreve aqui.
+ */
+export const offerPublication = pgTable(
+  "offer_publication",
+  {
+    id: integer("id").primaryKey().default(1),
+    mode: text("mode").$type<PublicationMode>().notNull().default("all"),
+    // Limite de referência: orienta o operador, não libera nada sozinho.
+    thresholdAdvertisers: integer("threshold_advertisers").notNull().default(3),
+    thresholdOffers: integer("threshold_offers").notNull().default(20),
+    revision: integer("revision").notNull().default(0),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check("offer_publication_single_check", sql`${t.id} = 1`),
+    check("offer_publication_mode_check", sql`${t.mode} in ('all', 'released')`),
+    check(
+      "offer_publication_threshold_check",
+      sql`${t.thresholdAdvertisers} between 1 and 1000 and ${t.thresholdOffers} between 1 and 100000`,
+    ),
+  ],
+);
+
+/**
+ * Municípios liberados. Só valem no modo `released`, mas a lista pode ser preparada antes e
+ * continua guardada ao voltar para `all`. Fechar apaga a linha; o histórico é a auditoria.
+ */
+export const releasedCities = pgTable("released_cities", {
+  cityCode: integer("city_code")
+    .primaryKey()
+    .references(() => municipalities.code),
+  releasedAt: timestamp("released_at", { withTimezone: true }).notNull(),
+});
