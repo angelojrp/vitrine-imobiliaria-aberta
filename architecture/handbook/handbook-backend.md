@@ -377,13 +377,13 @@ Num teste que só precisa da oferta no ar, chame `markPhotosCopied` (`test/helpe
 4. Sem resultado na primeira página, `suggestOffers` busca por trigramas, com os mesmos filtros e a mesma visibilidade.
 5. Uma ordenação nova entra em `sortSpec` (`src/search/query.ts`) com o formato do cursor em `KEY_SHAPES` (`src/search/params.ts`) e um teste de ida e volta em `test/search.test.ts`.
 
-**Não faça:** `OFFSET`; uma consulta pública que não parta de `visibleOfferCondition`; interpolar texto do visitante em SQL (use parâmetros); aceitar na URL um valor que o schema não validou.
+**Não faça:** `OFFSET` (só a busca por agentes usa, e para na 50ª oferta); uma consulta pública que não parta de `visibleOfferCondition`; interpolar texto do visitante em SQL (use parâmetros); aceitar na URL um valor que o schema não validou.
 
-### Busca por agentes de IA *(marca, capacidade e regra: #133; avisos e painel: #134; planned: #88)*
+### Busca por agentes de IA *(marca, capacidade e regra: #133; avisos e painel: #134; servidor: #88)*
 
 A vitrine responde a agentes de IA em `POST /mcp`, com a ferramenta `search_offers` ([ADR-012](../../docs/adr/adr-012-busca-por-agentes-de-ia.md)). O formato do pedido e da resposta é o do [contrato da busca](https://github.com/angelojrp/imobiliaria-aberta/blob/v0.12.0/docs/api/marketplace/agent-search/README.md) da Imobiliária Aberta: leia-o antes de codificar. As regras da vitrine estão em `agent_search` e `agent_visibility` do [blueprint](../blueprint/blueprint-backend.yaml).
 
-1. **Ligar:** `AGENT_SEARCH_ENABLED=true` declara `agents.search` no documento do cliente e abre a rota *(planned: #88)*. Desligada, o padrão, o documento, `/conectar`, o status e o painel não mudam, e a rota nem é registrada. Sem a política e o termo no tema, ligar não tem efeito, e o log diz o que falta.
+1. **Ligar:** `AGENT_SEARCH_ENABLED=true` declara `agents.search` no documento do cliente e abre a rota. Desligada, o padrão, o documento, `/conectar`, o status e o painel não mudam, e a rota nem é registrada. Sem a política e o termo no tema, ligar não tem efeito, e o log diz o que falta.
 2. **Selecionar:** toda consulta parte de `agentOfferCondition` (`src/offers/visibility.ts`), a regra única, construída sobre `visibleOfferCondition` e com os mesmos parâmetros, sobre `offers` junto com `site_connections`:
 
 ```text
@@ -391,14 +391,35 @@ regra das páginas públicas
 AND share_with_agents
 AND confirmed_at >= agora - 24 h
 AND o site é https e a url do anúncio está na origem dele (www. conta como outra origem)
+AND a url cabe no schema da resposta (https:// em minúsculas, sem espaços, até 2.000 caracteres)
 ```
 
 3. **Responder:** monte cada campo à mão, a partir do `payload`. `site` é a `base_url` da conexão, `readAt` é o `confirmed_at` e `photo` é a cópia da vitrine.
 4. **Dizer o estado certo:** falha do banco é `unavailable`, nunca `empty`. Um site que autorizou agentes e está sem leitura completa há mais de 24 horas torna a resposta `partial`. Quem autorizou está em `site_connections.agents_authorized`.
-5. **Conferir:** as respostas passam nos schemas publicados, guardados em `test/fixtures/marketplace-v1/`.
+5. **Conferir:** as respostas passam nos schemas publicados, guardados em `test/fixtures/marketplace-v1/agent-search/` (`test/agent-search.test.ts`).
+
+| Arquivo | O que faz |
+| --- | --- |
+| `src/agents/contract.ts` | A ferramenta, os schemas e as instruções do contrato 1.0, iguais ao `tool-v1.json` (há teste), e a conferência dos argumentos, sem converter tipos |
+| `src/agents/search.ts` | `searchForAgents`: filtros, município ambíguo, cobertura, prazo de 5 s e a resposta campo a campo. Nunca lança: a falha vira `unavailable` |
+| `src/agents/mcp.ts` | `handleMcp`: JSON-RPC e as duas gerações do protocolo, sem conhecer o Fastify |
+| `src/routes/public/agents.ts` | HTTP de `/mcp`: limites, `Origin`, `405`, `413`, `415`, `no-store` e o log |
+
+| Situação | Resposta |
+| --- | --- |
+| Mais de 120 pedidos por minuto do IP, de qualquer método | `429` com `Retry-After` |
+| `Origin` diferente de `PUBLIC_URL` | `403` |
+| Método HTTP que não é `POST` | `405` |
+| Corpo acima de 16 KiB, ou que não é `application/json` | `413` ou `415` |
+| Corpo que não é um pedido JSON-RPC, versão desconhecida ou cabeçalho que não bate com o corpo | `400` com erro JSON-RPC |
+| Mais de `AGENT_SEARCH_HOURLY_LIMIT` chamadas da ferramenta na hora, de todos somados | `429` com `Retry-After` |
+| Argumento fora do schema | `200`, `isError: true` e um texto com o que cada filtro aceita |
+| Falta finalidade, tipo e localidade, ou o município existe em mais de uma UF | `200`, `isError: true` e `needs_refinement` |
+
+Para conferir à mão com o MCP Inspector, com a busca ligada: `npx @modelcontextprotocol/inspector --cli http://localhost:3000/mcp --transport http --protocol-era modern --method tools/list` (e `--protocol-era legacy` para as versões anteriores).
 
 **Faça:** reaproveite os limites em memória que já existem (`@fastify/rate-limit` e a janela de `src/connections/status.ts`); responda `429` com erro JSON-RPC.
-**Não faça:** chamar um site para responder a uma pergunta; guardar resultado em cache; registrar os filtros ou o `_meta`; procurar a localidade no título ou em `search_vector`; dizer na `message` qual site falta ou que há ofertas escondidas; acrescentar um campo que o contrato não tem.
+**Não faça:** mudar a ferramenta ou um schema sem uma versão nova do contrato; registrar o erro do banco (só o código dele); chamar um site para responder a uma pergunta; guardar resultado em cache; registrar os filtros ou o `_meta`; procurar a localidade no título ou em `search_vector`; dizer na `message` qual site falta ou que há ofertas escondidas; acrescentar um campo que o contrato não tem.
 
 **O que corretor e operador veem** *(#134)*, só com a busca ligada e disponível:
 
@@ -476,7 +497,7 @@ O `AUTH_MODE` só muda **como** a pessoa entra e **de onde** vem o papel. Permis
 - Use o logger do Fastify (pino). Os caminhos redigidos estão no blueprint (`logging`).
 - Registre erros como `{ err }`: o serializador de `src/logger.ts` tira os parâmetros das consultas do Drizzle que falharam. Não ponha o erro do banco, a mensagem dele ou `params` em outro campo do log.
 - Nas rotas públicas, registre o método, o padrão da rota, o status e a duração. Não registre o IP do visitante nem a query string.
-- Em `/mcp` *(planned: #88)*, registre também o método do MCP, o `status`, a `coverage` e a quantidade de ofertas. Os filtros da busca vêm de uma conversa: não vão para o log em nenhum nível ([ADR-012](../../docs/adr/adr-012-busca-por-agentes-de-ia.md), item 7).
+- Em `/mcp` *(#88)*, a rota registra também o método do MCP, o `status`, a `coverage` e a quantidade de ofertas. Os filtros da busca vêm de uma conversa: não vão para o log em nenhum nível ([ADR-012](../../docs/adr/adr-012-busca-por-agentes-de-ia.md), item 7).
 - Nunca registre chave, senha, código, token, cookie ou o corpo cru de uma resposta do feed.
 
 ---

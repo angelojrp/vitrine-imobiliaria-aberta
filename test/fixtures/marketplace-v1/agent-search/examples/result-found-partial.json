@@ -1,0 +1,38 @@
+{
+  "status": "results",
+  "coverage": "partial",
+  "message": "Um dos sites conectados não responde desde ontem. Pode haver outras ofertas.",
+  "total": 1,
+  "offset": 0,
+  "offers": [
+    {
+      "site": "https://imobiliaria-exemplo.test",
+      "offerId": "6f1c2a7e-0000-4000-8000-000000000201",
+      "propertyId": "6f1c2a7e-0000-4000-8000-000000000002",
+      "url": "https://imobiliaria-exemplo.test/imoveis/6f1c2a7e-0000-4000-8000-000000000002?finalidade=sale",
+      "advertiser": {
+        "name": "Imobiliária Exemplo",
+        "creci": "J-00000"
+      },
+      "purpose": "sale",
+      "price": 119900.5,
+      "priceUnit": "total",
+      "condoFee": null,
+      "iptu": null,
+      "conditions": [],
+      "type": "land",
+      "title": "Terreno plano com 450 m²",
+      "bedrooms": null,
+      "bathrooms": null,
+      "parkingSpaces": null,
+      "builtArea": null,
+      "landArea": 450,
+      "city": "Porto Seguro",
+      "state": "BA",
+      "neighborhood": "Village",
+      "photo": null,
+      "availabilityCheckedAt": "2026-11-30T10:15:00.000Z",
+      "readAt": "2026-12-11T14:30:01.000Z"
+    }
+  ]
+}

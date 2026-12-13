@@ -36,6 +36,7 @@ describe("loadConfig", () => {
       searchTextEnabled: true,
       robotsDisallowAll: false,
       agentSearchEnabled: false,
+      agentSearchHourlyLimit: 1200,
       masterKeys: [{ id: "k1", key: masterKey }],
       masterKeyActive: "k1",
       feedAllowPrivate: false,
@@ -104,6 +105,18 @@ describe("loadConfig", () => {
     expect(problemsOf({ ...base, AGENT_SEARCH_ENABLED: "sim" })).toEqual([
       "AGENT_SEARCH_ENABLED: valor inválido",
     ]);
+  });
+
+  it("AGENT_SEARCH_HOURLY_LIMIT aceita de 60 a 100000, com padrão de 1200", () => {
+    expect(loadConfig(base).agentSearchHourlyLimit).toBe(1200);
+    expect(loadConfig({ ...base, AGENT_SEARCH_HOURLY_LIMIT: "60" }).agentSearchHourlyLimit).toBe(
+      60,
+    );
+    for (const value of ["59", "100001", "10.5", "mil"]) {
+      expect(problemsOf({ ...base, AGENT_SEARCH_HOURLY_LIMIT: value })).toEqual([
+        "AGENT_SEARCH_HOURLY_LIMIT: valor inválido",
+      ]);
+    }
   });
 
   it("com a busca por agentes ligada, FEED_READ_INTERVAL continua abaixo das 24 horas do contrato", () => {

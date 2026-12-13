@@ -1,0 +1,8 @@
+{
+  "status": "needs_refinement",
+  "coverage": null,
+  "message": "Informe a finalidade (venda ou aluguel), o tipo do imóvel ou a localidade.",
+  "total": null,
+  "offset": null,
+  "offers": []
+}

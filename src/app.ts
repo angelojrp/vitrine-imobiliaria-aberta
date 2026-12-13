@@ -3,7 +3,12 @@ import Fastify, { type FastifyInstance, LogController } from "fastify";
 import type { DestinationStream } from "pino";
 import { loadSession } from "./auth/sessions.js";
 import { registerPanelGuard } from "./authz/guard.js";
-import type { Config, ConnectionApproval, MarketplaceConfig } from "./config.js";
+import {
+  type Config,
+  type ConnectionApproval,
+  DEFAULT_AGENT_SEARCH_HOURLY_LIMIT,
+  type MarketplaceConfig,
+} from "./config.js";
 import { CONNECT_PATH, clientIdFor, resolveMarketplace } from "./connections/documents.js";
 import type { Keyring } from "./crypto/keyring.js";
 import type { Db } from "./db/client.js";
@@ -16,6 +21,7 @@ import {
 import type { PhotoStorage } from "./photos/storage.js";
 import { panelCookieNames } from "./routes/panel/context.js";
 import { panelRoutes } from "./routes/panel/index.js";
+import { agentRoutes } from "./routes/public/agents.js";
 import { connectionNoticeRoutes } from "./routes/public/connection-notices.js";
 import { connectionStatusRoutes } from "./routes/public/connection-status.js";
 import { connectionRoutes } from "./routes/public/connections.js";
@@ -83,7 +89,12 @@ export interface AppDependencies {
     Partial<
       Pick<
         Config,
-        "trustProxy" | "publicUrl" | "robotsDisallowAll" | "feedAllowPrivate" | "agentSearchEnabled"
+        | "trustProxy"
+        | "publicUrl"
+        | "robotsDisallowAll"
+        | "feedAllowPrivate"
+        | "agentSearchEnabled"
+        | "agentSearchHourlyLimit"
       >
     >;
   /** Confere se o banco responde (usado pelo /healthz). */
@@ -356,6 +367,16 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
       db: connections.db,
       ...(clock ? { now: clock } : {}),
     });
+    if (availability?.available && agentSearch) {
+      await app.register(agentRoutes, {
+        db: connections.db,
+        visibility,
+        publicUrl: connections.publicUrl,
+        serverName: availability.marketplace.name,
+        hourlyLimit: deps.config.agentSearchHourlyLimit ?? DEFAULT_AGENT_SEARCH_HOURLY_LIMIT,
+        ...(clock ? { now: clock } : {}),
+      });
+    }
   }
   let sitemap: Sitemap | null = null;
   if (connections && publicUrl) {

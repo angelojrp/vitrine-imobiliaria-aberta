@@ -64,7 +64,7 @@ project_structure:
     - "src/search/ — params.ts (#6): parâmetros da URL validados por TypeBox, cursor opaco e montagem da query string; query.ts (#6): consulta (filtros, texto, ordenação e keyset nos dois sentidos), sugestões por trigramas, lista de municípios e existência por município e tipo"
     - "src/routes/public/search.ts — GET /busca e GET /<uf>/<municipio>[/<tipo>] (#6)"
     - "src/seo/ — head.ts (#8): bloco de metadados do <head> (description, canônica, robots, Open Graph e JSON-LD escapado); sitemap.ts: consulta das páginas por município e tipo, cache em memória e índice acima de 50 mil URLs; robots.ts. As rotas /robots.txt, /sitemap.xml e /sitemap-N.xml ficam em src/routes/public/seo.ts"
-    - "src/agents/ — (planned: #88) servidor MCP e ferramenta search_offers (ADR-012)"
+    - "src/agents/ — (#88) busca por agentes de IA (ADR-012): contract.ts (a ferramenta search_offers, os schemas e as instruções do contrato 1.0, e a conferência dos argumentos), search.ts (filtros, cobertura, município ambíguo e a resposta campo a campo) e mcp.ts (JSON-RPC e as duas gerações do protocolo, sem HTTP); a rota POST /mcp, os limites e o log ficam em src/routes/public/agents.ts"
     - "src/housekeeping/ — index.ts (#4, #5): limpeza de hora em hora sob advisory lock (sessões, links, auditoria, retirada por site parado, marcadores, histórico de leituras e avisos de mudança)"
     - "templates/public/ — templates Liquid embutidos, sobrescrevíveis pelo tema (layout, home, not-found, error e partials/)"
     - "templates/panel/ — templates Liquid do painel (#4), nunca sobrescritos pelo tema; layout.liquid traz o menu lateral, e partials/ traz error, icon (ícones decorativos) e time (tempo relativo com a data de Brasília em title) (#62)"
@@ -107,8 +107,8 @@ config:
     TOMBSTONE_RETENTION_DAYS: "padrão 180; de 1 a 3650"
     READ_LOG_RETENTION_DAYS: "padrão 30; de 1 a 3650"
     AUDIT_RETENTION_DAYS: "padrão 365; de 1 a 3650"
-    AGENT_SEARCH_ENABLED: "true ou false (padrão); true declara agents.search no documento do cliente (#133) e abre POST /mcp (planned: #88) (ADR-012, item 1). Exige a conexão de sites disponível (política e termo no tema); sem ela, não tem efeito, e um aviso na inicialização diz o que falta"
-    AGENT_SEARCH_HOURLY_LIMIT: "(planned: #88) padrão 1200; de 60 a 100000 chamadas da ferramenta por hora, de todos os clientes somados (ADR-012, item 6)"
+    AGENT_SEARCH_ENABLED: "true ou false (padrão); true declara agents.search no documento do cliente (#133) e abre POST /mcp (#88) (ADR-012, item 1). Exige a conexão de sites disponível (política e termo no tema); sem ela, não tem efeito, e um aviso na inicialização diz o que falta"
+    AGENT_SEARCH_HOURLY_LIMIT: "(#88) padrão 1200; de 60 a 100000 chamadas da ferramenta por hora, de todos os clientes somados (ADR-012, item 6)"
     TRUST_PROXY: "padrão vazio; endereços IP ou faixas CIDR do proxy confiável, separados por vírgula (trustProxy do Fastify; os limites por IP de /conectar e de /mcp dependem dele)"
     AUTH_MODE: "local (padrão) ou oidc (ADR-007); até a #32, oidc impede a inicialização com mensagem própria"
     OIDC_ISSUER: "obrigatória com AUTH_MODE=oidc; https:// em produção"
@@ -372,17 +372,19 @@ visibility:
     - "Oferta não visível que ainda está ativa responde 404 na página da oferta; marcador responde 410 (ADR-003)."
 
 agent_visibility:
-  status: implemented # #133 (ADR-012, item 4): agentOfferCondition em src/offers/visibility.ts; a #88 é a primeira a consultá-la
+  status: implemented # #133 (ADR-012, item 4): agentOfferCondition em src/offers/visibility.ts; a #88 a usa na busca e acrescentou o formato da url
   module: src/offers/
   rule: >-
     Uma oferta pode ir a um agente de IA quando: vale visibleOfferCondition inteira E
     offers.share_with_agents E offers.confirmed_at >= agora - 24 h E a base_url do
-    site é https E a url do anúncio está na mesma origem da base_url.
+    site é https E a url do anúncio está na mesma origem da base_url E a url cabe no
+    schema da resposta (https:// em minúsculas, sem espaços, até 2.000 caracteres).
   rules:
     - "Uma única função, agentOfferCondition, construída sobre visibleOfferCondition e com os mesmos parâmetros, usada em todo caminho até um agente. Nenhuma rota escreve o filtro à mão. total conta só o que passa na regra inteira."
     - "Campo ausente, null ou diferente de true vale false. A marca nunca é deduzida de leituras anteriores nem de updatedAt, e é gravada com a busca ligada ou desligada."
     - "As 24 horas são fixas, do contrato: contam de confirmed_at, que a página do feed e a busca por ids gravam. FEED_READ_INTERVAL já fica abaixo disso (no máximo 6 h); test/config.test.ts confere."
     - "Mesma origem é mais estreito que a regra do feed_contract, que aceita a url com ou sem www.: a oferta fora da origem continua na página e não vai a agentes. Os sites http do modo local (ADR-010) também ficam fora."
+    - "(#88) O formato da url fica na regra, e não na montagem da resposta: o feed aceita HTTPS:// em maiúsculas, espaço e até 2.048 caracteres, e o contrato da busca não. A subconsulta da regra lê o payload uma vez só por oferta, porque a leitura dele é a parte cara da busca."
     - "Testes cobrem cada condição isolada, a oferta que continua na página e sai da busca por agentes, a mudança da marca pelo aviso e pela passada e o 401 (test/agent-offers.test.ts)."
 
 retention:
@@ -616,27 +618,29 @@ seo:
 # ─────────────────────────────────────────────────────────────────────────────
 
 agent_search:
-  status: planned # ADR-012: a #133 implementou a variável, a capacidade e a situação por site (agents_authorized), e a #134 os avisos ao corretor e o painel; falta a #88 (servidor e ferramenta)
+  status: implemented # ADR-012: a #133 trouxe a variável, a capacidade e a situação por site (agents_authorized); a #134, os avisos ao corretor e o painel; a #88, o servidor e a ferramenta (src/agents/ e src/routes/public/agents.ts)
   module: src/agents/
-  routes: "POST /mcp (GET e DELETE: 405); sem AGENT_SEARCH_ENABLED, ou sem a conexão de sites disponível, a rota não é registrada e responde 404"
+  routes: "POST /mcp (os demais métodos: 405, com Allow); sem AGENT_SEARCH_ENABLED, ou sem a conexão de sites disponível, a rota não é registrada e responde 404"
   contract: "Contrato da busca 1.0 da Imobiliária Aberta (variables.agentSearchContractRef do índice). O contrato prevalece sobre esta seção; aqui só fica o que ele deixa para o marketplace"
   rules:
     - "Declarar agents.search e servir /mcp andam juntos, pela mesma variável. Desligada, o documento do cliente, /conectar, o status e o painel não mudam."
     - "Avisos (#134): /conectar (connect.agentSearch, API do tema 1.9), a orientação no status (connections) e os trechos opcionais dos modelos em docs/modelos/."
     - "Painel (#134): está na busca o site com ao menos uma oferta que passa em agent_visibility (countAgentOffersBySite, src/offers/visibility.ts). Os demais mostram o motivo, nesta ordem: conexão que não está approved; sem https; agents_authorized false; sem leitura completa há mais de 24 h (ou SITE_STALE_AFTER, se menor); agents_authorized null; nenhuma oferta liberada e visível (agentSearchView, src/views/panel-sites.ts)."
-    - "Transporte Streamable HTTP sem sessão: cada resposta é um JSON só, sem SSE e sem Mcp-Session-Id. Versões 2026-07-28 (versão em _meta e nos cabeçalhos, server/discover) e 2025-11-25 e 2025-06-18 (initialize). Métodos: server/discover, initialize, ping, tools/list e tools/call; notificação responde 202."
+    - "Transporte Streamable HTTP sem sessão: cada resposta é um JSON só, sem SSE e sem Mcp-Session-Id. Versões 2026-07-28 (versão em _meta e nos cabeçalhos, server/discover) e 2025-11-25 e 2025-06-18 (initialize). Métodos: tools/list e tools/call nas duas gerações; server/discover só na 2026-07-28, e initialize e ping só nas anteriores; notificação responde 202, sem efeito."
+    - "A geração sai do pedido: com a versão em _meta, vale a 2026-07-28, e MCP-Protocol-Version, Mcp-Method e Mcp-Name precisam bater com o corpo (400, -32020); sem ela, MCP-Protocol-Version traz uma das anteriores, menos no initialize, que combina a versão. Versão desconhecida: 400, -32022, com a lista das atendidas. Método desconhecido: 404 na 2026-07-28 e 200 nas anteriores, sempre com -32601. Erro sem id conhecido sai sem o campo id. Na 2026-07-28, server/discover e tools/list podem ser guardados pelo cliente por 1 hora (ttlMs)."
     - "Código próprio, sem SDK, com TypeBox. Nenhum código da Imobiliária Aberta; só os arquivos publicados do contrato, em test/fixtures/marketplace-v1/."
-    - "A ferramenta search_offers e as instructions seguem tool-v1.json, com todos os filtros. Argumento fora do schema é recusado, sem conversão de tipos. O servidor informa o nome da vitrine e a versão do contrato, nunca a da instalação."
+    - "A ferramenta search_offers e as instructions seguem tool-v1.json, com todos os filtros. Argumento fora do schema é recusado, sem conversão de tipos: isError true, com um texto que diz o que cada filtro aceita e não repete o que veio. O servidor informa o nome da vitrine e a versão do contrato, nunca a da instalação."
     - "Público, sem login e sem chave. Origin presente e diferente de PUBLIC_URL: 403. Sem CORS. Cache-Control: no-store."
     - "Só o banco responde: nenhuma chamada a um site, sem cache nem índice próprio. Toda consulta parte de agent_visibility."
     - "Resposta montada campo a campo a partir do payload. site é a base_url da conexão; readAt é confirmed_at; photo é a cópia da vitrine em URL absoluta, na versão de 800 px ou na maior abaixo dela; valores em reais."
-    - "Ordem: published_at decrescente, com o id como desempate. Usa LIMIT e OFFSET do contrato, a única exceção à regra de search, porque para na 50ª oferta."
-    - "locality compara com location.city, neighborhood e reference do payload, sem acento nem maiúscula, com % e _ escapados; não usa título, descrição, search_vector nem search_terms, e não depende de SEARCH_TEXT_ENABLED. Nome exato de municípios em mais de uma UF, com ofertas que podem ir a agentes e sem state: needs_refinement com as UFs."
+    - "Ordem: published_at decrescente, com o id como desempate. Usa LIMIT e OFFSET do contrato, a única exceção à regra de search, porque para na 50ª oferta. A página depois do fim é results sem ofertas, com o total, e não empty."
+    - "locality compara com location.city, neighborhood e reference do payload, sem acento nem maiúscula, por strpos, em que % e _ são texto; não usa título, descrição, search_vector nem search_terms, e não depende de SEARCH_TEXT_ENABLED. Nome exato de municípios em mais de uma UF (name_key da tabela do IBGE), com ofertas que podem ir a agentes e sem state: needs_refinement com as UFs, sem olhar os outros filtros."
+    - "Sem coluna nem índice para a localidade. Medido com 50 mil ofertas, todas liberadas, e payload médio de 3,8 KB: cerca de 560 ms por localidade, 260 ms só por finalidade e 80 ms com tipo, finalidade e localidade, contra o prazo de 5 s; dez buscas juntas, 800 ms. O custo é ler o payload. Se uma vitrine passar muito disso, a localidade vira coluna, preenchida na gravação."
     - "Cobertura, só com conexões approved: partial quando uma que autorizou agentes, ou que ainda não se sabe, está sem leitura completa (last_success_at) há mais de 24 h ou nunca teve uma. A que não autorizou não conta. Conexão em outro estado não entra."
-    - "Falha do banco ou consulta acima de 5 s: unavailable com isError true, nunca empty. message é texto fixo da vitrine, sem nome de site, motivo, erro interno nem menção a ofertas escondidas."
-    - "Limites em memória: 120 pedidos por IP por minuto (@fastify/rate-limit) e AGENT_SEARCH_HOURLY_LIMIT chamadas de tools/call por hora no total; acima, 429 com Retry-After e erro JSON-RPC. O pedido recusado pelo limite do IP não gasta o total. Corpo até 16 KiB; acima, 413."
+    - "Falha do banco ou busca acima de 5 s (statement_timeout, mais um prazo no processo, que cobre a espera por uma conexão): unavailable com isError true, nunca empty. As consultas de uma busca correm numa transação REPEATABLE READ só de leitura, para total, ofertas e cobertura concordarem. message é texto fixo da vitrine, sem nome de site, motivo, erro interno nem menção a ofertas escondidas."
+    - "Limites em memória: 120 pedidos por IP por minuto, de qualquer método (@fastify/rate-limit), e AGENT_SEARCH_HOURLY_LIMIT chamadas de tools/call por hora no total; acima, 429 com Retry-After e erro JSON-RPC. O pedido recusado pelo limite do IP não gasta o total. Corpo até 16 KiB; acima, 413."
     - "Nada da consulta é gravado (logging). O _meta só é lido nos campos do protocolo: identificador de pessoa, de conversa e localização são ignorados, também para os limites."
-    - "Testes: a definição da ferramenta e as respostas em todos os estados passam nos schemas publicados, os casos de conformidade do guia do contrato são cobertos, e as duas gerações do protocolo respondem."
+    - "Testes: a definição da ferramenta e as respostas em todos os estados passam nos schemas publicados, os casos de conformidade do guia do contrato são cobertos, e as duas gerações do protocolo respondem (test/agent-search.test.ts)."
 
 rendering:
   status: planned # #3 implementou o motor Liquid público; a #9, o tema, os filtros e o teste que compara page e home com o catálogo; a #4, o motor do painel (src/views/panel-engine.ts)
@@ -674,7 +678,7 @@ logging:
   rules:
     - "pino em JSON no stdout; redige authorization, cookie, set-cookie, chaves do feed, connection_token, senha, código, token e as rotas /painel/ativar/:token e /conectar/retorno."
     - "Rotas públicas: método, padrão da rota, status e duração; sem IP do visitante e sem query string (ADR-003)."
-    - "(planned: #88) /mcp: além disso, o método do MCP, o status e a coverage da resposta e a quantidade de ofertas. Nunca os filtros, o corpo, o IP, o agente do navegador nem o _meta, em nenhum nível de log (ADR-012, item 7)."
+    - "(#88) /mcp: além disso, o método do MCP (só os conhecidos; os demais saem como outro), o status e a coverage da resposta e a quantidade de ofertas. Da busca que falhou, só o código do erro (SQLSTATE ou search_timeout), sem a mensagem do banco. Nunca os filtros, o corpo, o IP, o agente do navegador nem o _meta, em nenhum nível de log (ADR-012, item 7)."
     - "O serializador de err (src/logger.ts, no web, no worker e no cli) tira os parâmetros da consulta que falhou: o DrizzleQueryError os leva na mensagem, no stack e em params (hash de senha, segredo cifrado, hash de token). Ficam a consulta com os marcadores e a causa, com o SQLSTATE."
     - "Testes conferem que a chave do feed e o connection_token não aparecem em logs nem em respostas HTTP."
 

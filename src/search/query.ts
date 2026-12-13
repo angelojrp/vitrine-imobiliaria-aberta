@@ -28,7 +28,7 @@ const SUGGESTION_THRESHOLD = "0.5";
 type Json = Record<string, unknown> | unknown[] | null;
 
 /** Valor `jsonb` extraído por SQL: o driver o entrega como texto, então ele é lido aqui. */
-function jsonColumn(expression: SQL) {
+export function jsonColumn(expression: SQL) {
   return expression.mapWith((value: unknown): Json => {
     if (value === null || value === undefined) return null;
     if (typeof value === "string") {

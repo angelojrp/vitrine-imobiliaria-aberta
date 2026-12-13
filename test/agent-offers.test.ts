@@ -316,10 +316,26 @@ describe("site e regra das páginas", () => {
     const list = marked(site, [true, true, true]) as [FixtureOffer, FixtureOffer, FixtureOffer];
     // O www. passa na página, mas é outra origem; maiúsculas e a porta padrão são a mesma.
     list[0].url = `https://www.${host}/imoveis/1`;
-    list[1].url = `HTTPS://${host.toUpperCase()}:443/imoveis/2`;
+    list[1].url = `https://${host.toUpperCase()}:443/imoveis/2`;
     expect(await readOffers(site, list)).toMatchObject({ ok: true, counts: { rejected: 0 } });
     expect(await pageIds()).toEqual(ALL);
     expect(await agentIds()).toEqual([RENT, LAND]);
+  });
+
+  it("o endereço que o schema da resposta recusa fica fora, e a oferta continua na página", async () => {
+    const site = await connectSite(ctx, { approval: "auto" });
+    const list = marked(site, [true, true, true]) as [FixtureOffer, FixtureOffer, FixtureOffer];
+    // O feed aceita os três endereços; o contrato da busca, não.
+    list[0].url = `HTTPS://${new URL(site.origin).host}/imoveis/1`;
+    list[1].url = `${site.origin}/imoveis/dois\u00a0quartos`;
+    list[2].url = `${site.origin}/${"a".repeat(2000)}`;
+    expect(await readOffers(site, list)).toMatchObject({ ok: true, counts: { rejected: 0 } });
+    expect(await pageIds()).toEqual(ALL);
+    expect(await agentIds()).toEqual([]);
+
+    list[2].url = `${site.origin}/${"á".repeat(2000 - site.origin.length - 1)}`;
+    await readOffers(site, list);
+    expect(await agentIds()).toEqual([LAND]);
   });
 
   it.each([
