@@ -1412,7 +1412,12 @@ button:hover,
     margin-inline: calc(var(--space) * -1);
     padding-inline: var(--space);
     scroll-padding-inline: var(--space);
-    padding-bottom: 0.25rem;
+    padding-block: 0.375rem;
+  }
+
+  /* A faixa encosta nas bordas da tela: o anel de foco vai por dentro, para não ser cortado. */
+  .gallery-list:focus-visible {
+    outline-offset: -3px;
   }
 
   .gallery-list li {
