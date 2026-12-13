@@ -224,6 +224,8 @@ export const offers = pgTable(
     type: text("type").$type<PropertyType>().notNull(),
     purpose: text("purpose").$type<Purpose>().notNull(),
     priceCents: bigint("price_cents", { mode: "number" }),
+    // Quartos informados no feed, para o filtro da busca (#86); null quando não informados.
+    bedrooms: integer("bedrooms"),
     publishedAt: timestamp("published_at", { withTimezone: true }),
     availabilityCheckedAt: timestamp("availability_checked_at", { withTimezone: true }),
     sourceUpdatedAt: timestamp("source_updated_at", { withTimezone: true }),

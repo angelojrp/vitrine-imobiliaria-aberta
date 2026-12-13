@@ -221,6 +221,8 @@ export interface ValidOffer {
   purpose: Purpose;
   type: PropertyType;
   priceCents: number;
+  /** Quartos informados (limitados a MAX_BEDROOMS), ou null. */
+  bedrooms: number | null;
   title: string;
   description: string;
   neighborhood: string | null;
@@ -257,6 +259,13 @@ function hasInvalidText(value: unknown, depth = 0): boolean {
     }
   }
   return false;
+}
+
+/** O contrato não limita os quartos; acima disto a coluna guarda o próprio limite. */
+const MAX_BEDROOMS = 32_767;
+
+function bedroomsColumn(value: number | null | undefined): number | null {
+  return value === null || value === undefined ? null : Math.min(value, MAX_BEDROOMS);
 }
 
 function parseJson(body: Buffer | string): unknown {
@@ -471,7 +480,12 @@ export function checkFeedOffer(raw: unknown, options: OfferCheckOptions): OfferC
     url: string;
     purpose: Purpose;
     priceCents: number;
-    property: { type: PropertyType; title: string; description?: string | null };
+    property: {
+      type: PropertyType;
+      title: string;
+      description?: string | null;
+      bedrooms?: number | null;
+    };
     location: {
       cityCode?: number | null;
       city: string;
@@ -523,6 +537,7 @@ export function checkFeedOffer(raw: unknown, options: OfferCheckOptions): OfferC
       purpose: source.purpose,
       type: source.property.type,
       priceCents: source.priceCents,
+      bedrooms: bedroomsColumn(source.property.bedrooms),
       title: source.property.title,
       description: source.property.description ?? "",
       neighborhood: source.location.neighborhood ?? null,

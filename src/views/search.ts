@@ -35,7 +35,7 @@ import type { PhotoImageView } from "./photos.js";
  * Modelos de visão da busca (search.liquid) e do cartão de oferta (OfferCard), API do
  * tema 1.3 (ADR-006); a 1.4 acrescentou `activeFilters` e, no cartão, `type` e `purpose`
  * (#58), e `total`, `breadcrumbs` e `OfferCard.photoCount` (#61); a 1.5 trouxe as versões
- * das fotos copiadas (#80). O template nunca recebe linha do banco nem payload: o cartão traz
+ * das fotos copiadas (#80); a 1.8, o filtro de mínimo de quartos (#86). O template nunca recebe linha do banco nem payload: o cartão traz
  * só o que a lista mostra, e a localização respeita a precisão informada no feed.
  */
 
@@ -70,7 +70,7 @@ export interface SearchOption {
 
 /** Filtro ativo, mostrado como chip; `removeUrl` é a mesma busca sem esse filtro. */
 export interface ActiveFilter {
-  /** `q`, `city`, `type`, `purpose`, `priceMin` ou `priceMax`. */
+  /** `q`, `city`, `type`, `purpose`, `priceMin`, `priceMax` ou `bedroomsMin`. */
   key: string;
   label: string;
   removeUrl: string;
@@ -86,6 +86,8 @@ export interface SearchView {
     /** Preço mínimo e máximo em reais inteiros, ou null. */
     priceMin: number | null;
     priceMax: number | null;
+    /** Mínimo de quartos, ou null. */
+    bedroomsMin: number | null;
     q: string | null;
     /** Ordenação na URL (`recentes`, `menor-preco`, `maior-preco` ou `relevancia`). */
     sort: string;
@@ -94,6 +96,8 @@ export interface SearchView {
     cities: { code: number; name: string; state: string; selected: boolean }[];
     types: SearchOption[];
     purposes: SearchOption[];
+    /** Mínimos de quartos (`1` a `5` e o da URL, se for outro). */
+    bedrooms: SearchOption[];
     sorts: SearchOption[];
   };
   /** Filtros ativos, na ordem do formulário; vazio quando a busca não tem filtro. */
@@ -119,6 +123,11 @@ const PURPOSE_PHRASES: Readonly<Record<Purpose, string>> = {
   sale: "à venda",
   rent: "para alugar",
 };
+
+/** Mínimos de quartos oferecidos no formulário. */
+const BEDROOM_CHOICES = [1, 2, 3, 4, 5];
+
+const bedroomsLabel = (min: number) => (min === 1 ? "1 quarto ou mais" : `${min} ou mais quartos`);
 
 const SORT_LABELS: Readonly<Record<SortKey, string>> = {
   relevance: "Mais relevantes",
@@ -258,6 +267,13 @@ function buildActiveFilters(input: SearchInput): ActiveFilter[] {
       removeUrl: removeUrl({ priceMaxCents: null }, false),
     });
   }
+  if (criteria.bedroomsMin !== null) {
+    filters.push({
+      key: "bedroomsMin",
+      label: bedroomsLabel(criteria.bedroomsMin),
+      removeUrl: removeUrl({ bedroomsMin: null }, false),
+    });
+  }
   return filters;
 }
 
@@ -283,6 +299,12 @@ function buildSearchBreadcrumbs(input: SearchInput): BreadcrumbView[] {
 
 export function buildSearchView(input: SearchInput): SearchView {
   const { criteria } = input;
+  const { bedroomsMin } = criteria;
+  // Um mínimo fora da lista, vindo da URL, vira opção: reenviar o formulário não o perde.
+  const bedroomChoices =
+    bedroomsMin === null || BEDROOM_CHOICES.includes(bedroomsMin)
+      ? BEDROOM_CHOICES
+      : [...BEDROOM_CHOICES, bedroomsMin].sort((a, b) => a - b);
   const results = buildOfferCards(input.results);
   const sorts: SortKey[] = criteria.q
     ? ["relevance", "recent", "price_asc", "price_desc"]
@@ -299,6 +321,7 @@ export function buildSearchView(input: SearchInput): SearchView {
       purpose: criteria.purpose ? purposeSlug(criteria.purpose) : null,
       priceMin: criteria.priceMinCents === null ? null : Math.floor(criteria.priceMinCents / 100),
       priceMax: criteria.priceMaxCents === null ? null : Math.floor(criteria.priceMaxCents / 100),
+      bedroomsMin,
       q: criteria.q,
       sort: sortSlug(input.sort),
     },
@@ -314,6 +337,9 @@ export function buildSearchView(input: SearchInput): SearchView {
       ),
       purposes: Object.entries(PURPOSE_SLUGS).map(([slug, purpose]) =>
         option(slug, purpose === "sale" ? "Venda" : "Aluguel", criteria.purpose === purpose),
+      ),
+      bedrooms: bedroomChoices.map((min) =>
+        option(String(min), bedroomsLabel(min), bedroomsMin === min),
       ),
       // A ordem padrão (relevância com texto, recentes sem) vai com valor vazio: o
       // formulário sempre envia o select, e quem digita um texto numa página sem

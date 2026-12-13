@@ -52,6 +52,8 @@ export interface SearchCriteria {
   purpose: Purpose | null;
   priceMinCents: number | null;
   priceMaxCents: number | null;
+  /** Mínimo de quartos; oferta sem quartos informados fica fora (#86). */
+  bedroomsMin: number | null;
   /** Texto livre já limpo; sempre null com a busca textual desligada. */
   q: string | null;
 }
@@ -82,6 +84,8 @@ const QuerySchema = Type.Object({
   finalidade: Type.String({ pattern: "^[a-z]{1,16}$" }),
   preco_min: Type.String({ pattern: "^[0-9]{1,9}$" }),
   preco_max: Type.String({ pattern: "^[0-9]{1,9}$" }),
+  // De 1 a 100 (o teto do contrato da busca por agentes); zero não filtra nada.
+  quartos_min: Type.String({ pattern: "^([1-9][0-9]?|100)$" }),
   ordem: Type.String({ pattern: "^[a-z-]{1,16}$" }),
   apos: Type.String({ pattern: "^[A-Za-z0-9_-]{1,400}$" }),
 });
@@ -117,6 +121,7 @@ export function parseSearchRequest(
   const municipio = field(raw, "municipio");
   const min = field(raw, "preco_min");
   const max = field(raw, "preco_max");
+  const bedrooms = field(raw, "quartos_min");
   return {
     criteria: {
       cityCode: municipio === null ? null : Number(municipio),
@@ -125,6 +130,7 @@ export function parseSearchRequest(
       // O visitante informa reais inteiros; o banco guarda centavos.
       priceMinCents: min === null ? null : Number(min) * 100,
       priceMaxCents: max === null ? null : Number(max) * 100,
+      bedroomsMin: bedrooms === null ? null : Number(bedrooms),
       q: q === null ? null : cleanText(q),
     },
     sort: ordem === null ? null : lookup(SORT_SLUGS, ordem),
@@ -213,6 +219,7 @@ export function searchQuery(
   if (criteria.priceMaxCents !== null) {
     params.set("preco_max", String(Math.floor(criteria.priceMaxCents / 100)));
   }
+  if (criteria.bedroomsMin !== null) params.set("quartos_min", String(criteria.bedroomsMin));
   if (options.sort) params.set("ordem", sortSlug(options.sort));
   if (options.cursor) params.set("apos", options.cursor);
   return params.toString();

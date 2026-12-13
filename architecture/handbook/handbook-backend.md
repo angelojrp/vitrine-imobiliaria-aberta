@@ -358,7 +358,7 @@ Num teste que só precisa da oferta no ar, chame `markPhotosCopied` (`test/helpe
 ### Busca (`src/search/`, #6)
 
 1. A rota lê a query com `parseSearchRequest` (valor inválido some, sem erro) e escolhe a ordenação: relevância com texto, senão atualização. No formulário, a ordem padrão vai com valor vazio, para um texto digitado numa página sem texto cair na relevância.
-2. `searchOffers` monta a consulta a partir de `visibleOfferCondition` e acrescenta os filtros, o texto e o cursor (keyset em linha, `(chave, id) < (…)`). Para ir à página anterior ele inverte a comparação e a ordem e vira as linhas de volta.
+2. `searchOffers` monta a consulta a partir de `visibleOfferCondition` e acrescenta os filtros (inclusive o mínimo de quartos, pela coluna `bedrooms`, que deixa de fora a oferta sem a informação, #86), o texto e o cursor (keyset em linha, `(chave, id) < (…)`). Para ir à página anterior ele inverte a comparação e a ordem e vira as linhas de volta.
 3. O cartão é montado de colunas extraídas do payload no banco (`jsonb_build_object` e `->`), nunca do payload inteiro.
 4. Sem resultado na primeira página, `suggestOffers` busca por trigramas, com os mesmos filtros e a mesma visibilidade.
 5. Uma ordenação nova entra em `sortSpec` (`src/search/query.ts`) com o formato do cursor em `KEY_SHAPES` (`src/search/params.ts`) e um teste de ida e volta em `test/search.test.ts`.
