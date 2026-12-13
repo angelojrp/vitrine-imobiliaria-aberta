@@ -68,7 +68,7 @@ O comando imprime um link de ativação de uso único, válido por 24 horas. Abr
 
 - Os testes ficam em `test/` e usam o Vitest. As rotas são testadas com `fastify.inject()` sobre `buildApp()`.
 - O banco de testes é o serviço `db-test`, separado do banco de desenvolvimento e sem volume: cada arquivo de teste que usa o banco apaga o schema e aplica as migrações do zero.
-- A cobertura mínima é de 70% no geral e de 90% nos módulos de cifragem, SSRF, leitura do feed, autenticação e autorização. O CI falha abaixo disso.
+- A cobertura mínima é de 70% no geral e de 90% nos módulos de cifragem, SSRF, leitura do feed, cópia das fotos, autenticação e autorização. O CI falha abaixo disso.
 - Use dados fictícios: domínios `example.com` ou `.test`, nomes e telefones inventados.
 
 ## Banco e migrações

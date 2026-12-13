@@ -111,6 +111,7 @@ async function lookUp(
       advertiser: envelope.advertiser,
       checked,
       now,
+      maxPhotosPerOffer: deps.maxPhotosPerOffer,
       requestedIds,
       ...(passStart ? { passStart } : {}),
       onStored: async (tx) => {

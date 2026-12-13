@@ -144,7 +144,7 @@ export function successMessage(
     : `O site ${host} foi conectado à vitrine.`;
   const nextStep =
     status === "approved"
-      ? "As ofertas do seu site aparecem na vitrine depois da primeira leitura, que começa em instantes."
+      ? "As ofertas do seu site aparecem na vitrine depois da primeira leitura, que começa em instantes, e da cópia das fotos."
       : status === "suspended"
         ? "A exibição das ofertas continua suspensa pelo operador da vitrine. Acompanhe o status no painel do seu site."
         : "O operador da vitrine vai analisar a conexão antes de as ofertas aparecerem. A vitrine já lê as ofertas do seu site para a análise. Acompanhe o status no painel do seu site.";

@@ -6,6 +6,7 @@ import {
   type ReadResult,
   serveClaimed,
 } from "../feed/read.js";
+import { type ClaimPool, createClaimPool } from "./pool.js";
 
 /**
  * Fila de leitura dos feeds no worker (ADR-001, item 4; #5). A fila é a própria tabela
@@ -37,83 +38,34 @@ export interface FeedQueueOptions {
   onRead?: (claim: Claim, result: ReadResult | NoticesResult | { error: unknown }) => void;
 }
 
-export interface FeedQueue {
-  /** Reivindica conexões vencidas até completar o pool e dispara as leituras. */
-  fill: () => Promise<void>;
-  /** Leituras em andamento. */
-  inFlight: () => number;
-  /** Espera as leituras em andamento e as que elas puxarem, até a fila esvaziar. */
-  idle: () => Promise<void>;
-  /** Para de reivindicar, avisa as leituras em andamento e espera cada uma parar. */
-  stop: () => Promise<void>;
-}
+/** `fill` é a tarefa do ciclo do worker; `stop` avisa as leituras em andamento e as espera. */
+export type FeedQueue = ClaimPool;
 
 export function createFeedQueue(options: FeedQueueOptions): FeedQueue {
-  const { concurrency, log } = options;
+  const { log } = options;
   const shutdown = new AbortController();
   const deps: FeedReadDependencies = { ...options.deps, signal: shutdown.signal };
-  const running = new Set<Promise<void>>();
-  let stopping = false;
-  let filling: Promise<void> | null = null;
-  let again = false;
-
-  const start = (claim: Claim) => {
-    const reading: Promise<void> = serveClaimed(deps, claim)
-      .then(
-        (result) => options.onRead?.(claim, result),
-        (err: unknown) => {
-          // A concessão vence sozinha e o site volta para a fila.
-          log.error({ err, siteId: claim.id }, "falha inesperada na leitura do feed");
-          options.onRead?.(claim, { error: err });
-        },
-      )
-      .finally(() => {
-        running.delete(reading);
-        if (!stopping) {
-          fill().catch((err: unknown) => {
-            log.error({ err }, "falha ao reivindicar sites da fila");
-          });
-        }
-      });
-    running.add(reading);
-  };
-
-  const fillOnce = async () => {
-    do {
-      again = false;
-      const free = concurrency - running.size;
-      if (stopping || free <= 0) return;
-      const claims = await claimDueSites(deps, free);
-      for (const claim of claims) start(claim);
-    } while (again);
-  };
-
-  /** Uma reivindicação por vez; um pedido no meio dela vira mais uma volta. */
-  const fill = (): Promise<void> => {
-    if (filling) {
-      again = true;
-      return filling;
-    }
-    filling = fillOnce().finally(() => {
-      filling = null;
-    });
-    return filling;
-  };
-
-  const idle = async () => {
-    while (filling || running.size > 0) {
-      await Promise.allSettled([filling, ...running]);
-    }
-  };
-
+  const pool = createClaimPool<Claim>({
+    concurrency: options.concurrency,
+    claim: (free) => claimDueSites(deps, free),
+    serve: async (claim) => {
+      try {
+        const result = await serveClaimed(deps, claim);
+        options.onRead?.(claim, result);
+      } catch (err) {
+        // A concessão vence sozinha e o site volta para a fila.
+        log.error({ err, siteId: claim.id }, "falha inesperada na leitura do feed");
+        options.onRead?.(claim, { error: err });
+      }
+      return true;
+    },
+    onClaimError: (err) => log.error({ err }, "falha ao reivindicar sites da fila"),
+  });
   return {
-    fill,
-    inFlight: () => running.size,
-    idle,
+    ...pool,
     stop: async () => {
-      stopping = true;
       shutdown.abort();
-      await idle();
+      await pool.stop();
     },
   };
 }

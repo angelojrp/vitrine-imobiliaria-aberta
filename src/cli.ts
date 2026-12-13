@@ -144,6 +144,7 @@ async function readSiteCommand(target: string | undefined): Promise<number> {
         safeFetch: createSafeFetch({ allowPrivate: config.feedAllowPrivate }),
         limits: config.feed,
         readIntervalMs: config.queue.readIntervalMs,
+        maxPhotosPerOffer: config.photos.maxPerOffer,
         localMode: config.feedAllowPrivate,
         log,
       },

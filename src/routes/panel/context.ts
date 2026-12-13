@@ -1,7 +1,7 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type { Liquid } from "liquidjs";
 import type { LoadedSession } from "../../auth/sessions.js";
-import type { ConnectionApproval } from "../../config.js";
+import type { ConnectionApproval, PhotosConfig } from "../../config.js";
 import type { Keyring } from "../../crypto/keyring.js";
 import type { Db } from "../../db/client.js";
 import type { Csrf } from "../../security/csrf.js";
@@ -26,6 +26,8 @@ export interface PanelContext {
   siteStaleAfterMs: number;
   /** AVAILABILITY_MAX_AGE: a regra de visibilidade do contador "ofertas na vitrine". */
   availabilityMaxAgeMs: number;
+  /** Pasta e limite das fotos, para o aviso de espaço (ADR-011); null o desliga. */
+  photos: Pick<PhotosConfig, "dir" | "maxBytes"> | null;
   /** Revogação na instalação ao recusar ou encerrar; null deixa para o worker. */
   revocation: RevocationDependencies | null;
 }

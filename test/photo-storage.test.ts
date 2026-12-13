@@ -20,6 +20,7 @@ import {
   PhotoStorageError,
   photoFileName,
   type StoredFile,
+  storageProblem,
 } from "../src/photos/storage.js";
 
 let root: string;
@@ -163,5 +164,21 @@ describe("armazenamento das fotos em disco", () => {
     await expect(storage.write(NAME, CONTENT)).rejects.toThrow();
     expect(await readdir(path.join(root, "ab"))).toEqual([NAME]);
     expect(await storage.open(NAME)).toBeNull();
+  });
+});
+
+describe("pasta das fotos no início do worker", () => {
+  it("aceita a pasta em que dá para gravar, sem deixar nada nela", async () => {
+    expect(await storageProblem(root)).toBeNull();
+    expect(await readdir(root)).toEqual([]);
+  });
+
+  it("diz o que falta: pasta que não existe, que não é pasta ou sem permissão", async () => {
+    expect(await storageProblem(path.join(root, "nada"))).toContain("a pasta não existe");
+    await writeFile(path.join(root, "arquivo"), "");
+    expect(await storageProblem(path.join(root, "arquivo"))).toContain("não é uma pasta");
+    const locked = path.join(root, "fechada");
+    await mkdir(locked, { mode: 0o500 });
+    expect(await storageProblem(locked)).toContain("sem permissão de escrita");
   });
 });

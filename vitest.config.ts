@@ -1,7 +1,7 @@
 import { defineConfig } from "vitest/config";
 
 // Metas de cobertura (#3): 70% no geral e 90% nos módulos sensíveis
-// (cifragem, SSRF, leitura do feed, autenticação e autorização), à medida que existirem.
+// (cifragem, SSRF, leitura do feed, cópia das fotos, autenticação e autorização), à medida que existirem.
 const SENSITIVE = { lines: 90, functions: 90, statements: 90, branches: 85 };
 
 export default defineConfig({
@@ -29,6 +29,7 @@ export default defineConfig({
         "src/auth/**": SENSITIVE,
         "src/authz/**": SENSITIVE,
         "src/sites/**": SENSITIVE,
+        "src/photos/**": SENSITIVE,
       },
     },
   },

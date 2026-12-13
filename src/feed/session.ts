@@ -35,6 +35,8 @@ export interface FeedReadDependencies {
   limits: FeedLimits;
   /** Intervalo entre leituras completas de cada site (FEED_READ_INTERVAL). */
   readIntervalMs: number;
+  /** Fotos copiadas por oferta (PHOTOS_MAX_PER_OFFER, ADR-011). */
+  maxPhotosPerOffer: number;
   /** Modo local (FEED_ALLOW_PRIVATE): aceita sites locais por `http:` (ADR-010). */
   localMode?: boolean;
   log: Pick<Logger, "info" | "warn">;

@@ -11,6 +11,7 @@ import { visibleOffers } from "../src/offers/visibility.js";
 import { changeStatus, deleteSite } from "../src/sites/moderation.js";
 import { resetTestDatabase } from "./helpers/db.js";
 import { anyFeedPage, type FixtureFeed, feedFixture, mockFeed } from "./helpers/feed.js";
+import { markPhotosCopied } from "./helpers/photos.js";
 import {
   connectSite,
   type SitesTestContext,
@@ -53,6 +54,7 @@ function deps(overrides: Partial<FeedReadDependencies> = {}): FeedReadDependenci
     safeFetch: ctx.safeFetch,
     limits: LIMITS,
     readIntervalMs: 30 * 60_000,
+    maxPhotosPerOffer: 20,
     log: { info: push("info"), warn: push("warn") } as FeedReadDependencies["log"],
     now: ctx.clock.now,
     ...overrides,
@@ -82,7 +84,9 @@ async function offerRows(siteId: string) {
     .orderBy(asc(offers.offerId));
 }
 
+/** Ofertas no ar, com as fotos dadas por copiadas: a cópia tem os próprios testes. */
 async function visibleIds(): Promise<string[]> {
+  await markPhotosCopied(ctx.database.db);
   const rows = await visibleOffers(ctx.database.db, undefined, { now: ctx.clock.now() });
   return rows.map((row) => row.offerId).sort();
 }
@@ -357,16 +361,7 @@ describe("gravação das ofertas", () => {
   });
 });
 
-describe("estado da cópia das fotos (ADR-011)", () => {
-  const readyAt = new Date("2026-12-10T12:00:00.000Z");
-
-  async function markReady(siteId: string) {
-    await ctx.database.db
-      .update(offers)
-      .set({ photosReadyAt: readyAt })
-      .where(eq(offers.siteId, siteId));
-  }
-
+describe("tabela offer_photos (ADR-011)", () => {
   function photoRow(siteId: string, offerId: string | null) {
     return {
       id: randomUUID(),
@@ -378,45 +373,17 @@ describe("estado da cópia das fotos (ADR-011)", () => {
     };
   }
 
-  it("a gravação do feed não muda photos_ready_at, e o marcador o limpa", async () => {
-    const site = await connectSite(ctx);
-    await read(site, feedFor(site));
-    expect((await offerRows(site.id)).map((r) => r.photosReadyAt)).toEqual([null, null, null]);
-    await markReady(site.id);
-
-    ctx.clock.advance(60_000);
-    const changed = feedFor(site);
-    (changed.offers[0] as { priceCents: number }).priceCents = 1;
-    changed.offers = changed.offers.filter((o) => o.id !== LAND);
-    const { result } = await read(site, changed);
-    expect(result).toMatchObject({ ok: true, counts: { updated: 1, unchanged: 1, removed: 1 } });
-    expect((await offerRows(site.id)).map((r) => r.photosReadyAt)).toEqual([
-      readyAt,
-      readyAt,
-      null,
-    ]);
-  });
-
   it("remover o site solta as fotos da oferta, sem apagar a linha", async () => {
+    const db = ctx.database.db;
+    await db.delete(offerPhotos);
     const site = await connectSite(ctx);
     await read(site, feedFor(site));
-    const [sale] = await offerRows(site.id);
-    const row = photoRow(site.id, sale?.id ?? null);
-    await ctx.database.db.insert(offerPhotos).values(row);
+    const [before] = await db.select().from(offerPhotos);
+    expect(before?.offerId).not.toBeNull();
 
-    await ctx.database.db.delete(siteConnections).where(eq(siteConnections.id, site.id));
-    expect(await ctx.database.db.select().from(offerPhotos)).toEqual([
-      {
-        ...row,
-        offerId: null,
-        attempts: 0,
-        files: [],
-        nextAttemptAt: null,
-        lastError: null,
-        copiedAt: null,
-      },
-    ]);
-    await ctx.database.db.delete(offerPhotos);
+    await db.delete(siteConnections).where(eq(siteConnections.id, site.id));
+    expect(await db.select().from(offerPhotos)).toEqual([{ ...before, offerId: null }]);
+    await db.delete(offerPhotos);
   });
 
   it("uma foto por endereço em cada oferta; situação e hash fora do formato são recusados", async () => {
@@ -569,6 +536,7 @@ describe("estado da conexão", () => {
         advertiser: { name: "Outro nome", url: site.origin },
         checked,
         now,
+        maxPhotosPerOffer: 20,
       });
       const end = await finishPass(ctx.database.db, {
         lease: held,
@@ -629,6 +597,7 @@ describe("estado da conexão", () => {
       checked,
       now,
       passStart: start,
+      maxPhotosPerOffer: 20,
     };
     const end = { passStart: start, now, nextReadAt: now, result: "ok", warning: null } as const;
     const stale = { siteId: site.id, keyVersion: 1, leaseUntil: mine };

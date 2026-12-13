@@ -1,0 +1,855 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { asc, eq } from "drizzle-orm";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { accounts, auditLog, offerPhotos, offers, siteConnections } from "../src/db/schema.js";
+import { readSite } from "../src/feed/read.js";
+import { SafeFetchError } from "../src/net/safe-fetch.js";
+import { visibleOffers } from "../src/offers/visibility.js";
+import { deleteReleasedPhotos } from "../src/photos/cleanup.js";
+import {
+  claimPhotoSites,
+  copySitePhotos,
+  MAX_PHOTO_ATTEMPTS,
+  type PhotoCopyDependencies,
+} from "../src/photos/copy.js";
+import { PHOTO_MAX_BYTES } from "../src/photos/download.js";
+import { photoSpaceWarning, sitePhotoSummary } from "../src/photos/report.js";
+import { createPhotoSpace, MIN_FREE_BYTES, storedPhotoBytes } from "../src/photos/space.js";
+import { queueStoredOffers } from "../src/photos/state.js";
+import { createDiskStorage, type PhotoStorage } from "../src/photos/storage.js";
+import { createPhotoQueue } from "../src/queue/photo-queue.js";
+import { changeStatus, deleteSite } from "../src/sites/moderation.js";
+import { resetTestDatabase } from "./helpers/db.js";
+import { type FixtureOffer, feedFixture, feedPage, mockFeed } from "./helpers/feed.js";
+import { activeAccount } from "./helpers/panel-app.js";
+import { feedPhoto, jpeg, mockPhotos, type PhotoReply } from "./helpers/photos.js";
+import {
+  connectSite,
+  type SitesTestContext,
+  sitesApp,
+  type TestSite,
+} from "./helpers/sites-app.js";
+
+const MINUTE = 60_000;
+const CLI = { kind: "cli" } as const;
+
+let databaseUrl: string;
+let ctx: SitesTestContext;
+let dir: string;
+let storage: PhotoStorage;
+let logs: { level: string; data: Record<string, unknown>; msg: string }[];
+
+beforeAll(async () => {
+  databaseUrl = await resetTestDatabase();
+});
+
+beforeEach(async () => {
+  ctx = await sitesApp(databaseUrl);
+  dir = await mkdtemp(path.join(tmpdir(), "vitrine-fotos-"));
+  storage = createDiskStorage(dir);
+  logs = [];
+  const { db } = ctx.database;
+  await db.delete(auditLog);
+  await db.delete(accounts);
+  await db.delete(siteConnections);
+  await db.delete(offerPhotos);
+});
+
+afterEach(async () => {
+  await ctx.close();
+  await rm(dir, { recursive: true, force: true });
+});
+
+const push = (level: string) => (data: object, msg: string) => {
+  logs.push({ level, data: data as Record<string, unknown>, msg });
+};
+const log = { info: push("info"), warn: push("warn"), error: push("error") };
+
+function deps(overrides: Partial<PhotoCopyDependencies> = {}): PhotoCopyDependencies {
+  return {
+    db: ctx.database.db,
+    safeFetch: ctx.safeFetch,
+    storage,
+    space: { check: async () => null, added: () => {} },
+    log,
+    now: ctx.clock.now,
+    ...overrides,
+  };
+}
+
+/** Um ciclo da fila: reivindica e espera os turnos terminarem. */
+async function copyAll(overrides: Partial<PhotoCopyDependencies> = {}) {
+  const queue = createPhotoQueue({ deps: deps(overrides) });
+  await queue.fill();
+  await queue.idle();
+}
+
+/** Uma oferta do feed fictício com estas fotos (nomes), na ordem. */
+function offerWith(site: TestSite, names: string[], index = 0): FixtureOffer {
+  const offer = feedFixture(site.origin).offers[index] as FixtureOffer;
+  return { ...offer, photos: names.map((name, i) => feedPhoto(site.origin, name, i + 1)) };
+}
+
+async function read(site: TestSite, list: FixtureOffer[], maxPhotosPerOffer = 20) {
+  mockFeed(ctx.agent, site.origin, { body: feedPage(site.origin, list, null) });
+  const result = await readSite(
+    {
+      db: ctx.database.db,
+      keyring: ctx.keyring,
+      safeFetch: ctx.safeFetch,
+      limits: { timeoutMs: 5000, maxResponseBytes: 5 * 1024 * 1024, maxOfferBytes: 256 * 1024 },
+      readIntervalMs: 30 * MINUTE,
+      maxPhotosPerOffer,
+      log: { info: () => {}, warn: () => {} } as never,
+      now: ctx.clock.now,
+    },
+    site.id,
+  );
+  expect(result.ok).toBe(true);
+}
+
+const approvedSite = () => connectSite(ctx, { approval: "auto" });
+
+const act = (site: TestSite, action: Parameters<typeof changeStatus>[3]) =>
+  changeStatus(ctx.database.db, CLI, site.id, action, undefined, ctx.clock.now());
+
+async function visible(): Promise<string[]> {
+  const rows = await visibleOffers(ctx.database.db, undefined, { now: ctx.clock.now() });
+  return rows.map((row) => row.offerId);
+}
+
+/** As fotos do banco, na ordem da galeria. */
+const photoRows = () =>
+  ctx.database.db
+    .select()
+    .from(offerPhotos)
+    .orderBy(asc(offerPhotos.position), asc(offerPhotos.id));
+
+async function files(): Promise<string[]> {
+  const names: string[] = [];
+  for await (const { name } of storage.list()) names.push(name);
+  return names.sort();
+}
+
+async function siteRow(site: TestSite) {
+  const [row] = await ctx.database.db
+    .select()
+    .from(siteConnections)
+    .where(eq(siteConnections.id, site.id));
+  return row as NonNullable<typeof row>;
+}
+
+/** Uma resposta que só sai quando o teste deixa, e o aviso de que o pedido chegou. */
+function gate() {
+  let open = () => {};
+  let arrive = () => {};
+  const opened = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  const arrived = new Promise<void>((resolve) => {
+    arrive = resolve;
+  });
+  return {
+    open,
+    arrived,
+    reply: async () => {
+      arrive();
+      await opened;
+      return undefined;
+    },
+  };
+}
+
+describe("estreia", () => {
+  it("a oferta só aparece depois de todas as fotos, e o pedido não leva a chave do feed", async () => {
+    const site = await approvedSite();
+    const requests = mockPhotos(ctx.agent, site.origin);
+    const offer = offerWith(site, ["a", "b"]);
+    await read(site, [offer]);
+    expect(await visible()).toEqual([]);
+    expect((await photoRows()).map((r) => r.status)).toEqual(["pending", "pending"]);
+
+    await copyAll();
+    expect(await visible()).toEqual([offer.id]);
+    const rows = await photoRows();
+    expect(rows.map((r) => [r.status, r.files.map((f) => f.width), r.attempts])).toEqual([
+      ["copied", [480, 800, 1200], 0],
+      ["copied", [480, 800], 0],
+    ]);
+    expect(await files()).toEqual(
+      rows.flatMap((r) => r.files.map((f) => `${r.id}-${f.width}.jpg`)).sort(),
+    );
+    expect(await storedPhotoBytes(ctx.database.db)).toBe(5 * jpeg(480, 320).length);
+
+    expect(requests.map((r) => r.path).sort()).toEqual(
+      ["a-1200", "a-480", "a-800", "b-480", "b-800"].map((name) => `/fotos/${name}.jpg`),
+    );
+    for (const { headers } of requests) {
+      const names = Object.keys(headers).map((name) => name.toLowerCase());
+      expect(names).not.toContain("authorization");
+      expect(JSON.stringify(headers)).not.toContain(site.key);
+    }
+    // O site fica livre para o próximo turno.
+    expect((await siteRow(site)).photosLeaseUntil).toEqual(ctx.clock.now());
+  });
+
+  it("sem foto com versão reduzida, aparece na gravação", async () => {
+    const site = await approvedSite();
+    const [sale, rent] = feedFixture(site.origin).offers as [FixtureOffer, FixtureOffer];
+    const old = { ...sale, photos: [{ ...feedPhoto(site.origin, "a", 1), variants: undefined }] };
+    await read(site, [old, { ...rent, photos: [] }]);
+    expect((await visible()).sort()).toEqual([sale.id, rent.id].sort());
+    expect(await photoRows()).toEqual([]);
+  });
+
+  it("um site pendente ou suspenso não é copiado; ao aprovar, a cópia começa", async () => {
+    const site = await connectSite(ctx);
+    const requests = mockPhotos(ctx.agent, site.origin);
+    const offer = offerWith(site, ["a"]);
+    await read(site, [offer]);
+    await copyAll();
+    await act(site, "approve");
+    await act(site, "suspend");
+    await copyAll();
+    expect(requests).toEqual([]);
+
+    await act(site, "reactivate");
+    await copyAll();
+    expect(await visible()).toEqual([offer.id]);
+  });
+
+  it("as ofertas gravadas antes desta versão entram na fila a partir do payload", async () => {
+    const site = await approvedSite();
+    mockPhotos(ctx.agent, site.origin);
+    const withPhotos = offerWith(site, ["a"]);
+    const without = { ...offerWith(site, [], 1) };
+    await read(site, [withPhotos, without]);
+    // Como a versão anterior deixou: sem fotos registradas e sem nada pronto.
+    const { db } = ctx.database;
+    await db.delete(offerPhotos);
+    await db.update(offers).set({ photosReadyAt: null, photosSettled: false });
+    expect(await visible()).toEqual([]);
+
+    expect(await queueStoredOffers(db, 20, ctx.clock.now())).toBe(2);
+    expect(await visible()).toEqual([without.id]);
+    await copyAll();
+    expect((await visible()).sort()).toEqual([withPhotos.id, without.id].sort());
+    expect(await queueStoredOffers(db, 20, ctx.clock.now())).toBe(0);
+  });
+});
+
+describe("oferta já publicada", () => {
+  async function published(names: string[]) {
+    const site = await approvedSite();
+    const requests = mockPhotos(ctx.agent, site.origin);
+    await read(site, [offerWith(site, names)]);
+    await copyAll();
+    expect(await visible()).toHaveLength(1);
+    requests.length = 0;
+    ctx.clock.advance(MINUTE);
+    return { site, requests };
+  }
+
+  it("mudar o preço não esconde a oferta nem baixa nada de novo", async () => {
+    const { site, requests } = await published(["a", "b"]);
+    const before = await photoRows();
+    await read(site, [{ ...offerWith(site, ["a", "b"]), priceCents: 1 }]);
+    expect(await visible()).toHaveLength(1);
+    await copyAll();
+    expect(requests).toEqual([]);
+    expect(await photoRows()).toEqual(before);
+  });
+
+  it("ganhar foto não a esconde; perder foto a solta na hora e apaga o arquivo depois", async () => {
+    const { site, requests } = await published(["a"]);
+    await read(site, [offerWith(site, ["a", "b"])]);
+    expect(await visible()).toHaveLength(1);
+    await copyAll();
+    expect(requests.map((r) => r.path).sort()).toEqual(["/fotos/b-480.jpg", "/fotos/b-800.jpg"]);
+
+    ctx.clock.advance(MINUTE);
+    await read(site, [offerWith(site, ["a"])]);
+    expect(await visible()).toHaveLength(1);
+    expect((await photoRows()).filter((r) => r.offerId === null)).toHaveLength(1);
+    expect(await files()).toHaveLength(5);
+    expect(await deleteReleasedPhotos(ctx.database.db, storage, log)).toBe(1);
+    expect(await files()).toHaveLength(3);
+    expect(await photoRows()).toHaveLength(1);
+  });
+
+  it("uma oferta sem foto que ganha a primeira continua no ar", async () => {
+    const site = await approvedSite();
+    await read(site, [offerWith(site, [])]);
+    expect(await visible()).toHaveLength(1);
+    await read(site, [offerWith(site, ["a"])]);
+    expect(await visible()).toHaveLength(1);
+  });
+
+  it("trocar todas as fotos a esconde até a primeira nova ser copiada", async () => {
+    const site = await approvedSite();
+    let broken = "";
+    mockPhotos(ctx.agent, site.origin, (url) =>
+      broken && url.includes(broken) ? { status: 404 } : undefined,
+    );
+    await read(site, [offerWith(site, ["a", "b"])]);
+    await copyAll();
+    broken = "/c-";
+    await read(site, [offerWith(site, ["c", "d"])]);
+    expect(await visible()).toEqual([]);
+    await copyAll();
+    // A "c" ainda espera uma nova tentativa: a "d" basta, porque não é mais a estreia.
+    expect((await photoRows()).filter((r) => r.offerId).map((r) => r.status)).toEqual([
+      "pending",
+      "copied",
+    ]);
+    expect(await visible()).toHaveLength(1);
+  });
+
+  it("a foto que vira principal continua no ar enquanto a versão de 1200 é baixada", async () => {
+    const { site, requests } = await published(["a", "b"]);
+    const [, second] = await photoRows();
+    await read(site, [offerWith(site, ["b", "a"])]);
+    const promoted = (await photoRows()).find((r) => r.id === second?.id);
+    expect(promoted).toMatchObject({ position: 1, status: "copied" });
+    expect(await visible()).toHaveLength(1);
+    await copyAll();
+    expect(requests.map((r) => r.path)).toEqual(["/fotos/b-1200.jpg"]);
+    const done = (await photoRows()).find((r) => r.id === second?.id);
+    expect(done?.files.map((f) => f.width)).toEqual([480, 800, 1200]);
+    expect(done?.nextAttemptAt).toBeNull();
+  });
+
+  it("um marcador que volta ao feed espera as fotos, como na estreia", async () => {
+    const { site } = await published(["a"]);
+    await read(site, []);
+    expect((await photoRows()).every((r) => r.offerId === null)).toBe(true);
+    await read(site, [offerWith(site, ["a"])]);
+    expect(await visible()).toEqual([]);
+    await copyAll();
+    expect(await visible()).toHaveLength(1);
+  });
+
+  it("um PHOTOS_MAX_PER_OFFER menor solta o excesso, mesmo sem a oferta mudar", async () => {
+    const { site } = await published(["a", "b", "c"]);
+    await read(site, [offerWith(site, ["a", "b", "c"])], 1);
+    expect((await photoRows()).filter((r) => r.offerId).map((r) => r.position)).toEqual([1]);
+    expect(await visible()).toHaveLength(1);
+  });
+});
+
+describe("falhas", () => {
+  const original = (width: number) => jpeg(width * 2, width);
+
+  it.each<[string, PhotoReply | Error, string]>([
+    ["404", { status: 404 }, "http_404"],
+    ["redirecionamento", { status: 302, headers: { location: "/x" } }, "redirect"],
+    ["cabeçalho de outro tipo", { headers: { "content-type": "text/html" } }, "content_type"],
+    ["conteúdo que não é JPEG", { body: "<!doctype html>" }, "not_jpeg"],
+    ["a original no lugar da versão", { body: original(480) }, "dimensions"],
+    ["acima de 2 MB", { body: jpeg(480, 320, PHOTO_MAX_BYTES) }, "too_large"],
+    ["endereço privado", new SafeFetchError("blocked_address"), "blocked_address"],
+  ])("da foto, %s: só ela espera, e as outras seguem", async (_name, reply, code) => {
+    const site = await approvedSite();
+    const bad = (url: string) => url.includes("/a-");
+    mockPhotos(ctx.agent, site.origin, (url) =>
+      bad(url) && !(reply instanceof Error) ? reply : undefined,
+    );
+    const safeFetch: PhotoCopyDependencies["safeFetch"] = async (request) => {
+      if (reply instanceof Error && bad(String(request.url))) throw reply;
+      return ctx.safeFetch(request);
+    };
+    await read(site, [offerWith(site, ["a", "b"])]);
+    await copyAll({ safeFetch });
+    const [a, b] = await photoRows();
+    expect(a).toMatchObject({ status: "pending", attempts: 1, lastError: code, files: [] });
+    expect(a?.nextAttemptAt).toEqual(new Date(ctx.clock.now().getTime() + MINUTE));
+    expect(b?.status).toBe("copied");
+    expect((await siteRow(site)).photosRetryAt).toBeNull();
+    // A estreia espera o desfecho da "a".
+    expect(await visible()).toEqual([]);
+    expect(await files()).toHaveLength(2);
+  });
+
+  it("espera 1, 5 e 15 minutos, desiste na quarta e publica com as outras", async () => {
+    const site = await approvedSite();
+    const requests = mockPhotos(ctx.agent, site.origin, (url) =>
+      url.includes("/a-") ? { status: 404 } : undefined,
+    );
+    const offer = offerWith(site, ["a", "b"]);
+    await read(site, [offer]);
+    await copyAll();
+    for (const minutes of [1, 5, 15]) {
+      expect(await visible()).toEqual([]);
+      const before = requests.length;
+      ctx.clock.advance(minutes * MINUTE - 1);
+      await copyAll();
+      expect(requests).toHaveLength(before);
+      ctx.clock.advance(1);
+      await copyAll();
+      expect(requests).toHaveLength(before + 1);
+    }
+    const [a] = await photoRows();
+    expect(a).toMatchObject({
+      status: "failed",
+      attempts: MAX_PHOTO_ATTEMPTS,
+      nextAttemptAt: null,
+    });
+    expect(await visible()).toEqual([offer.id]);
+
+    // O aviso tem a oferta, a posição e o motivo, nunca o endereço.
+    const warnings = logs.filter((entry) => entry.msg === "foto não copiada");
+    expect(warnings.at(-1)?.data).toEqual({
+      siteId: site.id,
+      offerId: offer.id,
+      position: 1,
+      reason: "http_404",
+      attempts: 4,
+      gaveUp: true,
+    });
+    expect(JSON.stringify(logs)).not.toContain("/fotos/");
+  });
+
+  it("se todas desistem, a oferta espera; a passada com sucesso as devolve à fila", async () => {
+    const site = await approvedSite();
+    let broken = true;
+    mockPhotos(ctx.agent, site.origin, (url) =>
+      broken || url.includes("/b-") ? { status: 404 } : undefined,
+    );
+    const offer = offerWith(site, ["a", "b"]);
+    await read(site, [offer]);
+    for (const minutes of [0, 1, 5, 15]) {
+      ctx.clock.advance(minutes * MINUTE);
+      await copyAll();
+    }
+    expect((await photoRows()).map((r) => r.status)).toEqual(["failed", "failed"]);
+    expect(await visible()).toEqual([]);
+
+    broken = false;
+    ctx.clock.advance(MINUTE);
+    await read(site, [offer]);
+    expect((await photoRows()).map((r) => [r.status, r.attempts, r.lastError])).toEqual([
+      ["pending", 0, "http_404"],
+      ["pending", 0, "http_404"],
+    ]);
+    await copyAll();
+    expect((await photoRows()).map((r) => r.lastError)).toEqual([null, "http_404"]);
+    // Uma copiada basta: a espera da estreia já acabou.
+    expect(await visible()).toEqual([offer.id]);
+  });
+
+  it.each<[string, PhotoReply, string]>([
+    ["rede", { error: new Error("ECONNRESET") }, "network"],
+    ["503", { status: 503 }, "http_503"],
+  ])(
+    "do site (%s): todas esperam, dobrando, e a seguinte começa por outra foto",
+    async (_n, reply, code) => {
+      const site = await approvedSite();
+      let down = true;
+      const requests = mockPhotos(ctx.agent, site.origin, async () => {
+        if (!down) return undefined;
+        // Só responde com as duas em andamento, para a queda pegar as duas.
+        while (requests.length % 2 === 1) await new Promise((resolve) => setTimeout(resolve, 1));
+        return reply;
+      });
+      await read(site, [offerWith(site, ["a", "b", "c", "d"])]);
+      await copyAll();
+      const start = ctx.clock.now().getTime();
+      // As duas em andamento caem juntas: contam uma tentativa cada e uma falha do site.
+      expect(requests).toHaveLength(2);
+      const rows = await photoRows();
+      expect(rows.map((r) => [r.attempts, r.lastError])).toEqual([
+        [1, code],
+        [1, code],
+        [0, null],
+        [0, null],
+      ]);
+      const failing = await siteRow(site);
+      expect(failing.photosFailures).toBe(1);
+      expect(failing.photosRetryAt).toEqual(new Date(start + MINUTE));
+
+      await copyAll();
+      expect(requests).toHaveLength(2);
+      ctx.clock.advance(MINUTE);
+      await copyAll();
+      expect(
+        requests
+          .slice(2)
+          .map((r) => r.path)
+          .sort(),
+      ).toEqual(["/fotos/c-480.jpg", "/fotos/d-480.jpg"]);
+      expect((await siteRow(site)).photosRetryAt).toEqual(new Date(start + 3 * MINUTE));
+
+      down = false;
+      ctx.clock.advance(10 * MINUTE);
+      await copyAll();
+      expect(await siteRow(site)).toMatchObject({ photosFailures: 0, photosRetryAt: null });
+      expect(await visible()).toHaveLength(1);
+    },
+  );
+
+  it("429 respeita o Retry-After maior que a espera", async () => {
+    const site = await approvedSite();
+    mockPhotos(ctx.agent, site.origin, () => ({ status: 429, headers: { "retry-after": "600" } }));
+    await read(site, [offerWith(site, ["a"])]);
+    await copyAll();
+    expect((await siteRow(site)).photosRetryAt).toEqual(
+      new Date(ctx.clock.now().getTime() + 10 * MINUTE),
+    );
+  });
+
+  it("uma falha na versão que falta não tira a foto do ar", async () => {
+    const site = await approvedSite();
+    mockPhotos(ctx.agent, site.origin, (url) =>
+      url.includes("/b-1200") ? { status: 404 } : undefined,
+    );
+    await read(site, [offerWith(site, ["a", "b"])]);
+    await copyAll();
+    await read(site, [offerWith(site, ["b", "a"])]);
+    for (const minutes of [0, 1, 5, 15]) {
+      ctx.clock.advance(minutes * MINUTE);
+      await copyAll();
+    }
+    expect((await photoRows())[0]).toMatchObject({
+      status: "copied",
+      attempts: 4,
+      nextAttemptAt: null,
+      lastError: "http_404",
+    });
+    expect(await visible()).toHaveLength(1);
+  });
+});
+
+describe("o que muda durante o download", () => {
+  async function downloading() {
+    const site = await approvedSite();
+    const door = gate();
+    const requests = mockPhotos(ctx.agent, site.origin, door.reply);
+    await read(site, [offerWith(site, ["a"])]);
+    const queue = createPhotoQueue({ deps: deps() });
+    await queue.fill();
+    await door.arrived;
+    return { site, door, requests, queue };
+  }
+
+  it("oferta retirada: nenhum arquivo fica", async () => {
+    const { site, door, queue } = await downloading();
+    await read(site, []);
+    door.open();
+    await queue.idle();
+    expect(await files()).toEqual([]);
+    expect(await photoRows()).toMatchObject([{ offerId: null, status: "pending", files: [] }]);
+    expect(await deleteReleasedPhotos(ctx.database.db, storage, log)).toBe(1);
+    expect(await photoRows()).toEqual([]);
+  });
+
+  it.each(["end", "suspend"] as const)("conexão em %s: nenhum arquivo fica", async (action) => {
+    const { site, door, queue } = await downloading();
+    await act(site, action);
+    door.open();
+    await queue.idle();
+    expect(await files()).toEqual([]);
+    expect((await photoRows())[0]?.files).toEqual([]);
+    expect(await visible()).toEqual([]);
+  });
+
+  it("site encerrado e removido: nenhum arquivo fica", async () => {
+    const { site, door, queue } = await downloading();
+    await act(site, "end");
+    const { db } = ctx.database;
+    await db.update(siteConnections).set({ revocationPending: false });
+    await deleteSite(db, CLI, site.id, ctx.clock.now());
+    door.open();
+    await queue.idle();
+    expect(await files()).toEqual([]);
+  });
+
+  it("falha depois da retirada não grava nada", async () => {
+    const site = await approvedSite();
+    const door = gate();
+    mockPhotos(ctx.agent, site.origin, async () => {
+      await door.reply();
+      return { status: 404 };
+    });
+    await read(site, [offerWith(site, ["a"])]);
+    const queue = createPhotoQueue({ deps: deps() });
+    await queue.fill();
+    await door.arrived;
+    await read(site, []);
+    door.open();
+    await queue.idle();
+    expect(await photoRows()).toMatchObject([{ offerId: null, attempts: 0, lastError: null }]);
+  });
+
+  it("encerrar o worker abandona o download na hora, sem contar tentativa", async () => {
+    const { site, door, queue } = await downloading();
+    await queue.stop();
+    expect(await photoRows()).toMatchObject([{ status: "pending", attempts: 0, lastError: null }]);
+    expect(await files()).toEqual([]);
+    // O site fica livre: outro worker continua de onde parou.
+    expect((await siteRow(site)).photosLeaseUntil).toEqual(ctx.clock.now());
+    door.open();
+    await copyAll();
+    expect(await visible()).toHaveLength(1);
+  });
+
+  it("encerrar a conexão de uma oferta publicada apaga as fotos no ciclo seguinte", async () => {
+    const site = await approvedSite();
+    mockPhotos(ctx.agent, site.origin);
+    await read(site, [offerWith(site, ["a"])]);
+    await copyAll();
+    expect(await files()).toHaveLength(3);
+    await act(site, "end");
+    await deleteReleasedPhotos(ctx.database.db, storage, log);
+    expect(await files()).toEqual([]);
+    expect(await photoRows()).toEqual([]);
+  });
+});
+
+describe("fila", () => {
+  it("no máximo 2 downloads ao mesmo tempo por site", async () => {
+    const site = await approvedSite();
+    let current = 0;
+    let peak = 0;
+    const requests = mockPhotos(ctx.agent, site.origin, async () => {
+      current += 1;
+      peak = Math.max(peak, current);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      current -= 1;
+      return undefined;
+    });
+    await read(site, [offerWith(site, ["a", "b", "c", "d", "e", "f"])]);
+    await copyAll();
+    expect(requests).toHaveLength(13);
+    expect(peak).toBe(2);
+  });
+
+  it("um site por worker: a concessão vale para dois, e vencida ela é retomada", async () => {
+    const site = await approvedSite();
+    mockPhotos(ctx.agent, site.origin);
+    await read(site, [offerWith(site, ["a"])]);
+    const { db } = ctx.database;
+    const [claim] = await claimPhotoSites(db, 4, ctx.clock.now());
+    expect(claim?.siteId).toBe(site.id);
+    expect(await claimPhotoSites(db, 4, ctx.clock.now())).toEqual([]);
+    expect(await claimPhotoSites(db, 0, ctx.clock.now())).toEqual([]);
+    // Não usa a concessão do feed, e o site continua podendo ser lido.
+    expect((await siteRow(site)).leaseUntil).toBeNull();
+
+    ctx.clock.advance(10 * MINUTE);
+    const [other] = await claimPhotoSites(db, 4, ctx.clock.now());
+    expect(other?.siteId).toBe(site.id);
+    // O primeiro perdeu a concessão: para sem baixar nada e sem liberar a do outro.
+    expect(await copySitePhotos(deps(), claim as never)).toMatchObject({ copied: 0 });
+    expect((await siteRow(site)).photosLeaseUntil).toEqual(other?.leaseUntil);
+    expect(await copySitePhotos(deps(), other as never)).toMatchObject({ copied: 1 });
+  });
+
+  it("o turno acaba em 5 minutos e cede a vez ao site que espera há mais tempo", async () => {
+    const [big, small] = [await approvedSite(), await approvedSite()];
+    mockPhotos(ctx.agent, big.origin, () => void ctx.clock.advance(3 * MINUTE));
+    mockPhotos(ctx.agent, small.origin);
+    await read(big, [offerWith(big, ["a", "b", "c", "d", "e", "f"])]);
+    const [claim] = await claimPhotoSites(ctx.database.db, 1, ctx.clock.now());
+    const turn = await copySitePhotos(deps(), claim as never);
+    expect(turn.copied).toBeLessThan(6);
+    await read(small, [offerWith(small, ["a"])]);
+    const [next] = await claimPhotoSites(ctx.database.db, 1, ctx.clock.now());
+    expect(next?.siteId).toBe(small.id);
+  });
+
+  it("as ofertas que ainda não apareceram vêm primeiro", async () => {
+    const site = await approvedSite();
+    const requests = mockPhotos(ctx.agent, site.origin);
+    const first = offerWith(site, ["a"]);
+    await read(site, [first]);
+    await copyAll();
+    requests.length = 0;
+    ctx.clock.advance(MINUTE);
+    const second = offerWith(site, ["z"], 1);
+    await read(site, [offerWith(site, ["a", "b", "c"]), second]);
+    await copyAll();
+    expect(requests.slice(0, 2).some((r) => r.path.startsWith("/fotos/z-"))).toBe(true);
+  });
+
+  it("erro inesperado é registrado e não repete na hora", async () => {
+    const site = await approvedSite();
+    await read(site, [offerWith(site, ["a"])]);
+    const safeFetch = vi.fn(async () => {
+      throw new TypeError("defeito");
+    });
+    await copyAll({ safeFetch });
+    expect(safeFetch).toHaveBeenCalledTimes(1);
+    expect(logs.map((entry) => entry.msg)).toEqual(["falha inesperada na cópia das fotos"]);
+    expect((await photoRows())[0]?.attempts).toBe(0);
+  });
+});
+
+describe("espaço", () => {
+  async function waiting() {
+    const site = await approvedSite();
+    const requests = mockPhotos(ctx.agent, site.origin);
+    await read(site, [offerWith(site, ["a"])]);
+    return requests;
+  }
+  const space = (maxBytes: number, free: () => number) =>
+    createPhotoSpace({
+      db: ctx.database.db,
+      dir,
+      maxBytes,
+      now: ctx.clock.now,
+      freeBytes: async () => free(),
+    });
+
+  it("com o limite atingido ou o disco cheio, nada é baixado nem conta tentativa", async () => {
+    const requests = await waiting();
+    let free = MIN_FREE_BYTES - 1;
+    const low = space(1024 ** 3, () => free);
+    const queue = createPhotoQueue({ deps: deps({ space: low }) });
+    for (let cycle = 0; cycle < 2; cycle++) {
+      await queue.fill();
+      await queue.idle();
+    }
+    expect(requests).toEqual([]);
+    expect((await photoRows())[0]).toMatchObject({ attempts: 0, status: "pending" });
+    expect(logs.filter((entry) => entry.level === "warn")).toHaveLength(1);
+
+    await copyAll({ space: space(0, () => Number.POSITIVE_INFINITY) });
+    expect(requests).toEqual([]);
+
+    // A conta é refeita em 1 minuto, e a cópia volta sozinha.
+    free = MIN_FREE_BYTES * 2;
+    ctx.clock.advance(MINUTE);
+    await queue.fill();
+    await queue.idle();
+    expect(await visible()).toHaveLength(1);
+    expect(logs.map((entry) => entry.msg)).toContain("cópia das fotos retomada");
+  });
+
+  it("soma o que acabou de gravar, sem esperar a conta seguinte", async () => {
+    const counted = space(100, () => MIN_FREE_BYTES + 100);
+    expect(await counted.check()).toBeNull();
+    counted.added(100);
+    expect(await counted.check()).toBe("limit");
+    const disk = space(1000, () => MIN_FREE_BYTES + 100);
+    expect(await disk.check()).toBeNull();
+    disk.added(101);
+    expect(await disk.check()).toBe("disk");
+  });
+
+  it("um erro ao gravar para o turno, sem culpar a foto e sem deixar arquivo", async () => {
+    await waiting();
+    let writes = 0;
+    const full: PhotoStorage = {
+      ...storage,
+      write: async (name, content) => {
+        writes += 1;
+        if (writes === 2) throw Object.assign(new Error("sem espaço"), { code: "ENOSPC" });
+        return storage.write(name, content);
+      },
+    };
+    await copyAll({ storage: full });
+    expect(await files()).toEqual([]);
+    expect((await photoRows())[0]).toMatchObject({ attempts: 0, status: "pending" });
+    expect(logs.some((entry) => entry.level === "error")).toBe(true);
+  });
+
+  it("um arquivo que não dá para apagar fica para o ciclo seguinte, sem travar os outros", async () => {
+    const site = await approvedSite();
+    mockPhotos(ctx.agent, site.origin);
+    await read(site, [offerWith(site, ["a", "b"])]);
+    await copyAll();
+    await act(site, "end");
+    const [stuck] = await photoRows();
+    const failing: PhotoStorage = {
+      ...storage,
+      delete: async (name) => {
+        if (stuck && name.startsWith(stuck.id)) throw new Error("ocupado");
+        return storage.delete(name);
+      },
+    };
+    expect(await deleteReleasedPhotos(ctx.database.db, failing, log)).toBe(1);
+    expect((await photoRows()).map((r) => r.id)).toEqual([stuck?.id]);
+    expect(await deleteReleasedPhotos(ctx.database.db, storage, log)).toBe(1);
+    expect(await files()).toEqual([]);
+  });
+});
+
+describe("painel", () => {
+  it("mostra as contagens por site e a foto recusada, sem o endereço", async () => {
+    const operator = await activeAccount(ctx, "oper1", "operator");
+    const site = await approvedSite();
+    mockPhotos(ctx.agent, site.origin, (url) =>
+      url.includes("/b-") ? { status: 404 } : undefined,
+    );
+    const offer = offerWith(site, ["a", "b"]);
+    const without = { ...feedPhoto(site.origin, "velha", 3), variants: [] };
+    const wide = feedPhoto(site.origin, "larga", 4, [1920]);
+    await read(site, [{ ...offer, photos: [...(offer.photos ?? []), without, wide] }]);
+    await copyAll();
+
+    expect(await sitePhotoSummary(ctx.database.db, site.id)).toEqual({
+      copied: 1,
+      pending: 1,
+      failed: 0,
+      withoutVariants: 2,
+      waitingOffers: 1,
+      outdatedFeed: false,
+    });
+    const url = `/painel/sites/${site.id}`;
+    const waiting = (await operator.browser.get(url)).body;
+    expect(waiting).toContain("o site respondeu HTTP 404");
+    expect(waiting).toContain("aguardando nova tentativa (1 de 4)");
+    expect(waiting).toContain(`<code>${offer.id}</code>`);
+    expect(waiting).not.toContain("/fotos/");
+
+    for (const minutes of [1, 5, 15]) {
+      ctx.clock.advance(minutes * MINUTE);
+      await copyAll();
+    }
+    const failed = (await operator.browser.get(url)).body;
+    expect(failed).toContain("volta à fila na próxima leitura completa");
+    expect(failed).toContain("<dt>Com falha</dt><dd><strong>1</strong></dd>");
+
+    ctx.clock.advance(MINUTE);
+    await read(site, [offer]);
+    expect((await operator.browser.get(url)).body).toContain("na fila de novo");
+  });
+
+  it("avisa que o site com o feed 2.0 precisa atualizar", async () => {
+    const operator = await activeAccount(ctx, "oper2", "operator");
+    const site = await approvedSite();
+    const page = async () => (await operator.browser.get(`/painel/sites/${site.id}`)).body;
+    await read(site, [offerWith(site, [])]);
+    expect(await page()).not.toContain("não informa as fotos reduzidas");
+    await ctx.database.db.update(offers).set({ feedVersion: "2.0" });
+    expect(await page()).toContain("não informa as fotos reduzidas");
+  });
+
+  it("avisa do espaço a partir de 80% do limite, e quando a cópia parou", async () => {
+    const site = await approvedSite();
+    mockPhotos(ctx.agent, site.origin);
+    await read(site, [offerWith(site, ["a"])]);
+    await copyAll();
+    const { db } = ctx.database;
+    const used = await storedPhotoBytes(db);
+    const warning = (maxBytes: number, free = MIN_FREE_BYTES) =>
+      photoSpaceWarning(db, { dir, maxBytes }, async () => free);
+    expect(await warning(used * 2)).toBeNull();
+    expect(await warning(used * 1.25)).toMatchObject({ usedBytes: used, stopped: null });
+    expect(await warning(used)).toMatchObject({ stopped: "limit" });
+    expect(await warning(used * 2, MIN_FREE_BYTES - 1)).toMatchObject({ stopped: "disk" });
+    // Sem a pasta no web, vale só a conta do banco.
+    expect(await photoSpaceWarning(db, { dir: `${dir}/nada`, maxBytes: used * 2 })).toBeNull();
+
+    const other = await sitesApp(databaseUrl, { photos: { dir, maxBytes: used } });
+    try {
+      const operator = await activeAccount(other, "oper3", "operator");
+      const home = (await operator.browser.get("/painel")).body;
+      expect(home).toContain("A cópia das fotos parou: o limite foi atingido.");
+    } finally {
+      await other.close();
+    }
+  });
+});

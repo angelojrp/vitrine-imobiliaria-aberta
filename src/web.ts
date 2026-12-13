@@ -43,6 +43,7 @@ async function main() {
       approval: config.connectionApproval,
       siteStaleAfterMs: config.retention.siteStaleAfterMs,
       availabilityMaxAgeMs: config.availabilityMaxAgeMs,
+      photos: config.photos,
     },
   });
   app.addHook("onClose", async () => database.close());

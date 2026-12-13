@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { constants } from "node:fs";
-import { lstat, mkdir, open, readdir, rename, unlink } from "node:fs/promises";
+import { lstat, mkdir, open, readdir, rename, stat, unlink } from "node:fs/promises";
 import path from "node:path";
 import type { Readable } from "node:stream";
 
@@ -68,6 +68,28 @@ export function photoFileName(id: string, width: number): string {
 
 function hasCode(err: unknown, ...codes: string[]): boolean {
   return codes.includes((err as NodeJS.ErrnoException | null)?.code ?? "");
+}
+
+/**
+ * Confere se dá para gravar na pasta das fotos: cria e apaga um arquivo. A pasta não é
+ * criada aqui: a que falta é um volume que não foi montado. Devolve o que falta, ou null.
+ */
+export async function storageProblem(root: string): Promise<string | null> {
+  const probe = path.join(root, `.escrita-${randomBytes(8).toString("hex")}`);
+  try {
+    if (!(await stat(root)).isDirectory()) return "o caminho não é uma pasta";
+    await (await open(probe, "wx", 0o600)).close();
+    await unlink(probe);
+    return null;
+  } catch (err) {
+    if (hasCode(err, "ENOENT")) {
+      return "a pasta não existe; no Compose, atualize o compose.yaml, que a monta no worker";
+    }
+    if (hasCode(err, "EACCES", "EPERM", "EROFS")) {
+      return "sem permissão de escrita; no Compose, o serviço media-init dá a pasta ao usuário da imagem";
+    }
+    throw err;
+  }
 }
 
 /** Armazenamento num diretório local (MEDIA_DIR). */

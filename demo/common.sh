@@ -97,6 +97,7 @@ start_sites() {
 vitrine_environment() {
   export NODE_ENV=production DATABASE_URL=postgres://demo@127.0.0.1:5432/vitrine \
     PUBLIC_URL=http://localhost:3000 PORT=3000 THEME_DIR="$DEMO/theme" \
+    MEDIA_DIR=/dados/fotos-vitrine \
     FEED_ALLOW_PRIVATE=true FEED_READ_INTERVAL=1m ROBOTS_DISALLOW_ALL=true LOG_LEVEL=warn \
     MARKETPLACE_NAME="Vitrine de demonstração" FEED_KEY_ACTIVE=k1
   FEED_KEYS="k1:$(random_key)"
