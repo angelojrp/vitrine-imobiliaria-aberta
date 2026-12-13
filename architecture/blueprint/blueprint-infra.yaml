@@ -210,7 +210,7 @@ operations:
     - "A vitrine precisa de PUBLIC_URL em https público: a instalação do corretor busca o documento do cliente em PUBLIC_URL/oauth/client.json, e o corretor chega por PUBLIC_URL/conectar (ADR-008)."
     - "CONNECTION_APPROVAL=manual (padrão): o operador aprova cada site no painel; auto só para quem aceita publicar sem moderação. Atrás de um proxy, TRUST_PROXY precisa estar certo, senão o limite por IP de /conectar atinge todos os visitantes."
     - "A vitrine pede a Imobiliária Aberta v0.11.0 ou superior (ADR-011). A v0.10.0 ainda conecta, mas as ofertas dela aparecem sem foto; /conectar recusa as anteriores (ADR-009)."
-  agent_search: # ADR-012; planned: #133, #134, #88 e #92
+  agent_search: # ADR-012; a #133 trouxe AGENT_SEARCH_ENABLED e a capacidade; planned: #134, #88 e #92
     - "AGENT_SEARCH_ENABLED=false (padrão). Antes de ligar, o operador atualiza a política de privacidade e o termo de adesão do tema, com versão nova do termo. Depois de ligar, cada corretor já conectado precisa autorizar de novo, num site com a Imobiliária Aberta v0.12.0 ou superior."
     - "POST /mcp é público, sem chave. Os limites ficam na aplicação e dependem de TRUST_PROXY atrás de um proxy. Restringir /mcp às faixas de IP publicadas pelo serviço do assistente é opcional e fica no proxy."
     - "Piloto: instalação separada, só com dados fictícios, com a busca ligada só durante os testes."

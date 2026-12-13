@@ -80,7 +80,12 @@ export interface PanelDependencies {
 
 export interface AppDependencies {
   config: Pick<Config, "logLevel" | "themeDir" | "searchTextEnabled" | "publicUrlIsHttps"> &
-    Partial<Pick<Config, "trustProxy" | "publicUrl" | "robotsDisallowAll" | "feedAllowPrivate">>;
+    Partial<
+      Pick<
+        Config,
+        "trustProxy" | "publicUrl" | "robotsDisallowAll" | "feedAllowPrivate" | "agentSearchEnabled"
+      >
+    >;
   /** Confere se o banco responde (usado pelo /healthz). */
   checkDatabase: () => Promise<boolean>;
   /** Tema já carregado (testes); por padrão, lido de config.themeDir. */
@@ -169,6 +174,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
         siteName: theme.identity.name,
         logoUrl: presentation.site.logoUrl,
         legal: theme.identity.legal,
+        agentSearch: deps.config.agentSearchEnabled ?? false,
       })
     : null;
   if (availability && !availability.available) {
@@ -176,6 +182,12 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
       { missing: availability.missing },
       "conexão de sites indisponível: configure no theme.json o que falta",
     );
+    if (deps.config.agentSearchEnabled) {
+      app.log.warn(
+        { missing: availability.missing },
+        "AGENT_SEARCH_ENABLED=true sem efeito: a busca por agentes de IA depende da conexão de sites",
+      );
+    }
   }
   const connectUrl = availability?.available ? CONNECT_PATH : null;
   // Base das canônicas, do Open Graph e do sitemap (ADR-004).

@@ -1,4 +1,4 @@
-import { and, count, eq, gt, inArray, isNotNull, type SQL, sql } from "drizzle-orm";
+import { and, count, eq, gt, gte, inArray, isNotNull, like, type SQL, sql } from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import { offers, siteConnections } from "../db/schema.js";
 import { VISIBLE_STATUSES } from "../sites/states.js";
@@ -8,6 +8,12 @@ export const DEFAULT_SITE_STALE_AFTER_MS = 72 * 3_600_000;
 
 /** Padrão de AVAILABILITY_MAX_AGE (ADR-001, item 7): 30 dias. */
 export const DEFAULT_AVAILABILITY_MAX_AGE_MS = 30 * 24 * 3_600_000;
+
+/**
+ * Idade máxima da leitura de uma oferta que vai a um agente de IA: fixa, do contrato da busca
+ * (ADR-012, item 4). FEED_READ_INTERVAL, de no máximo 6 h, fica sempre abaixo dela.
+ */
+export const AGENT_OFFER_MAX_AGE_MS = 24 * 3_600_000;
 
 export interface VisibilityRule {
   /** SITE_STALE_AFTER da configuração; sem ele, o padrão de 72 h. */
@@ -46,6 +52,32 @@ export function visibleOfferCondition(rule: VisibilityRule = {}): SQL {
     freshSince,
     availableSince,
     isNotNull(offers.photosReadyAt),
+  ) as SQL;
+}
+
+/** Origem da `url` do anúncio, em minúsculas e sem a porta padrão do https. */
+const listingOrigin = sql`regexp_replace(lower(substring(${offers.payload} ->> 'url' from '^[^:/?#]+://[^/?#]+')), ':443$', '')`;
+
+/**
+ * Regra única das ofertas que podem ir a um agente de IA (ADR-012, item 4; blueprint de
+ * backend, `agent_visibility`): a das páginas públicas, inteira, E a marca `shareWithAgents`
+ * da última leitura E a leitura da oferta há no máximo 24 horas (`confirmed_at`, da página ou
+ * da busca por ids) E o site em https com o anúncio na **mesma origem** dele.
+ *
+ * Todo caminho até um agente usa esta condição, sobre `offers` junto com `site_connections`;
+ * nenhuma rota escreve o filtro à mão. Ela é mais estreita que a das páginas: a oferta que não
+ * passa aqui continua na vitrine. O que falta ou não se reconhece deixa a oferta de fora.
+ */
+export function agentOfferCondition(rule: VisibilityRule = {}): SQL {
+  const readSince = rule.now
+    ? gte(offers.confirmedAt, new Date(rule.now.getTime() - AGENT_OFFER_MAX_AGE_MS))
+    : sql`${offers.confirmedAt} >= now() - ${AGENT_OFFER_MAX_AGE_MS} * interval '1 millisecond'`;
+  return and(
+    visibleOfferCondition(rule),
+    eq(offers.shareWithAgents, true),
+    readSince,
+    like(siteConnections.baseUrl, "https://%"),
+    sql`${listingOrigin} = ${siteConnections.baseUrl}`,
   ) as SQL;
 }
 

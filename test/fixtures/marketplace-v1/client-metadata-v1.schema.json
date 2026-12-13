@@ -117,7 +117,7 @@
           "contains": {
             "const": "feed.read"
           },
-          "description": "O que o marketplace implementa. Na versão 1, precisa conter \"feed.read\"; \"feed.notify\" pede o aviso de mudança no webhook_endpoint. Capacidades desconhecidas são ignoradas."
+          "description": "O que o marketplace implementa. Na versão 1, precisa conter \"feed.read\"; \"feed.notify\" pede o aviso de mudança no webhook_endpoint; \"agents.search\" declara que o marketplace entrega ofertas a agentes de IA e pede a marca shareWithAgents no feed. Capacidades desconhecidas são ignoradas."
         },
         "connection_status_endpoint": {
           "type": "string",
@@ -130,6 +130,12 @@
           "pattern": "^https://[^\\s]+$",
           "maxLength": 2000,
           "description": "Endereço que recebe o aviso de mudança (POST com Authorization: Bearer <connection_token>), na origem do client_id. A instalação só avisa se capabilities também contiver \"feed.notify\"."
+        },
+        "assistant_uri": {
+          "type": "string",
+          "pattern": "^https://[^\\s]+$",
+          "maxLength": 2000,
+          "description": "Endereço público do assistente de busca do marketplace, para o link no site. Pode estar em outra origem. Só vale se capabilities também contiver \"agents.search\"."
         },
         "region": {
           "type": "object",

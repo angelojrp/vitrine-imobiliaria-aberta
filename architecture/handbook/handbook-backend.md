@@ -46,7 +46,7 @@ A mesma imagem roda três processos ([ADR-001](../../docs/adr/adr-001-hospedagem
 
 ## 4. Conexão e leitura do feed *(#5, #75, #94)*
 
-A vitrine lê **só o feed v2** ([ADR-009](../../docs/adr/adr-009-leitura-pelo-feed-v2.md)) e pede a Imobiliária Aberta v0.11.0 ou superior, com o feed 2.1 ([ADR-011](../../docs/adr/adr-011-copia-local-das-fotos.md)). O 2.0 continua sendo lido. A leitura completa de um site é uma **passada**: todas as páginas, até `nextCursor` nulo.
+A vitrine lê **só o feed v2** ([ADR-009](../../docs/adr/adr-009-leitura-pelo-feed-v2.md)) e pede a Imobiliária Aberta v0.11.0 ou superior, com o feed 2.1 ([ADR-011](../../docs/adr/adr-011-copia-local-das-fotos.md)). O 2.0 continua sendo lido, e o 2.2 traz a [marca para agentes](#marca-para-agentes-133). A leitura completa de um site é uma **passada**: todas as páginas, até `nextCursor` nulo.
 
 ### Fluxo de uma passada
 
@@ -54,7 +54,7 @@ A vitrine lê **só o feed v2** ([ADR-009](../../docs/adr/adr-009-leitura-pelo-f
 2. `serveClaimed` faz a passada, se ela venceu, ou atende os [avisos pendentes](#avisos-de-mudança-e-busca-por-ids-94-95). A passada anota o **início** (`passStart`) e os avisos já pendentes, que ela cobre ao terminar. As leituras correm fora do ciclo: uma leitura lenta não atrasa o batimento. Quando uma termina, o pool reivindica a próxima.
 3. Para cada página: espera 1,2 s desde o início do pedido anterior, **renova a concessão** (`renewLease`) e pede `limit=200` com o cursor da página anterior ao `feed_endpoint` guardado, pelo **cliente seguro** (`src/net/`). Tudo isso fica em `SiteSession.get`.
 4. Valida a página e cada oferta pelo contrato, **mantendo campos desconhecidos**. Valor que o banco não grava não pode derrubar a página inteira: `cityCode` fora da faixa do IBGE é ignorado, o ano `0000` recusa a oferta, datas no futuro valem o momento da leitura nas colunas e a busca textual usa só os primeiros 100 mil caracteres da descrição e dos campos.
-5. Grava a página numa transação (`storeOffers`): as ofertas que mudaram (`payload_hash`), `confirmed_at` em **todas** as válidas e o `advertiser`.
+5. Grava a página numa transação (`storeOffers`): as ofertas que mudaram (`payload_hash` ou a marca para agentes), `confirmed_at` em **todas** as válidas e o `advertiser`.
 6. **Só depois da última página** (`finishPass`), numa transação: transforma em marcador as ofertas que a passada não confirmou, grava o sucesso do site, o próximo `next_read_at` e o histórico `site_reads`.
 
 **Por que por marcação:** numa página, uma oferta que falta não quer dizer nada. A retirada compara `confirmed_at` com o início, e por isso vale igual para as ofertas das páginas e para as que uma busca por ids trouxer no meio da passada.
@@ -106,7 +106,7 @@ A reivindicação (`claimSite` para o CLI, `claimDueSites` para a fila) é separ
 | `src/feed/tally.ts` | `PassTally`: contagens, avisos e resumo da leitura, somados a cada resposta |
 | `src/offers/store.ts` | `passStart` (início da passada), `storeOffers` (transação por resposta do feed; com `requestedIds`, a da busca por ids), `storeAdvertiser`, `finishPass` (retirada e sucesso) e `retireAllSiteOffers` (recusa e encerramento) |
 | `src/offers/slug.ts` | Slug `<titulo-normalizado>-<id-curto>` e id curto (12 dígitos hexadecimais do id interno) |
-| `src/offers/visibility.ts` | `visibleOfferCondition` e `visibleOffers`: a regra de visibilidade das consultas públicas |
+| `src/offers/visibility.ts` | `visibleOfferCondition` e `visibleOffers`: a regra de visibilidade das consultas públicas; `agentOfferCondition`: a das ofertas que podem ir a agentes de IA (#133) |
 | `src/places/resolve.ts` | `CityResolver`: resolução do município pela tabela do IBGE, com cache por leitura |
 
 **Validação ([ADR-001](../../docs/adr/adr-001-hospedagem-e-stack.md), item 3):**
@@ -125,6 +125,20 @@ A reivindicação (`claimSite` para o CLI, `claimDueSites` para a fila) é separ
 
 **Faça:** chame `readSite` ou `claimDueSites` + `readClaimed` (com a reivindicação) em vez de ler o feed por conta própria; use `retireAllSiteOffers` dentro da transação que fecha a conexão; acrescente condições de visibilidade em `visibleOfferCondition`.
 **Não faça:** gravar oferta fora de `storeOffers`; retirar por ausência fora de `finishPass` ou de uma busca por ids (`requestedIds`); mudar o `id` de uma oferta existente; guardar a oferta recusada; registrar o payload, a chave ou o corpo da resposta no log.
+
+### Marca para agentes *(#133)*
+
+O feed 2.2 traz `shareWithAgents` em cada oferta, só para a conexão que o corretor autorizou depois de a vitrine declarar `agents.search` ([ADR-012](../../docs/adr/adr-012-busca-por-agentes-de-ia.md), itens 4 e 5). `storeOffers` grava duas coisas em toda resposta, da passada ou da busca por ids, com a busca por agentes ligada ou não:
+
+| Coluna | Valor |
+| --- | --- |
+| `offers.share_with_agents` | `true` só quando o campo é o booleano `true`. Ausente, `null` ou outro tipo vale `false`, sem recusar a oferta |
+| `site_connections.agents_authorized` | O site autorizou agentes? `true` se alguma oferta da resposta trouxe o campo, com qualquer dos dois valores; `false` se nenhuma trouxe; `null` (não se sabe) até a primeira oferta depois da última autorização. Resposta sem ofertas não muda o valor |
+
+Mudar a escolha no site do corretor gera `offers.changed`, e a busca por ids traz a marca nova. O `updatedAt` da oferta **não** muda.
+
+**Faça:** teste com a oferta que sai dos agentes e continua na página (`test/agent-offers.test.ts`).
+**Não faça:** deduzir a marca de uma leitura anterior ou do `updatedAt`; usar `agents_authorized` no lugar da marca para decidir se uma oferta vai a um agente; tratar `agents_authorized` nulo como `false`.
 
 ### Avisos de mudança e busca por ids *(#94, #95)*
 
@@ -226,7 +240,7 @@ Para acompanhar, veja **Fotos** no detalhe do site no painel: as contagens, as o
 
 ### Conexão dos sites *(#33; status e moderação: #34)*
 
-Os sites se conectam pelo **protocolo de marketplace v1** da Imobiliária Aberta ([ADR-008](../../docs/adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md)), na versão v0.11.0 ou superior ([ADR-011](../../docs/adr/adr-011-copia-local-das-fotos.md); a v0.10.0 ainda conecta, sem as fotos). A vitrine é cliente OAuth público; o operador **não cadastra** sites nem cola chaves.
+Os sites se conectam pelo **protocolo de marketplace v1** da Imobiliária Aberta ([ADR-008](../../docs/adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md)), na versão v0.11.0 ou superior ([ADR-011](../../docs/adr/adr-011-copia-local-das-fotos.md); a v0.10.0 ainda conecta, sem as fotos). A busca por agentes de IA pede a v0.12.0 no site ([ADR-012](../../docs/adr/adr-012-busca-por-agentes-de-ia.md)). A vitrine é cliente OAuth público; o operador **não cadastra** sites nem cola chaves.
 
 | Quem | Faz |
 | --- | --- |
@@ -365,12 +379,12 @@ Num teste que só precisa da oferta no ar, chame `markPhotosCopied` (`test/helpe
 
 **Não faça:** `OFFSET`; uma consulta pública que não parta de `visibleOfferCondition`; interpolar texto do visitante em SQL (use parâmetros); aceitar na URL um valor que o schema não validou.
 
-### Busca por agentes de IA *(planned: #133, #134 e #88)*
+### Busca por agentes de IA *(marca, capacidade e regra: #133; planned: #134 e #88)*
 
 A vitrine responde a agentes de IA em `POST /mcp`, com a ferramenta `search_offers` ([ADR-012](../../docs/adr/adr-012-busca-por-agentes-de-ia.md)). O formato do pedido e da resposta é o do [contrato da busca](https://github.com/angelojrp/imobiliaria-aberta/blob/v0.12.0/docs/api/marketplace/agent-search/README.md) da Imobiliária Aberta: leia-o antes de codificar. As regras da vitrine estão em `agent_search` e `agent_visibility` do [blueprint](../blueprint/blueprint-backend.yaml).
 
-1. **Ligar:** `AGENT_SEARCH_ENABLED=true` declara `agents.search` no documento do cliente e abre a rota. Desligada, o padrão, a rota nem é registrada.
-2. **Selecionar:** toda consulta parte da regra única de `agent_visibility`, construída sobre `visibleOfferCondition`:
+1. **Ligar:** `AGENT_SEARCH_ENABLED=true` declara `agents.search` no documento do cliente e abre a rota *(planned: #88)*. Desligada, o padrão, o documento não muda e a rota nem é registrada. Sem a política e o termo no tema, ligar não tem efeito, e o log diz o que falta.
+2. **Selecionar:** toda consulta parte de `agentOfferCondition` (`src/offers/visibility.ts`), a regra única, construída sobre `visibleOfferCondition` e com os mesmos parâmetros, sobre `offers` junto com `site_connections`:
 
 ```text
 regra das páginas públicas
@@ -380,7 +394,7 @@ AND o site é https e a url do anúncio está na origem dele (www. conta como ou
 ```
 
 3. **Responder:** monte cada campo à mão, a partir do `payload`. `site` é a `base_url` da conexão, `readAt` é o `confirmed_at` e `photo` é a cópia da vitrine.
-4. **Dizer o estado certo:** falha do banco é `unavailable`, nunca `empty`. Um site que autorizou agentes e está sem leitura completa há mais de 24 horas torna a resposta `partial`.
+4. **Dizer o estado certo:** falha do banco é `unavailable`, nunca `empty`. Um site que autorizou agentes e está sem leitura completa há mais de 24 horas torna a resposta `partial`. Quem autorizou está em `site_connections.agents_authorized`.
 5. **Conferir:** as respostas passam nos schemas publicados, guardados em `test/fixtures/marketplace-v1/`.
 
 **Faça:** reaproveite os limites em memória que já existem (`@fastify/rate-limit` e a janela de `src/connections/status.ts`); responda `429` com erro JSON-RPC.

@@ -376,9 +376,9 @@ describe("oferta", () => {
     expect(checked.valid[0]?.payload.photos).toHaveLength(1);
   });
 
-  it("o exemplo do OpenAPI 2.1 traz variants, e nenhuma é descartada", () => {
+  it("o exemplo do OpenAPI 2.2 traz variants, e nenhuma é descartada", () => {
     const [first] = OPENAPI_EXAMPLES.map(([, page]) => parse(page));
-    expect(first?.version).toBe("2.1");
+    expect(first?.version).toBe("2.2");
     const origin = new URL(String(first?.advertiser.url)).origin;
     const raw = first?.offers as { photos?: { variants?: unknown[] }[] }[];
     const stored = checkFeedOffers(first as FeedPage, { ...OPTIONS, siteBaseUrl: origin }).valid;
@@ -386,6 +386,59 @@ describe("oferta", () => {
       true,
     );
     expect(stored.map((o) => o.payload.photos)).toEqual(raw.map((o) => o.photos));
+  });
+
+  it("marca para agentes (2.2): só true libera, e o campo continua no payload", () => {
+    const [offer] = feedFixture().offers;
+    for (const [value, shared] of [
+      [true, true],
+      [false, false],
+      [null, false],
+      ["true", false],
+      [1, false],
+    ] as const) {
+      const result = check({ ...offer, shareWithAgents: value });
+      expect(result).toMatchObject({ ok: true, offer: { shareWithAgents: shared } });
+      expect(result.ok && result.offer.payload.shareWithAgents).toBe(value);
+    }
+    expect(check(offer)).toMatchObject({ ok: true, offer: { shareWithAgents: false } });
+  });
+
+  it("a resposta diz se o site autorizou agentes: pelo campo, não pelo valor dele", () => {
+    const authorized = (marks: unknown[]) => {
+      const feed = feedFixture();
+      feed.offers = feed.offers
+        .slice(0, marks.length)
+        .map((offer, i) =>
+          marks[i] === undefined ? offer : { ...offer, shareWithAgents: marks[i] },
+        );
+      return checkFeedOffers(parse(feed), OPTIONS).agentsAuthorized;
+    };
+    expect(authorized([true, false])).toBe(true);
+    expect(authorized([false, false])).toBe(true);
+    expect(authorized([undefined, undefined])).toBe(false);
+    expect(authorized([null, "true"])).toBe(false);
+    expect(authorized([])).toBeNull();
+    // A oferta recusada também conta: o campo veio.
+    const feed = feedFixture();
+    feed.offers = [
+      { ...feed.offers[0], shareWithAgents: true, priceCents: -1 } as never,
+      7 as never,
+    ];
+    expect(checkFeedOffers(parse(feed), OPTIONS)).toMatchObject({
+      valid: [],
+      agentsAuthorized: true,
+    });
+  });
+
+  it("os exemplos do OpenAPI 2.2 trazem a marca em todas as ofertas, true e false", () => {
+    const pages = OPENAPI_EXAMPLES.map(([, page]) => parse(page));
+    const marks = pages.flatMap((page) => {
+      const siteBaseUrl = new URL(String(page.advertiser.url)).origin;
+      return checkFeedOffers(page, { ...OPTIONS, siteBaseUrl }).valid.map((o) => o.shareWithAgents);
+    });
+    expect(marks).toContain(true);
+    expect(marks).toContain(false);
   });
 
   it("recusa texto que o PostgreSQL não guarda (NUL e Unicode malformado)", () => {
@@ -442,7 +495,7 @@ describe("slug e resumo", () => {
     const tally = new PassTally();
     const stored = { stored: true, inserted: 1, updated: 0, unchanged: 0 } as const;
     tally.add(
-      { valid: [], rejected: [], discardedPhotos: 0 },
+      { valid: [], rejected: [], discardedPhotos: 0, agentsAuthorized: null },
       { ...stored, unresolvedOfferIds: [] },
     );
     expect(tally.summary()).toBeNull();
@@ -454,6 +507,7 @@ describe("slug e resumo", () => {
           { offerId: "b", reason: "url_other_domain" },
         ],
         discardedPhotos: 1,
+        agentsAuthorized: false,
       },
       { ...stored, unresolvedOfferIds: ["c"] },
     );
@@ -462,6 +516,7 @@ describe("slug e resumo", () => {
         valid: [],
         rejected: [{ offerId: null, reason: "url_other_domain" }],
         discardedPhotos: 1,
+        agentsAuthorized: false,
       },
       { ...stored, unresolvedOfferIds: [] },
     );

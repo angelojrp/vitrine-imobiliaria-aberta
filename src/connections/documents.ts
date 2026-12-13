@@ -25,6 +25,13 @@ export function clientIdFor(publicUrl: string): string {
 /** Capacidades que a vitrine implementa: a leitura do feed e o aviso de mudança. */
 export const CAPABILITIES = ["feed.read", "feed.notify"];
 
+/**
+ * Capacidade da busca por agentes de IA (ADR-012, item 1), só com AGENT_SEARCH_ENABLED.
+ * Declará-la obriga a cumprir o contrato inteiro da busca, e a instalação só manda a marca
+ * `shareWithAgents` a quem a declarava no último consentimento do corretor.
+ */
+export const AGENT_SEARCH_CAPABILITY = "agents.search";
+
 export interface Marketplace {
   publicUrl: string;
   clientId: string;
@@ -34,6 +41,8 @@ export interface Marketplace {
   logoUri: string | null;
   terms: { url: string; version: string };
   region: { states: string[]; cities: number[] };
+  /** Declara agents.search no documento do cliente. */
+  agentSearch: boolean;
 }
 
 export type MarketplaceAvailability =
@@ -53,6 +62,8 @@ export interface MarketplaceSources {
   /** URL do logo já resolvida pelo tema (caminho relativo), ou null. */
   logoUrl: string | null;
   legal: ThemeLegal;
+  /** AGENT_SEARCH_ENABLED; desligada por padrão. */
+  agentSearch?: boolean;
 }
 
 /**
@@ -84,6 +95,7 @@ export function resolveMarketplace(sources: MarketplaceSources): MarketplaceAvai
         states: sources.marketplace.regionStates,
         cities: sources.marketplace.regionCities,
       },
+      agentSearch: sources.agentSearch ?? false,
     },
   };
 }
@@ -106,7 +118,9 @@ export function buildClientMetadata(marketplace: Marketplace): Record<string, un
     token_endpoint_auth_method: "none",
     imobiliaria_aberta: {
       protocol_versions: [PROTOCOL_VERSION],
-      capabilities: CAPABILITIES,
+      capabilities: marketplace.agentSearch
+        ? [...CAPABILITIES, AGENT_SEARCH_CAPABILITY]
+        : CAPABILITIES,
       connection_status_endpoint: `${marketplace.publicUrl}${STATUS_PATH}`,
       webhook_endpoint: `${marketplace.publicUrl}${NOTICE_PATH}`,
       ...(Object.keys(region).length > 0 ? { region } : {}),

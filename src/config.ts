@@ -48,6 +48,7 @@ const EnvSchema = Type.Object({
   MARKETPLACE_REGION_STATES: Type.Optional(Type.String()),
   MARKETPLACE_REGION_CITIES: Type.Optional(Type.String()),
   ROBOTS_DISALLOW_ALL: Type.Optional(Type.Union([Type.Literal("true"), Type.Literal("false")])),
+  AGENT_SEARCH_ENABLED: Type.Optional(Type.Union([Type.Literal("true"), Type.Literal("false")])),
   TRUST_PROXY: Type.Optional(Type.String()),
   AUTH_MODE: Type.Optional(Type.String()),
   AUDIT_RETENTION_DAYS: Type.Optional(Type.Integer({ minimum: 1, maximum: 3650 })),
@@ -73,6 +74,8 @@ export interface Config {
   searchTextEnabled: boolean;
   /** ROBOTS_DISALLOW_ALL: o robots.txt bloqueia tudo (homologação, ADR-004). */
   robotsDisallowAll: boolean;
+  /** AGENT_SEARCH_ENABLED: declara agents.search no documento do cliente (ADR-012, item 1). */
+  agentSearchEnabled: boolean;
   /** Chaves mestras de FEED_KEYS (ou FEED_KEYS_FILE) e a ativa (ADR-001, item 5). */
   masterKeys: MasterKey[];
   masterKeyActive: string;
@@ -491,6 +494,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     themeDir: parsed.THEME_DIR ?? null,
     searchTextEnabled: (parsed.SEARCH_TEXT_ENABLED ?? "true") === "true",
     robotsDisallowAll: parsed.ROBOTS_DISALLOW_ALL === "true",
+    agentSearchEnabled: parsed.AGENT_SEARCH_ENABLED === "true",
     masterKeys: masterKeys.keys,
     masterKeyActive: masterKeys.active,
     feedAllowPrivate,

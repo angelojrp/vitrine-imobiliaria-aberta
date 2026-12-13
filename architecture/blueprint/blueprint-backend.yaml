@@ -107,7 +107,7 @@ config:
     TOMBSTONE_RETENTION_DAYS: "padrão 180; de 1 a 3650"
     READ_LOG_RETENTION_DAYS: "padrão 30; de 1 a 3650"
     AUDIT_RETENTION_DAYS: "padrão 365; de 1 a 3650"
-    AGENT_SEARCH_ENABLED: "(planned: #133) padrão false; true declara agents.search no documento do cliente e abre POST /mcp (ADR-012, item 1). Exige a conexão de sites disponível (política e termo no tema)"
+    AGENT_SEARCH_ENABLED: "true ou false (padrão); true declara agents.search no documento do cliente (#133) e abre POST /mcp (planned: #88) (ADR-012, item 1). Exige a conexão de sites disponível (política e termo no tema); sem ela, não tem efeito, e um aviso na inicialização diz o que falta"
     AGENT_SEARCH_HOURLY_LIMIT: "(planned: #88) padrão 1200; de 60 a 100000 chamadas da ferramenta por hora, de todos os clientes somados (ADR-012, item 6)"
     TRUST_PROXY: "padrão vazio; endereços IP ou faixas CIDR do proxy confiável, separados por vírgula (trustProxy do Fastify; os limites por IP de /conectar e de /mcp dependem dele)"
     AUTH_MODE: "local (padrão) ou oidc (ADR-007); até a #32, oidc impede a inicialização com mensagem própria"
@@ -160,7 +160,7 @@ database:
         - "connected_at (primeira autorização), reconnected_at (última)"
         - "next_read_at, lease_until (renovada antes de cada pedido), retry_at (espera depois de uma falha, que adia a passada e os avisos), consecutive_failures"
         - "photos_lease_until, photos_retry_at e photos_failures: concessão e espera da cópia das fotos, separadas das do feed (ADR-011; drizzle/0012_copia_das_fotos.sql, #119). Ao liberar, photos_lease_until fica com a hora em que o turno parou"
-        - "(planned: #133) situação da conexão para agentes: autorizou, não autorizou ou ainda não se sabe, conforme a última leitura com ofertas trouxe shareWithAgents; volta a não se sabe na reconexão (ADR-012, item 5)"
+        - "agents_authorized boolean (#133, drizzle/0015_marca_para_agentes.sql): situação da conexão para agentes. true autorizou, false não autorizou, null ainda não se sabe, conforme a última resposta do feed com ofertas (página ou busca por ids) trouxe shareWithAgents, true ou false, em alguma delas. Resposta sem ofertas não a muda; volta a null na reconexão (ADR-012, item 5)"
         - "last_read_at, last_success_at (só a passada completa), last_result, last_error, offer_count"
         - "created_at, updated_at"
       indexes: ["(status, next_read_at) para a reivindicação", "base_url única", "connection_token_hash único"]
@@ -202,7 +202,7 @@ database:
         - "published_at, availability_checked_at, source_updated_at (null no marcador)"
         - "payload_hash (SHA-256 da versão e do payload), feed_version, payload jsonb (null no marcador)"
         - "search_vector tsvector, search_terms text (null no marcador)"
-        - "(planned: #133) share_with_agents boolean, não nula, padrão false: a marca shareWithAgents da última leitura; ausente no feed vale false (ADR-012, item 4). Sem preenchimento na migração: a marca só chega depois de uma autorização nova, e muda o payload_hash"
+        - "share_with_agents boolean, não nula, padrão false (#133, drizzle/0015_marca_para_agentes.sql): a marca shareWithAgents da última leitura; ausente no feed vale false, e o marcador volta a false (ADR-012, item 4). Sem preenchimento na migração: a marca só chega depois de uma autorização nova, e muda o payload_hash"
         - "photos_ready_at (quando as fotos ficaram prontas para a oferta aparecer, ADR-011, item 5; null esconde a oferta e é o valor do marcador), photos_settled (a espera da estreia acabou; regras em photo_copy)"
         - "CHECK offers_marker_check: ativa tem payload, preço, hash e busca, sem removed_at; marcador tem removed_at e nenhum deles"
       indexes:
@@ -280,10 +280,10 @@ safe_fetch:
     - "Erros só com o código (invalid_url, not_https, blocked_address, redirect, timeout, too_large, network), nunca com a URL, cabeçalhos ou corpo."
 
 feed_contract:
-  status: implemented # feed v2 (ADR-009). #44 (contract.ts e read.ts); 401, 429, espera crescente e o histórico site_reads, #5; leitura por páginas e retirada por marcação, #75; busca por ids, #94
+  status: implemented # feed v2 (ADR-009). #44 (contract.ts e read.ts); 401, 429, espera crescente e o histórico site_reads, #5; leitura por páginas e retirada por marcação, #75; busca por ids, #94; marca para agentes (2.2), #133
   module: src/feed/
   rules:
-    - "Só o feed v2: schema TypeBox (compilado) que confere os campos do contrato e mantém os desconhecidos (sem additionalProperties: false, sem remover campos). O OpenAPI da Imobiliária Aberta v0.11.0 (feed 2.1) fica em test/fixtures/marketplace-v1/marketplace-feed-v2.openapi.json, e os testes conferem o fixture e os exemplos do OpenAPI contra ele e contra a validação da vitrine."
+    - "Só o feed v2: schema TypeBox (compilado) que confere os campos do contrato e mantém os desconhecidos (sem additionalProperties: false, sem remover campos). O OpenAPI da Imobiliária Aberta v0.12.0 (feed 2.2) fica em test/fixtures/marketplace-v1/marketplace-feed-v2.openapi.json, e os testes conferem o fixture e os exemplos do OpenAPI contra ele e contra a validação da vitrine."
     - "null é ausência: campo anulável pode faltar, e lista null ou ausente é lista vazia; obrigatório com null é campo faltando. A exceção é o nextCursor, que precisa vir (texto de 1 a 512 caracteres ou null): uma página sem ele pareceria a última e provocaria a retirada das demais ofertas. Datas ISO 8601 em UTC (Z ou +00:00), do ano 0001 em diante (o PostgreSQL não grava o ano 0000); valores em centavos (inteiros até Number.MAX_SAFE_INTEGER); ids do feed em formato uuid."
     - "Valores que travariam a gravação do site inteiro não chegam ao banco: cityCode fora da faixa do IBGE (1000000 a 9999999) é ignorado e o município sai do nome e da UF; datas no futuro (publishedAt, availabilityCheckedAt, updatedAt) valem o momento da leitura nas colunas de consulta, para o feed não ficar sempre no topo de Mais recentes nem escapar de AVAILABILITY_MAX_AGE (o payload guarda a data como veio)."
     - "Uma oferta inválida, com texto que o PostgreSQL não guarda (NUL ou Unicode malformado), com id repetido na mesma página ou acima de FEED_MAX_OFFER_BYTES (JSON serializado) é recusada sozinha; a leitura das demais continua. A recusa vai para o log e para os avisos de site_reads (id da oferta e motivo) e para o resumo em site_connections.last_error, com last_result partial."
@@ -292,6 +292,7 @@ feed_contract:
     - "Versão MAJOR diferente de 2 é recusada como erro do site (unsupported_version), sem retirar ofertas. O texto do erro dela e o do 404 dizem que o corretor precisa atualizar o site para a v0.11.0 ou superior (ADR-011), se for o caso, e conectá-lo de novo: o feed_endpoint gravado só muda na reconexão, sem migração e sem reler os metadados."
     - "url da oferta e url das fotos: só https: (no modo local, também http: de um host local, ADR-010), sem credenciais; a url da oferta precisa estar no domínio da base_url do site (o mesmo host, com ou sem www., e a mesma porta) (ADR-004). Foto inválida (sem https ou fora do contrato) é descartada do payload gravado; oferta com url inválida é recusada."
     - "Versões reduzidas (2.1, ADR-011): photos[].variants (url, width, height) é opcional. Cada versão é conferida à parte, com a regra de endereço da foto; a inválida (inclusive com texto que o PostgreSQL não guarda) sai do payload sem recusar a foto nem a oferta, e variants que não é lista sai inteiro. Ausente, null e lista vazia são a mesma coisa. O feed 2.0 continua sendo lido."
+    - "Marca para agentes (2.2, ADR-012): shareWithAgents só vem, em todas as ofertas, para a conexão autorizada com a capacidade agents.search. Só o booleano true libera; ausente, null ou outro tipo vale false, sem recusar a oferta, e o campo fica no payload como veio. É lida em toda página e busca por ids, com a busca por agentes ligada ou não (offers.share_with_agents). O updatedAt da oferta não muda com ela: quem percebe a mudança é o payload_hash."
     - "Leitura (read.ts): reivindica a conexão (estado legível, com chave, sem concessão em vigor) gravando lease_until = agora + FEED_TIMEOUT + 60 s, decifra a chave (AAD site:<id>) e faz uma passada completa pelo safe_fetch, com a chave só no Authorization. Falha (rede, prazo, tamanho, redirecionamento, endereço bloqueado, HTTP diferente de 200 e 401, JSON ou página inválida, limites da passada, chave que não decifra) grava last_read_at, last_result (o código), last_error (texto sem URL, cabeçalho, chave nem corpo), soma consecutive_failures, agenda next_read_at com a espera crescente e libera a concessão, sem retirar ofertas (regras em worker_queue)."
     - "Passada: GET {feed_endpoint}?limit=200&cursor= até nextCursor null, com o cursor como veio e fora do log. FEED_TIMEOUT e FEED_MAX_RESPONSE_BYTES valem por pedido. O primeiro pedido não espera; entre o início de um e o do seguinte passam 1,2 s, na mesma concessão (até 50 por minuto; o limite da chave é 60)."
     - "Retirada por marcação: cada página é gravada na própria transação e anota confirmed_at em toda oferta válida, inclusive a de payload_hash igual. Só depois da última página, numa transação, viram marcador as ofertas ativas com confirmed_at nulo ou anterior ao início da passada. O início é o maior entre o relógio e o maior confirmed_at do site mais 1 ms, e confirmed_at nunca é gravado antes do início: a retirada não depende de o relógio só andar para a frente."
@@ -343,7 +344,7 @@ offers_model:
     - "search_vector (vitrine_pt, pesos A título, B bairro e tipo em português, C descrição e campos adicionais, só os primeiros 100 mil caracteres, porque o PostgreSQL recusa tsvector acima de 1 MB) e search_terms (lower(unaccent(título e bairro))) calculados na gravação, nunca como coluna gerada (ADR-001, item 7)."
     - "O payload é gravado como veio do feed, depois da validação, só sem as fotos e as versões reduzidas descartadas; a vitrine nunca edita ofertas."
     - "Gravação em dois passos (ADR-009, item 4), cada um numa transação que trava a conexão e confere o estado (legível), a key_version e a concessão; conexão fechada, removida ou reconectada no meio, ou com outra concessão, não grava nada (a chave nova e as ofertas retiradas ficam como estão)."
-    - "storeOffers, uma vez por resposta do feed (página ou busca por ids): a oferta ativa com o mesmo payload_hash só recebe confirmed_at; as demais são inseridas ou atualizadas (upsert por site_id e offer_id, em lotes de 200, sem mudar id nem first_seen_at), também com confirmed_at. Grava o advertiser e offer_count. Numa página, nunca retira ofertas; numa busca por ids (requestedIds, #94), transforma em marcador as ativas pedidas que não vieram válidas, e só elas. storeAdvertiser grava só o advertiser."
+    - "storeOffers, uma vez por resposta do feed (página ou busca por ids): a oferta ativa com o mesmo payload_hash e a mesma share_with_agents só recebe confirmed_at (a coluna é comparada à parte porque uma versão anterior da vitrine grava o hash sem conhecê-la); as demais são inseridas ou atualizadas (upsert por site_id e offer_id, em lotes de 200, sem mudar id nem first_seen_at), também com confirmed_at. Grava o advertiser, offer_count e, se a resposta trouxe ofertas, agents_authorized. Numa página, nunca retira ofertas; numa busca por ids (requestedIds, #94), transforma em marcador as ativas pedidas que não vieram válidas, e só elas. storeAdvertiser grava só o advertiser."
     - "finishPass, só depois da última página: transforma em marcador as ativas com confirmed_at nulo ou anterior ao início da passada; grava offer_count, last_read_at, last_success_at, last_result (ok ou partial), last_error (resumo dos avisos ou null), consecutive_failures 0, retry_at nulo e next_read_at, e libera a concessão."
 
 places:
@@ -371,18 +372,18 @@ visibility:
     - "Oferta não visível que ainda está ativa responde 404 na página da oferta; marcador responde 410 (ADR-003)."
 
 agent_visibility:
-  status: planned # #133 (ADR-012, item 4)
+  status: implemented # #133 (ADR-012, item 4): agentOfferCondition em src/offers/visibility.ts; a #88 é a primeira a consultá-la
   module: src/offers/
   rule: >-
     Uma oferta pode ir a um agente de IA quando: vale visibleOfferCondition inteira E
     offers.share_with_agents E offers.confirmed_at >= agora - 24 h E a base_url do
     site é https E a url do anúncio está na mesma origem da base_url.
   rules:
-    - "Uma única função, construída sobre visibleOfferCondition, usada em todo caminho até um agente. Nenhuma rota escreve o filtro à mão. total conta só o que passa na regra inteira."
+    - "Uma única função, agentOfferCondition, construída sobre visibleOfferCondition e com os mesmos parâmetros, usada em todo caminho até um agente. Nenhuma rota escreve o filtro à mão. total conta só o que passa na regra inteira."
     - "Campo ausente, null ou diferente de true vale false. A marca nunca é deduzida de leituras anteriores nem de updatedAt, e é gravada com a busca ligada ou desligada."
-    - "As 24 horas são fixas, do contrato: contam de confirmed_at, que a página do feed e a busca por ids gravam. FEED_READ_INTERVAL já fica abaixo disso (no máximo 6 h)."
+    - "As 24 horas são fixas, do contrato: contam de confirmed_at, que a página do feed e a busca por ids gravam. FEED_READ_INTERVAL já fica abaixo disso (no máximo 6 h); test/config.test.ts confere."
     - "Mesma origem é mais estreito que a regra do feed_contract, que aceita a url com ou sem www.: a oferta fora da origem continua na página e não vai a agentes. Os sites http do modo local (ADR-010) também ficam fora."
-    - "Testes cobrem cada condição isolada, a oferta que continua na página e sai da busca por agentes, a mudança da marca pelo aviso e pela passada e o 401."
+    - "Testes cobrem cada condição isolada, a oferta que continua na página e sai da busca por agentes, a mudança da marca pelo aviso e pela passada e o 401 (test/agent-offers.test.ts)."
 
 retention:
   status: implemented # #4, #5 e #94
@@ -461,7 +462,7 @@ connections:
   routes: "GET /oauth/client.json, GET /.well-known/imobiliaria-aberta, GET e POST /conectar, GET /conectar/retorno, GET /api/conexoes/status e POST /api/conexoes/avisos; todas públicas e anônimas (config.public: true), sem sessão do painel"
   rules:
     - "Protocolo de marketplace v1 da Imobiliária Aberta (v0.11.0 ou superior, ADR-011; a v0.10.0, com o feed 2.0, ainda conecta), ou outro software com o mesmo protocolo e o feed v2: a vitrine é cliente público, sem segredo, com PKCE S256, state e conferência de iss (RFC 9207). Quem conecta é o corretor, sem conta na vitrine; o operador não cadastra sites nem cola chaves."
-    - "client_id = PUBLIC_URL + /oauth/client.json; redirect_uris = [PUBLIC_URL + /conectar/retorno]; scope feed.read; token_endpoint_auth_method none; imobiliaria_aberta com protocol_versions [\"1\"], capabilities [\"feed.read\", \"feed.notify\"], connection_status_endpoint, webhook_endpoint (PUBLIC_URL + /api/conexoes/avisos) e region (MARKETPLACE_REGION_*). A instalação só avisa quem declarava os dois no último consentimento: uma conexão autorizada antes disso precisa ser reconectada (ADR-009, item 2). (planned: #133) Com AGENT_SEARCH_ENABLED=true, capabilities leva também agents.search, com a mesma regra de nova autorização (ADR-012, item 1). policy_uri vem de legal.privacyUrl do tema; sem ela, aviso na inicialização e /conectar indisponível."
+    - "client_id = PUBLIC_URL + /oauth/client.json; redirect_uris = [PUBLIC_URL + /conectar/retorno]; scope feed.read; token_endpoint_auth_method none; imobiliaria_aberta com protocol_versions [\"1\"], capabilities [\"feed.read\", \"feed.notify\"], connection_status_endpoint, webhook_endpoint (PUBLIC_URL + /api/conexoes/avisos) e region (MARKETPLACE_REGION_*). A instalação só avisa quem declarava os dois no último consentimento: uma conexão autorizada antes disso precisa ser reconectada (ADR-009, item 2). Com AGENT_SEARCH_ENABLED=true (#133), capabilities leva também agents.search, com a mesma regra de nova autorização (ADR-012, item 1). policy_uri vem de legal.privacyUrl do tema; sem ela, aviso na inicialização e /conectar indisponível."
     - "Descoberta em /.well-known/imobiliaria-aberta: client_id, connect_uri (PUBLIC_URL + /conectar) e protocol_versions. Os dois documentos são validados nos testes contra os JSON Schemas da especificação, copiados para test/fixtures/marketplace-v1/."
     - "GET /conectar não busca nem grava nada: com ?site=, só preenche o endereço e pede confirmação. O POST confere Origin contra PUBLIC_URL, tem limite por IP e teto de pedidos abertos, e exige o aceite do termo de adesão."
     - "O POST reduz o endereço à origem https (no modo local, também http de um host local, ADR-010), busca /.well-known/oauth-authorization-server pelo safe_fetch e confere: esquema, issuer idêntico à origem, protocol_versions com \"1\" e authorization_endpoint, token_endpoint, revocation_endpoint e feed_endpoint https na origem do issuer. O feed é lido no feed_endpoint dos metadados, nunca montado."
@@ -615,7 +616,7 @@ seo:
 # ─────────────────────────────────────────────────────────────────────────────
 
 agent_search:
-  status: planned # ADR-012: #133 (variável, capacidade e situação por site), #134 (avisos ao corretor e painel) e #88 (servidor e ferramenta)
+  status: planned # ADR-012: a #133 implementou a variável, a capacidade e a situação por site (agents_authorized); faltam #134 (avisos ao corretor e painel) e #88 (servidor e ferramenta)
   module: src/agents/
   routes: "POST /mcp (GET e DELETE: 405); sem AGENT_SEARCH_ENABLED, ou sem a conexão de sites disponível, a rota não é registrada e responde 404"
   contract: "Contrato da busca 1.0 da Imobiliária Aberta (variables.agentSearchContractRef do índice). O contrato prevalece sobre esta seção; aqui só fica o que ele deixa para o marketplace"
