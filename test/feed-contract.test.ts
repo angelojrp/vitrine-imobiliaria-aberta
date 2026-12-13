@@ -5,6 +5,7 @@ import {
   checkFeedOffers,
   checkOfferUrl,
   FeedError,
+  type FeedPage,
   parseFeedPage,
   parseFeedRequestError,
 } from "../src/feed/contract.js";
@@ -310,6 +311,83 @@ describe("oferta", () => {
     expect(result.offer.payload.photos).toEqual([photo]);
   });
 
+  it("versões reduzidas (2.1): a inválida sai sozinha, sem recusar a foto nem a oferta", () => {
+    const [offer] = feedFixture().offers;
+    const photo = (offer?.photos ?? [])[0] as Record<string, unknown>;
+    const variants = photo.variants as Record<string, unknown>[];
+    const [small, medium] = variants as [Record<string, unknown>, Record<string, unknown>];
+    const invalid = [
+      { ...small, url: "http://imobiliaria.example.com/foto-160.jpg" },
+      { ...small, url: "data:image/jpeg;base64,AAAA" },
+      { ...small, url: "https://user:pw@imobiliaria.example.com/foto-160.jpg" },
+      { ...small, url: `https://imobiliaria.example.com/${"a".repeat(2048)}` },
+      { ...small, width: 0 },
+      { ...small, height: "107" },
+      { url: small.url, width: 160 },
+      { ...small, label: "a\u0000b" },
+      "não é objeto",
+      null,
+    ];
+    const result = check({
+      ...offer,
+      photos: [{ ...photo, variants: [small, ...invalid, medium] }],
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.offer.discardedPhotos).toBe(0);
+    expect(result.offer.payload.photos).toEqual([{ ...photo, variants: [small, medium] }]);
+
+    // Só inválidas: a foto fica, com a lista vazia, que vale o mesmo que ausente.
+    const none = check({ ...offer, photos: [{ ...photo, variants: invalid }] });
+    expect(none.ok && none.offer.payload.photos).toEqual([{ ...photo, variants: [] }]);
+  });
+
+  it("variants ausente, null ou vazia fica como veio; o que não é lista sai", () => {
+    const [offer] = feedFixture().offers;
+    const { variants: _v, ...photo } = (offer?.photos ?? [])[0] as Record<string, unknown>;
+    const stored = (value: unknown) => {
+      const result = check({ ...offer, photos: [value] });
+      return result.ok ? (result.offer.payload.photos as unknown[])[0] : null;
+    };
+    for (const value of [photo, { ...photo, variants: null }, { ...photo, variants: [] }]) {
+      expect(stored(value)).toEqual(value);
+    }
+    for (const variants of ["x", 7, { url: photo.url }]) {
+      expect(stored({ ...photo, variants })).toEqual(photo);
+    }
+  });
+
+  it("sem nada a descartar, o payload é o que veio e o hash não muda", () => {
+    const [offer] = feedFixture().offers;
+    const result = check(offer);
+    expect(result.ok && result.offer.payload).toBe(offer);
+  });
+
+  it("o feed 2.0, sem variants, continua sendo lido", () => {
+    const feed = feedFixture();
+    feed.version = "2.0";
+    for (const offer of feed.offers) {
+      for (const photo of offer.photos ?? []) delete photo.variants;
+    }
+    const checked = checkFeedOffers(parse(feed), OPTIONS);
+    expect(checked.rejected).toEqual([]);
+    expect(checked.discardedPhotos).toBe(0);
+    expect(checked.valid).toHaveLength(3);
+    expect(checked.valid[0]?.payload.photos).toHaveLength(1);
+  });
+
+  it("o exemplo do OpenAPI 2.1 traz variants, e nenhuma é descartada", () => {
+    const [first] = OPENAPI_EXAMPLES.map(([, page]) => parse(page));
+    expect(first?.version).toBe("2.1");
+    const origin = new URL(String(first?.advertiser.url)).origin;
+    const raw = first?.offers as { photos?: { variants?: unknown[] }[] }[];
+    const stored = checkFeedOffers(first as FeedPage, { ...OPTIONS, siteBaseUrl: origin }).valid;
+    expect(raw.flatMap((o) => o.photos ?? []).some((p) => (p.variants?.length ?? 0) > 0)).toBe(
+      true,
+    );
+    expect(stored.map((o) => o.payload.photos)).toEqual(raw.map((o) => o.photos));
+  });
+
   it("recusa texto que o PostgreSQL não guarda (NUL e Unicode malformado)", () => {
     const [offer] = feedFixture().offers;
     expect(rejection({ ...offer, property: { ...offer?.property, description: "a\u0000b" } })).toBe(
@@ -407,6 +485,7 @@ describe("slug e resumo", () => {
     expect(parseSize("256KB")).toBe(262_144);
     expect(parseSize("20mb")).toBe(20 * 1024 * 1024);
     expect(parseSize("1000B")).toBe(1000);
-    expect(parseSize("1GB")).toBeNull();
+    expect(parseSize("20GB")).toBe(20 * 1024 ** 3);
+    expect(parseSize("1TB")).toBeNull();
   });
 });

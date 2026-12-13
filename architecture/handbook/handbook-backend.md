@@ -173,9 +173,22 @@ Aceito, responde `202` sem corpo: o aviso entra na fila, soma uma repetição (`
 
 O detalhe do site no painel mostra os 20 últimos avisos, com o resultado ou o motivo do descarte. Eles não entram na auditoria.
 
-### Cópia local das fotos *(planned: #118, #119, #80 e #81)*
+### Cópia local das fotos *(#118; planned: #119, #80 e #81)*
 
-A vitrine guarda a própria cópia das versões reduzidas das fotos ([ADR-011](../../docs/adr/adr-011-copia-local-das-fotos.md)). As regras normativas estão em `photos` do [blueprint de backend](../blueprint/blueprint-backend.yaml). **Até a #80, as páginas ainda mostram as fotos do site do corretor.**
+A vitrine guarda a própria cópia das versões reduzidas das fotos ([ADR-011](../../docs/adr/adr-011-copia-local-das-fotos.md)). As regras normativas estão em `photo_storage` e `photos` do [blueprint de backend](../blueprint/blueprint-backend.yaml). **Até a #80, as páginas ainda mostram as fotos do site do corretor.**
+
+A #118 preparou a base, sem baixar nada:
+
+| Onde | O que tem |
+| --- | --- |
+| `src/feed/contract.ts` | `photos[].variants` do feed 2.1: cada versão inválida sai sozinha do payload |
+| `offer_photos` e `offers.photos_ready_at` | Estado da cópia (migração `0011`). O `storeOffers` não muda `photos_ready_at`, e o marcador a limpa |
+| `src/photos/storage.ts` | `createDiskStorage(config.photos.dir)`: `write`, `open`, `delete` e `list`, com o nome de `photoFileName(id, largura)` |
+| `config.photos` | `MEDIA_DIR`, `PHOTOS_MAX_PER_OFFER` e `PHOTOS_MAX_BYTES` |
+
+**Faça:** acesse os arquivos só pela interface `PhotoStorage`. **Não faça:** montar caminho dentro de `MEDIA_DIR` por conta própria.
+
+O fluxo da cópia, das próximas issues:
 
 1. `storeOffers` compara as fotos do payload com `offer_photos`, na mesma transação: endereço novo vira `pending`, foto que saiu perde o vínculo (`offer_id` nulo).
 2. A fila de fotos do worker pega um site `approved` com foto vencida e baixa as versões, 2 por vez, oferta por oferta, pelo `safe_fetch` e **sem a chave do feed**.

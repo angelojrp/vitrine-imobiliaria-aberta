@@ -24,15 +24,16 @@ O [`compose.yaml`](../../compose.yaml) é o arquivo de produção. O [`compose.d
 | --- | --- | --- | --- |
 | `db` | `postgres:18` (versão maior fixada) | Nenhuma publicada | Volume `db-data`, `shared_buffers` por `POSTGRES_SHARED_BUFFERS` (padrão 1 GB), `pg_isready` |
 | `migrate` | `node dist/cli.js migrate` | — | Execução única, depois do `db` saudável |
-| `web` | `node dist/web.js` | `127.0.0.1:${WEB_PORT:-3000}` | `./theme` em `/theme`, somente leitura; healthcheck `node dist/cli.js healthcheck web` (`/healthz`) |
-| `worker` | `node dist/worker.js` | — | Healthcheck `node dist/cli.js healthcheck worker` (batimento com menos de 2 minutos) |
+| `media-init` | `chown node:node /media` | — | Execução única, antes do `worker`; root só com `CHOWN`, sem rede |
+| `web` | `node dist/web.js` | `127.0.0.1:${WEB_PORT:-3000}` | `./theme` em `/theme` e `./media` em `/media`, somente leitura; healthcheck `node dist/cli.js healthcheck web` (`/healthz`) |
+| `worker` | `node dist/worker.js` | — | `./media` em `/media`, com escrita; healthcheck `node dist/cli.js healthcheck worker` (batimento com menos de 2 minutos) |
 | `caddy` | `caddy:2.11`, perfil `proxy` | 80 e 443 | [`Caddyfile`](../../Caddyfile) com HTTPS automático para `PUBLIC_URL` |
 
-`web` e `worker` esperam o `migrate` terminar com sucesso (`service_completed_successfully`). O `DATABASE_URL` dos três é `postgres://db:5432`, sem credenciais. O Compose passa `POSTGRES_USER`, `POSTGRES_PASSWORD` e `POSTGRES_DB` como `PGUSER`, `PGPASSWORD` e `PGDATABASE`, que o postgres.js lê quando a URL não os traz. Assim a senha pode ter `/`, `#`, `%`, `@` ou `:` sem codificação.
+`web` e `worker` esperam o `migrate` terminar com sucesso (`service_completed_successfully`), e o `worker` espera também o `media-init`. O `DATABASE_URL` dos três é `postgres://db:5432`, sem credenciais. O Compose passa `POSTGRES_USER`, `POSTGRES_PASSWORD` e `POSTGRES_DB` como `PGUSER`, `PGPASSWORD` e `PGDATABASE`, que o postgres.js lê quando a URL não os traz. Assim a senha pode ter `/`, `#`, `%`, `@` ou `:` sem codificação.
 
 Com o perfil `proxy`, a porta do `web` continua publicada em `127.0.0.1`, porque o Compose não remove uma porta por perfil. Ela não fica exposta para fora do servidor.
 
-**Fotos copiadas** *(planned: #118, [ADR-011](../../docs/adr/adr-011-copia-local-das-fotos.md))*: a pasta `./media` é montada em `/media`, com escrita no `worker` e **somente leitura** no `web`. Ela precisa pertencer ao usuário `node` da imagem (uid 1000) e fica fora do Git e da imagem. As regras estão em `media_storage` do [blueprint de infra](../blueprint/blueprint-infra.yaml).
+**Fotos copiadas** *(#118, [ADR-011](../../docs/adr/adr-011-copia-local-das-fotos.md); a cópia em si é da #119)*: a pasta `./media` é montada em `/media` (`MEDIA_DIR`), com escrita no `worker` e **somente leitura** no `web`. Ela precisa pertencer ao usuário `node` da imagem (uid 1000): o serviço `media-init` roda `chown` a cada subida e termina, como root só com a capacidade `CHOWN` e sem rede. Assim funciona com a pasta criada pelo Docker (como `root`) ou pelo `make up` (com o usuário do host). Se o seu usuário não for o uid 1000, a pasta deixa de ser sua depois da primeira subida. Ela fica fora do Git e da imagem. As regras estão em `media_storage` do [blueprint de infra](../blueprint/blueprint-infra.yaml).
 
 **Faça:** use `read_only: true`, `tmpfs: /tmp`, `cap_drop: [ALL]` e `no-new-privileges` em `web`, `worker` e `migrate`; ative a rotação de logs do Docker; prefira `FEED_KEYS_FILE` com os secrets do Docker.
 **Não faça:** pôr a senha do banco dentro do `DATABASE_URL` no Compose (caracteres como `/`, `#` e `%` quebram a URL); publicar a porta do banco; aplicar migração no `web` ou no `worker`; pôr o tema, o `.env` ou chaves dentro da imagem; instalar `curl` na imagem só para o healthcheck (use `node dist/cli.js healthcheck`).
@@ -41,7 +42,7 @@ Com o perfil `proxy`, a porta do `web` continua publicada em `127.0.0.1`, porque
 
 ## 3. Variáveis de ambiente
 
-A lista completa e os padrões ficam em `config.variables` do [blueprint de backend](../blueprint/blueprint-backend.yaml). O [`.env.example`](../../.env.example) documenta todas, com valores fictícios, e marca as que o código ainda não lê com a issue que as implementa. Hoje o `src/config.ts` lê `DATABASE_URL`, `PUBLIC_URL`, `PORT`, `LOG_LEVEL`, `THEME_DIR`, `SEARCH_TEXT_ENABLED`, `FEED_KEYS` (ou `FEED_KEYS_FILE`), `FEED_KEY_ACTIVE`, `FEED_ALLOW_PRIVATE`, `CONNECTION_APPROVAL`, `MARKETPLACE_NAME`, `MARKETPLACE_REGION_STATES`, `MARKETPLACE_REGION_CITIES`, `TRUST_PROXY`, `AUTH_MODE`, `AUDIT_RETENTION_DAYS`, `FEED_TIMEOUT`, `FEED_MAX_RESPONSE_BYTES`, `FEED_MAX_OFFER_BYTES`, `FEED_READ_INTERVAL`, `FEED_CONCURRENCY`, `SITE_STALE_AFTER`, `SITE_STALE_RETIRE_AFTER`, `AVAILABILITY_MAX_AGE` (padrão `30d`, de `1d` a `365d`), `TOMBSTONE_RETENTION_DAYS`, `READ_LOG_RETENTION_DAYS` e `ROBOTS_DISALLOW_ALL` (as durações e os tamanhos com unidade: `30s`, `30m`, `72h`, `30d`, `20MB`, `256KB`). `SITE_STALE_AFTER` precisa ser pelo menos o dobro de `FEED_READ_INTERVAL`, e `SITE_STALE_RETIRE_AFTER`, maior que `SITE_STALE_AFTER`. `PUBLIC_URL` só aceita `http://` para `localhost`, `127.0.0.1` e domínios `.test`, e `FEED_ALLOW_PRIVATE=true` só é aceito com um desses `PUBLIC_URL`. O `web` confere `MARKETPLACE_REGION_*` contra a tabela do IBGE ao iniciar.
+A lista completa e os padrões ficam em `config.variables` do [blueprint de backend](../blueprint/blueprint-backend.yaml). O [`.env.example`](../../.env.example) documenta todas, com valores fictícios, e marca as que o código ainda não lê com a issue que as implementa. Hoje o `src/config.ts` lê `DATABASE_URL`, `PUBLIC_URL`, `PORT`, `LOG_LEVEL`, `THEME_DIR`, `SEARCH_TEXT_ENABLED`, `FEED_KEYS` (ou `FEED_KEYS_FILE`), `FEED_KEY_ACTIVE`, `FEED_ALLOW_PRIVATE`, `CONNECTION_APPROVAL`, `MARKETPLACE_NAME`, `MARKETPLACE_REGION_STATES`, `MARKETPLACE_REGION_CITIES`, `TRUST_PROXY`, `AUTH_MODE`, `AUDIT_RETENTION_DAYS`, `FEED_TIMEOUT`, `FEED_MAX_RESPONSE_BYTES`, `FEED_MAX_OFFER_BYTES`, `FEED_READ_INTERVAL`, `FEED_CONCURRENCY`, `SITE_STALE_AFTER`, `SITE_STALE_RETIRE_AFTER`, `AVAILABILITY_MAX_AGE` (padrão `30d`, de `1d` a `365d`), `TOMBSTONE_RETENTION_DAYS`, `READ_LOG_RETENTION_DAYS`, `ROBOTS_DISALLOW_ALL`, `MEDIA_DIR` (padrão `./media`), `PHOTOS_MAX_PER_OFFER` (padrão 20) e `PHOTOS_MAX_BYTES` (padrão `20GB`) (as durações e os tamanhos com unidade: `30s`, `30m`, `72h`, `30d`, `20MB`, `256KB`). `SITE_STALE_AFTER` precisa ser pelo menos o dobro de `FEED_READ_INTERVAL`, e `SITE_STALE_RETIRE_AFTER`, maior que `SITE_STALE_AFTER`. `PUBLIC_URL` só aceita `http://` para `localhost`, `127.0.0.1` e domínios `.test`, e `FEED_ALLOW_PRIVATE=true` só é aceito com um desses `PUBLIC_URL`. O `web` confere `MARKETPLACE_REGION_*` contra a tabela do IBGE ao iniciar.
 
 Só o Compose lê estas: `POSTGRES_USER`, `POSTGRES_PASSWORD` (obrigatória), `POSTGRES_DB`, `POSTGRES_SHARED_BUFFERS`, `VITRINE_IMAGE` e `WEB_PORT`.
 
@@ -53,6 +54,7 @@ Só o Compose lê estas: `POSTGRES_USER`, `POSTGRES_PASSWORD` (obrigatória), `P
 | Leitura do feed | `FEED_READ_INTERVAL`, `FEED_CONCURRENCY`, `FEED_TIMEOUT`, `FEED_MAX_RESPONSE_BYTES`, `FEED_MAX_OFFER_BYTES`, `FEED_ALLOW_PRIVATE` |
 | Visibilidade e retenção | `SITE_STALE_AFTER`, `SITE_STALE_RETIRE_AFTER`, `AVAILABILITY_MAX_AGE`, `TOMBSTONE_RETENTION_DAYS`, `READ_LOG_RETENTION_DAYS`, `AUDIT_RETENTION_DAYS` |
 | Rede e SEO | `TRUST_PROXY`, `ROBOTS_DISALLOW_ALL`, `PORT` |
+| Fotos copiadas ([ADR-011](../../docs/adr/adr-011-copia-local-das-fotos.md)) | `MEDIA_DIR` (no Compose, `/media`), `PHOTOS_MAX_PER_OFFER`, `PHOTOS_MAX_BYTES` |
 | Autenticação ([ADR-007](../../docs/adr/adr-007-autenticacao-local-ou-oidc.md)) | `AUTH_MODE`; no modo `oidc`: `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET_FILE` (ou `OIDC_CLIENT_SECRET`), `OIDC_SCOPES`, `OIDC_LABEL`, `OIDC_ROLE_CLAIM`, `OIDC_ROLE_ADMIN`, `OIDC_ROLE_OPERATOR`, `OIDC_ALLOWED_DOMAIN`, `OIDC_MFA` |
 | Diagnóstico | `LOG_LEVEL` |
 
@@ -105,6 +107,7 @@ O [`Makefile`](../../Makefile) é a fonte única dos comandos. A variável `RUN`
 - **`.env` antigo, sem `FEED_KEYS`.** A partir da #33, `web`, `worker` e `migrate` não iniciam sem a chave mestra. Gere uma com `docker compose run --rm --no-deps web node dist/cli.js generate-key` e ponha `FEED_KEYS=k1:…` e `FEED_KEY_ACTIVE=k1` no `.env`.
 - **Senha do banco.** O PostgreSQL só lê `POSTGRES_PASSWORD` ao criar o volume. Trocar a senha depois exige `ALTER ROLE` ou `make clean`.
 - **Pasta `./theme`.** Se ela não existir, o Docker a cria como `root`. O `make up` cria a pasta antes com o usuário do host. Ela fica fora do Git.
+- **Pasta `./media`.** O `media-init` entrega a pasta ao uid 1000. Num host em que o seu usuário é outro, apagar o conteúdo dela pede `sudo`.
 - **Healthcheck sem `curl`.** A imagem não tem `curl`; os healthchecks usam `node dist/cli.js healthcheck web|worker`. A primeira verificação roda 15 segundos depois do início, então o `make up --wait` leva pelo menos esse tempo.
 - **Biome e documentação.** O Biome só confere TypeScript e JSON. Não rode outro formatador sobre os Markdown e YAML da documentação.
 - **`docs-check` e seções `implemented`.** Um item de `layout` ou `expected` numa seção `implemented` precisa existir no repositório. Marque com `(planned: #N)` o que ainda não existe.
@@ -119,7 +122,7 @@ O workflow [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) roda em 
 | --- | --- |
 | `checks` | `npm ci`, `make lint`, `make typecheck`, `make docs-check` |
 | `test` | Serviço `postgres:18`, `npm ci`, `make test` (cobertura com metas) |
-| `image` | `make up` (build da imagem, migrações, web e worker saudáveis), `curl` em `/` e `/healthz`, `make clean` |
+| `image` | `make up` (build da imagem, migrações, web e worker saudáveis), `curl` em `/` e `/healthz`, escrita na pasta das fotos pelo `worker` e não pelo `web`, `make clean` |
 | `demo` | Só em PR: `make demo` e `make demo-check`, em amd64 e arm64, cada um no próprio runner, sem publicar ([seção 9](#9-imagem-de-demonstração)) |
 | `publish` | Só em push, depois de `checks`, `test` e `image`: publica a imagem ([seção 6](#6-publicação-de-versões)) |
 | `demo-build` | Só em push, depois de `publish`, em amd64 e arm64: monta a demonstração, confere e a envia sem tag |
@@ -218,7 +221,7 @@ Use este checklist em todo PR que toque a imagem, o Compose, o CI, a publicaçã
 - [ ] A porta do banco não é publicada. A do `web` é publicada só em `127.0.0.1` sem o perfil `proxy`.
 - [ ] `web`, `worker` e `migrate` mantêm `read_only`, `cap_drop: [ALL]` e `no-new-privileges`.
 - [ ] O tema é montado somente leitura e só no `web`.
-- [ ] A pasta das fotos tem escrita só no `worker`; no `web`, é somente leitura (a partir da #118).
+- [ ] A pasta das fotos tem escrita só no `worker`; no `web`, é somente leitura. O `media-init` roda sem rede e só com `CHOWN`.
 - [ ] As ações do GitHub estão fixadas por SHA, e o `GITHUB_TOKEN` tem permissões mínimas.
 - [ ] `FEED_ALLOW_PRIVATE` não aparece ligado em nenhum arquivo de produção (só na imagem de demonstração).
 - [ ] Nada de `demo/` entra em `src/`, em `templates/` ou na imagem de produção, e a demonstração continua recusando endereço público.

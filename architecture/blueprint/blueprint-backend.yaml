@@ -45,6 +45,7 @@ project_structure:
     - "src/db/ — client.ts (postgres.js e Drizzle), schema.ts, migrate.ts (runMigrations, usado só pelo cli migrate)"
     - "src/queue/ — heartbeat.ts (batimento e saúde do worker), worker-loop.ts (laço a cada 15 s, com tarefas por ciclo), feed-queue.ts (#5: pool de leituras com FEED_CONCURRENCY, fora do ciclo) e schedule.ts (#5: fase do site no intervalo, espera crescente e Retry-After)"
     - "src/places/ — normalize.ts (name_key e slug do município) e region.ts (MARKETPLACE_REGION_* conferidas contra a tabela do IBGE na inicialização do web); resolve.ts (#44): resolução do município na gravação"
+    - "src/photos/ — storage.ts (#118): armazenamento das cópias das fotos (ADR-011), em disco; a fila de cópia continua planned (#119)"
     - "src/views/ — page.ts, home.ts, offer.ts (offer e gone, #7), search.ts (search e OfferCard, #6) e connect.ts (connect, redirect e result, #33): tipos e montadores dos modelos de visão (API do tema); panel.ts e panel-engine.ts (#4) e panel-sites.ts (#34): modelos de visão e motor Liquid do painel, fora da API do tema"
     - "src/theme/ — engine.ts (motor Liquid público), identity.ts (theme.json), api.ts (versão da API do tema), filters.ts, static-files.ts, presentation.ts (/tema.css e SiteView), contrast.ts (WCAG) e derived.ts (derivadas de cor do tema padrão e pares de contraste, #55)"
     - "src/security/ — headers.ts (cabeçalhos e CSP por hook, PANEL_CSP e LOCAL_PUBLIC_CSP) e csrf.ts (token HMAC do formulário, HKDF vitrine/csrf/v1) (#4)"
@@ -78,7 +79,7 @@ project_structure:
 # ─────────────────────────────────────────────────────────────────────────────
 
 config:
-  status: planned # #3 lê DATABASE_URL, PUBLIC_URL, PORT, LOG_LEVEL, THEME_DIR e SEARCH_TEXT_ENABLED; a #33, FEED_KEYS(_FILE), FEED_KEY_ACTIVE, FEED_ALLOW_PRIVATE, CONNECTION_APPROVAL, MARKETPLACE_* e TRUST_PROXY; a #4, AUTH_MODE (só local) e AUDIT_RETENTION_DAYS; a #44, FEED_TIMEOUT, FEED_MAX_RESPONSE_BYTES e FEED_MAX_OFFER_BYTES; a #5, FEED_READ_INTERVAL, FEED_CONCURRENCY, SITE_STALE_AFTER, SITE_STALE_RETIRE_AFTER, TOMBSTONE_RETENTION_DAYS e READ_LOG_RETENTION_DAYS; a #6, AVAILABILITY_MAX_AGE; a #8, ROBOTS_DISALLOW_ALL; as demais entram com cada issue
+  status: planned # #3 lê DATABASE_URL, PUBLIC_URL, PORT, LOG_LEVEL, THEME_DIR e SEARCH_TEXT_ENABLED; a #33, FEED_KEYS(_FILE), FEED_KEY_ACTIVE, FEED_ALLOW_PRIVATE, CONNECTION_APPROVAL, MARKETPLACE_* e TRUST_PROXY; a #4, AUTH_MODE (só local) e AUDIT_RETENTION_DAYS; a #44, FEED_TIMEOUT, FEED_MAX_RESPONSE_BYTES e FEED_MAX_OFFER_BYTES; a #5, FEED_READ_INTERVAL, FEED_CONCURRENCY, SITE_STALE_AFTER, SITE_STALE_RETIRE_AFTER, TOMBSTONE_RETENTION_DAYS e READ_LOG_RETENTION_DAYS; a #6, AVAILABILITY_MAX_AGE; a #8, ROBOTS_DISALLOW_ALL; a #118, MEDIA_DIR, PHOTOS_MAX_PER_OFFER e PHOTOS_MAX_BYTES; as demais entram com cada issue
   source: "Só variáveis de ambiente, validadas por um schema TypeBox em src/config.ts, e o THEME_DIR. Nada de configuração no banco: o painel gerencia só sites e contas."
   variables:
     DATABASE_URL: "obrigatória"
@@ -118,6 +119,9 @@ config:
     ROBOTS_DISALLOW_ALL: "padrão false (ADR-004)"
     LOG_LEVEL: "padrão info"
     PORT: "padrão 3000"
+    MEDIA_DIR: "padrão ./media; pasta das cópias das fotos (ADR-011), /media no Compose. A falta dela não impede a inicialização; a partir da #119, o worker não inicia sem conseguir gravar nela"
+    PHOTOS_MAX_PER_OFFER: "padrão 20; de 1 a 50 fotos copiadas por oferta, as primeiras na ordem da galeria; lida desde a #118, aplicada na #119"
+    PHOTOS_MAX_BYTES: "padrão 20GB; B, KB, MB ou GB (base 1024), de 1MB a 100000GB; total das fotos guardadas, e no limite nada mais é copiado; lida desde a #118, aplicada na #119"
   rules:
     - "Variável inválida ou ausente impede a inicialização, com mensagem que diz qual é, sem ecoar o valor."
     - "A chave mestra é carregada por web, worker e cli; sem chave válida, nenhum deles inicia (ADR-001). Só generate-key roda sem configuração."
@@ -129,7 +133,7 @@ config:
 # ─────────────────────────────────────────────────────────────────────────────
 
 database:
-  status: planned # #3 criou extensões, states, municipalities e worker_state; a #33, site_connections e connection_requests; a #4, accounts, sessions, activation_tokens e audit_log; a #44, offers e a configuração de busca vitrine_pt; a #5, site_reads (drizzle/0008_leituras.sql); a #75, offers.confirmed_at e kind e pages de site_reads (drizzle/0009_feed_v2_passadas.sql); a #94, change_notices, site_connections.retry_at e site_reads.lookups (drizzle/0010_avisos_de_mudanca.sql)
+  status: planned # #3 criou extensões, states, municipalities e worker_state; a #33, site_connections e connection_requests; a #4, accounts, sessions, activation_tokens e audit_log; a #44, offers e a configuração de busca vitrine_pt; a #5, site_reads (drizzle/0008_leituras.sql); a #75, offers.confirmed_at e kind e pages de site_reads (drizzle/0009_feed_v2_passadas.sql); a #94, change_notices, site_connections.retry_at e site_reads.lookups (drizzle/0010_avisos_de_mudanca.sql); a #118, offer_photos e offers.photos_ready_at (drizzle/0011_fotos_das_ofertas.sql)
   engine: "PostgreSQL >= 17, drizzle-orm com postgres.js; extensões unaccent e pg_trgm na primeira migração"
   migrations:
     - "SQL gerado pelo drizzle-kit, revisado no PR, em drizzle/."
@@ -173,6 +177,13 @@ database:
         - "offer_ids uuid[] (CHECK de 1 a 100 em offers.changed, vazio nos demais), occurred_at (só registro), received_at, repeats, attempts"
         - "processed_at e result (nulos juntos enquanto pendente): done | covered | gave_up, ou o motivo do descarte: not_confirmed | connection_closed | reconnected"
       indexes: ["(site_id, event_id) única", "(site_id, received_at) parcial dos pendentes, para a fila", "received_at para a limpeza"]
+    offer_photos:
+      purpose: "Estado da cópia das fotos, nunca os dados delas (ADR-011, item 7). O endereço não é gravado: sai do payload na hora do download. Criada na #118 (drizzle/0011_fotos_das_ofertas.sql); gravada a partir da #119"
+      columns:
+        - "id uuid (v4, o nome dos arquivos), site_id uuid (sem FK, para a remoção do site não apagar as linhas antes dos arquivos), offer_id (FK offers, ON DELETE SET NULL; null = arquivos a apagar)"
+        - "source_hash (CHECK de 64 dígitos: SHA-256 da url da foto no feed, a identidade dela), position, status (CHECK pending | copied | failed)"
+        - "attempts, next_attempt_at, last_error (só o código), files jsonb (largura, altura e bytes de cada versão, padrão []), copied_at"
+      indexes: ["(offer_id, source_hash) única", "(site_id, status, next_attempt_at) para a fila e o painel", "id parcial das soltas (offer_id null), para apagar os arquivos"]
     offers:
       purpose: "Ofertas: colunas de consulta mais o payload (ADR-001, item 3; ADR-003; ADR-005). Implementada na #44 (drizzle/0006_ofertas.sql)"
       columns:
@@ -183,6 +194,7 @@ database:
         - "published_at, availability_checked_at, source_updated_at (null no marcador)"
         - "payload_hash (SHA-256 da versão e do payload), feed_version, payload jsonb (null no marcador)"
         - "search_vector tsvector, search_terms text (null no marcador)"
+        - "photos_ready_at (quando as fotos ficaram prontas para a oferta aparecer, ADR-011, item 5; null no marcador; a gravação do feed não a muda; preenchida a partir da #119)"
         - "CHECK offers_marker_check: ativa tem payload, preço, hash e busca, sem removed_at; marcador tem removed_at e nenhum deles"
       indexes:
         - "único (site_id, offer_id)"
@@ -262,14 +274,15 @@ feed_contract:
   status: implemented # feed v2 (ADR-009). #44 (contract.ts e read.ts); 401, 429, espera crescente e o histórico site_reads, #5; leitura por páginas e retirada por marcação, #75; busca por ids, #94
   module: src/feed/
   rules:
-    - "Só o feed v2: schema TypeBox (compilado) que confere os campos do contrato e mantém os desconhecidos (sem additionalProperties: false, sem remover campos). O OpenAPI da Imobiliária Aberta v0.10.0 fica em test/fixtures/marketplace-v1/marketplace-feed-v2.openapi.json, e os testes conferem o fixture e os exemplos do OpenAPI contra ele e contra a validação da vitrine."
+    - "Só o feed v2: schema TypeBox (compilado) que confere os campos do contrato e mantém os desconhecidos (sem additionalProperties: false, sem remover campos). O OpenAPI da Imobiliária Aberta v0.11.0 (feed 2.1) fica em test/fixtures/marketplace-v1/marketplace-feed-v2.openapi.json, e os testes conferem o fixture e os exemplos do OpenAPI contra ele e contra a validação da vitrine."
     - "null é ausência: campo anulável pode faltar, e lista null ou ausente é lista vazia; obrigatório com null é campo faltando. A exceção é o nextCursor, que precisa vir (texto de 1 a 512 caracteres ou null): uma página sem ele pareceria a última e provocaria a retirada das demais ofertas. Datas ISO 8601 em UTC (Z ou +00:00), do ano 0001 em diante (o PostgreSQL não grava o ano 0000); valores em centavos (inteiros até Number.MAX_SAFE_INTEGER); ids do feed em formato uuid."
     - "Valores que travariam a gravação do site inteiro não chegam ao banco: cityCode fora da faixa do IBGE (1000000 a 9999999) é ignorado e o município sai do nome e da UF; datas no futuro (publishedAt, availabilityCheckedAt, updatedAt) valem o momento da leitura nas colunas de consulta, para o feed não ficar sempre no topo de Mais recentes nem escapar de AVAILABILITY_MAX_AGE (o payload guarda a data como veio)."
     - "Uma oferta inválida, com texto que o PostgreSQL não guarda (NUL ou Unicode malformado), com id repetido na mesma página ou acima de FEED_MAX_OFFER_BYTES (JSON serializado) é recusada sozinha; a leitura das demais continua. A recusa vai para o log e para os avisos de site_reads (id da oferta e motivo) e para o resumo em site_connections.last_error, com last_result partial."
     - "Oferta recusada conta como fora do feed: não é confirmada e, se estava gravada, vira marcador no fim da passada."
     - "Uma resposta inteira inválida (JSON inválido ou envelope fora do contrato, inclusive o advertiser) é falha da leitura e não retira ofertas; as páginas já gravadas ficam."
-    - "Versão MAJOR diferente de 2 é recusada como erro do site (unsupported_version), sem retirar ofertas. O texto do erro dela e o do 404 dizem que o corretor precisa atualizar o site, se for o caso, e conectá-lo de novo: o feed_endpoint gravado só muda na reconexão, sem migração e sem reler os metadados."
+    - "Versão MAJOR diferente de 2 é recusada como erro do site (unsupported_version), sem retirar ofertas. O texto do erro dela e o do 404 dizem que o corretor precisa atualizar o site para a v0.11.0 ou superior (ADR-011), se for o caso, e conectá-lo de novo: o feed_endpoint gravado só muda na reconexão, sem migração e sem reler os metadados."
     - "url da oferta e url das fotos: só https: (no modo local, também http: de um host local, ADR-010), sem credenciais; a url da oferta precisa estar no domínio da base_url do site (o mesmo host, com ou sem www., e a mesma porta) (ADR-004). Foto inválida (sem https ou fora do contrato) é descartada do payload gravado; oferta com url inválida é recusada."
+    - "Versões reduzidas (2.1, ADR-011): photos[].variants (url, width, height) é opcional. Cada versão é conferida à parte, com a regra de endereço da foto; a inválida (inclusive com texto que o PostgreSQL não guarda) sai do payload sem recusar a foto nem a oferta, e variants que não é lista sai inteiro. Ausente, null e lista vazia são a mesma coisa. O feed 2.0 continua sendo lido."
     - "Leitura (read.ts): reivindica a conexão (estado legível, com chave, sem concessão em vigor) gravando lease_until = agora + FEED_TIMEOUT + 60 s, decifra a chave (AAD site:<id>) e faz uma passada completa pelo safe_fetch, com a chave só no Authorization. Falha (rede, prazo, tamanho, redirecionamento, endereço bloqueado, HTTP diferente de 200 e 401, JSON ou página inválida, limites da passada, chave que não decifra) grava last_read_at, last_result (o código), last_error (texto sem URL, cabeçalho, chave nem corpo), soma consecutive_failures, agenda next_read_at com a espera crescente e libera a concessão, sem retirar ofertas (regras em worker_queue)."
     - "Passada: GET {feed_endpoint}?limit=200&cursor= até nextCursor null, com o cursor como veio e fora do log. FEED_TIMEOUT e FEED_MAX_RESPONSE_BYTES valem por pedido. O primeiro pedido não espera; entre o início de um e o do seguinte passam 1,2 s, na mesma concessão (até 50 por minuto; o limite da chave é 60)."
     - "Retirada por marcação: cada página é gravada na própria transação e anota confirmed_at em toda oferta válida, inclusive a de payload_hash igual. Só depois da última página, numa transação, viram marcador as ofertas ativas com confirmed_at nulo ou anterior ao início da passada. O início é o maior entre o relógio e o maior confirmed_at do site mais 1 ms, e confirmed_at nunca é gravado antes do início: a retirada não depende de o relógio só andar para a frente."
@@ -319,7 +332,7 @@ offers_model:
     - "Colunas de consulta calculadas na gravação a partir do payload validado: property_id, city_code (ADR-005), state (da tabela do IBGE, ou do feed quando não resolvido), type, purpose, price_cents, published_at, availability_checked_at, source_updated_at (updatedAt do feed)."
     - "slug = <titulo-normalizado>-<id-curto>: id-curto são os 12 primeiros dígitos hexadecimais do id interno (uuid v4); o título normalizado (name_key com hífens) tem até 60 caracteres, cortado em palavra, e vira imovel se ficar vazio. O slug acompanha o título a cada gravação; o id e o id curto nunca mudam, e um marcador que volta mantém id e slug (ADR-003, ADR-004). A #7 procura pelo id curto."
     - "search_vector (vitrine_pt, pesos A título, B bairro e tipo em português, C descrição e campos adicionais, só os primeiros 100 mil caracteres, porque o PostgreSQL recusa tsvector acima de 1 MB) e search_terms (lower(unaccent(título e bairro))) calculados na gravação, nunca como coluna gerada (ADR-001, item 7)."
-    - "O payload é gravado como veio do feed, depois da validação, só sem as fotos descartadas; a vitrine nunca edita ofertas."
+    - "O payload é gravado como veio do feed, depois da validação, só sem as fotos e as versões reduzidas descartadas; a vitrine nunca edita ofertas."
     - "Gravação em dois passos (ADR-009, item 4), cada um numa transação que trava a conexão e confere o estado (legível), a key_version e a concessão; conexão fechada, removida ou reconectada no meio, ou com outra concessão, não grava nada (a chave nova e as ofertas retiradas ficam como estão)."
     - "storeOffers, uma vez por resposta do feed (página ou busca por ids): a oferta ativa com o mesmo payload_hash só recebe confirmed_at; as demais são inseridas ou atualizadas (upsert por site_id e offer_id, em lotes de 200, sem mudar id nem first_seen_at), também com confirmed_at. Grava o advertiser e offer_count. Numa página, nunca retira ofertas; numa busca por ids (requestedIds, #94), transforma em marcador as ativas pedidas que não vieram válidas, e só elas. storeAdvertiser grava só o advertiser."
     - "finishPass, só depois da última página: transforma em marcador as ativas com confirmed_at nulo ou anterior ao início da passada; grava offer_count, last_read_at, last_success_at, last_result (ok ou partial), last_error (resumo dos avisos ou null), consecutive_failures 0, retry_at nulo e next_read_at, e libera a concessão."
@@ -362,22 +375,22 @@ retention:
 # FOTOS DAS OFERTAS (CÓPIA LOCAL)
 # ─────────────────────────────────────────────────────────────────────────────
 
+photo_storage:
+  status: implemented # #118 (ADR-011, item 7)
+  module: src/photos/
+  rules:
+    - "Interface pequena (PhotoStorage): gravar, abrir, apagar e listar. Só existe a implementação em disco (createDiskStorage, em MEDIA_DIR); outro armazenamento entraria por ela, com ADR próprio."
+    - "Nome <uuid v4>-<largura>.jpg, sem relação com a oferta, o site ou o endereço da foto, em <2 primeiros caracteres>/."
+    - "O nome é conferido por uma expressão fixa antes de tocar no disco: nenhum caminho vem de fora de MEDIA_DIR, e subpasta ou arquivo que seja link simbólico é recusado."
+    - "Gravação atômica: arquivo temporário na mesma subpasta, sincronizado, e rename. A sobra de uma queda aparece na listagem, marcada como temporária, para a conferência da #81 apagar."
+
 photos:
   status: planned # ADR-011, épico #77. Cada regra traz a issue que a implementa; ao implementar, leve-a para a seção do código (database, config, visibility, retention, offer_page, http_security). Até a #80, vale o que offer_page e search descrevem: as fotos vêm do site do corretor
   module: src/photos/
-  config:
-    MEDIA_DIR: "(#118) pasta das fotos; /media no Compose (./media). A partir da #119, o worker não inicia sem conseguir gravar nela"
-    PHOTOS_MAX_PER_OFFER: "(#118) padrão 20; de 1 a 50; as primeiras na ordem da galeria"
-    PHOTOS_MAX_BYTES: "(#118) padrão 20GB; total das fotos guardadas; no limite, nada mais é copiado"
-  tables:
-    offer_photos: "(#118) estado da cópia, nunca os dados da foto: id uuid v4 (nome do arquivo), site_id, offer_id (FK offers, ON DELETE SET NULL; nulo = arquivo a apagar), source_hash (SHA-256 da url da foto no feed), position, status (CHECK pending | copied | failed), attempts, next_attempt_at, last_error (só o código), files jsonb (largura, altura e bytes de cada versão), copied_at. Única por (offer_id, source_hash). O endereço não é gravado: sai do payload na hora do download"
-    offers_photos_ready_at: "(#118) coluna nova em offers, photos_ready_at timestamptz; null no marcador"
+  # Variáveis, tabela e coluna: config e database. Contrato 2.1: feed_contract. Armazenamento: photo_storage (#118)
   rules:
-    - "(#118) Contrato 2.1: photos[].variants (url, width, height) é opcional. Cada versão é conferida à parte, com a regra de endereço da foto (src/net/site-url.ts); a inválida é descartada sem recusar a foto nem a oferta. Ausente e vazia são a mesma coisa."
-    - "(#118) Versão mínima pedida nos textos: Imobiliária Aberta v0.11.0. O feed 2.0 continua sendo lido; o painel avisa que o site precisa atualizar (#119)."
-    - "(#118) Armazenamento por uma interface (gravar, abrir, apagar, listar), só com a implementação em disco: <2 primeiros caracteres>/<uuid>-<largura>.jpg, arquivo temporário e rename, e recusa de caminho fora de MEDIA_DIR."
     - "(#119) Larguras: 480, 800 e 1200 na principal (a primeira da galeria com versão reduzida); 480 e 800 nas demais. Para cada uma, a menor versão do feed com pelo menos essa largura, até 1600; sem nenhuma, a maior abaixo. Repetida, uma vez só. A original nunca é baixada."
-    - "(#119) Foto sem versão reduzida é ignorada: não é copiada nem mostrada, e entra na contagem do painel."
+    - "(#119) Foto sem versão reduzida é ignorada: não é copiada nem mostrada, e entra na contagem do painel. O feed 2.0 continua sendo lido; o painel avisa que o site precisa atualizar."
     - "(#119) storeOffers ajusta offer_photos na mesma transação: cria pending para endereço novo, atualiza a posição e solta (offer_id nulo) a foto que saiu. A identidade é o endereço no feed: mudar preço, texto ou posição não baixa de novo. A foto que vira principal continua no ar enquanto a versão de 1200 é baixada. Um endereço já copiado não é revisitado."
     - "(#119) Fila própria, fora do ciclo e da fila do feed: só conexões approved, uma concessão de fotos por site, 2 downloads simultâneos por site e até 4 sites por worker, oferta por oferta. Não usa nem atrasa a concessão do feed (ADR-009, item 6)."
     - "(#119) Todo download passa pelo safe_fetch, sem a chave do feed nem outro cabeçalho de autorização: até 2 MB e 30 s. Só JPEG, reconhecido pelos bytes do arquivo, com a largura informada e a altura com até 1 px de diferença. A imagem não é decodificada nem alterada."
@@ -408,7 +421,7 @@ connections:
     - "Descoberta em /.well-known/imobiliaria-aberta: client_id, connect_uri (PUBLIC_URL + /conectar) e protocol_versions. Os dois documentos são validados nos testes contra os JSON Schemas da especificação, copiados para test/fixtures/marketplace-v1/."
     - "GET /conectar não busca nem grava nada: com ?site=, só preenche o endereço e pede confirmação. O POST confere Origin contra PUBLIC_URL, tem limite por IP e teto de pedidos abertos, e exige o aceite do termo de adesão."
     - "O POST reduz o endereço à origem https (no modo local, também http de um host local, ADR-010), busca /.well-known/oauth-authorization-server pelo safe_fetch e confere: esquema, issuer idêntico à origem, protocol_versions com \"1\" e authorization_endpoint, token_endpoint, revocation_endpoint e feed_endpoint https na origem do issuer. O feed é lido no feed_endpoint dos metadados, nunca montado."
-    - "Recusas com motivo e o que fazer (ADR-008): sem metadados (404, 4xx, corpo que não é JSON ou acima de 16 KiB) ou sem imobiliaria_aberta → site sem a Imobiliária Aberta ou com uma versão antiga, com o pedido de atualizar para a 0.10.0; feed_endpoint terminado em /api/marketplace/v1/offers (versões 0.8 e 0.9), conferido depois do resto dos metadados → outdated_feed, atualizar e conectar de novo (ADR-009, item 1; outro caminho é aceito e julgado pelo version da primeira leitura); protocol_versions sem \"1\" → protocolo incompatível; issuer ou esquema errados → dados de conexão inválidos; rede, prazo, 5xx, redirecionamento ou endereço privado → não foi possível acessar o site com segurança."
+    - "Recusas com motivo e o que fazer (ADR-008): sem metadados (404, 4xx, corpo que não é JSON ou acima de 16 KiB) ou sem imobiliaria_aberta → site sem a Imobiliária Aberta ou com uma versão antiga, com o pedido de atualizar para a 0.11.0 (ADR-011); feed_endpoint terminado em /api/marketplace/v1/offers (versões 0.8 e 0.9), conferido depois do resto dos metadados → outdated_feed, atualizar e conectar de novo (ADR-009, item 1; outro caminho é aceito e julgado pelo version da primeira leitura); protocol_versions sem \"1\" → protocolo incompatível; issuer ou esquema errados → dados de conexão inválidos; rede, prazo, 5xx, redirecionamento ou endereço privado → não foi possível acessar o site com segurança."
     - "Limites do POST /conectar: 10 pedidos por IP a cada 10 minutos (@fastify/rate-limit, em memória), teto de 1000 pedidos abertos e um pedido por navegador (o anterior é descartado). O retorno tem 30 pedidos por IP a cada 10 minutos. Sem TRUST_PROXY, uma requisição com X-Forwarded-For gera um aviso no log (uma vez)."
     - "Termo: o checkbox leva a versão atual (theme.json legal.adhesionTermsVersion); versão diferente da atual é recusada. Sem política de privacidade, termo ou versão, /conectar responde 503 e os documentos do protocolo 404, com aviso na inicialização."
     - "A sessão do fluxo é anônima: cookie __Host- (HttpOnly, Secure, SameSite=Lax, 256 bits, uso único; sem Secure e sem prefixo só fora de produção) que aponta para um connection_requests com state, code_verifier cifrado, origem do site e aceite do termo, por até 10 minutos. O pedido é descartado no retorno, qualquer que seja o resultado."

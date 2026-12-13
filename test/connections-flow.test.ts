@@ -406,9 +406,9 @@ describe("recusas de /conectar", () => {
   });
 
   const NO_METADATA =
-    "Este site não usa a Imobiliária Aberta, ou usa uma versão antiga, que ainda não conecta a marketplaces. Peça ao responsável pelo site para atualizar para a versão 0.10.0 ou mais nova.";
+    "Este site não usa a Imobiliária Aberta, ou usa uma versão antiga, que ainda não conecta a marketplaces. Peça ao responsável pelo site para atualizar para a versão 0.11.0 ou mais nova.";
   const OUTDATED_FEED =
-    "Este site usa uma versão da Imobiliária Aberta anterior à 0.10.0, com um formato de ofertas que a vitrine não lê. Peça ao responsável pelo site para atualizar e conecte de novo.";
+    "Este site usa uma versão da Imobiliária Aberta anterior à 0.10.0, com um formato de ofertas que a vitrine não lê. Peça ao responsável pelo site para atualizar para a versão 0.11.0 ou mais nova e conecte de novo.";
   const INCOMPATIBLE = "A versão do protocolo deste site não é compatível com a vitrine.";
   const INVALID = "O site respondeu com dados de conexão inválidos.";
   const UNREACHABLE = "Não foi possível acessar o site com segurança.";

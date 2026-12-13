@@ -8,11 +8,12 @@ import { parseSiteUrl } from "../net/site-url.js";
  * Contrato do feed v2 da Imobiliária Aberta (OpenAPI em
  * test/fixtures/marketplace-v1/marketplace-feed-v2.openapi.json; ADR-001, item 3;
  * ADR-009). O item de oferta é o mesmo do v1.1; a leitura completa vem em páginas, com
- * o cursor da próxima em `nextCursor`, e a busca por ids, num envelope sem cursor.
+ * o cursor da próxima em `nextCursor`, e a busca por ids, num envelope sem cursor. A 2.1
+ * acrescenta `photos[].variants`, as versões reduzidas de cada foto (ADR-011).
  *
  * - Confere os campos do contrato e **mantém os desconhecidos**: nenhum objeto usa
- *   `additionalProperties: false`, e o payload gravado é o que veio (só as fotos
- *   inválidas saem).
+ *   `additionalProperties: false`, e o payload gravado é o que veio (só as fotos e as
+ *   versões reduzidas inválidas saem).
  * - `null` é ausência: campo que aceita null pode faltar, e lista null ou ausente é
  *   lista vazia. Campo obrigatório com null é campo faltando. A exceção é o
  *   `nextCursor`, que precisa vir: sem ele, uma página qualquer pareceria a última, e a
@@ -75,6 +76,13 @@ const PageCursorSchema = Type.Object({
 const PhotoSchema = Type.Object({
   url: Type.String({ maxLength: 2048 }),
   position: Type.Integer({ minimum: 1 }),
+  width: Type.Integer({ minimum: 1 }),
+  height: Type.Integer({ minimum: 1 }),
+});
+
+/** Versão reduzida de uma foto (feed 2.1). */
+const PhotoVariantSchema = Type.Object({
+  url: Type.String({ maxLength: 2048 }),
   width: Type.Integer({ minimum: 1 }),
   height: Type.Integer({ minimum: 1 }),
 });
@@ -151,6 +159,7 @@ const checkEnvelope = Compile(EnvelopeSchema);
 const checkPageCursor = Compile(PageCursorSchema);
 const checkOffer = Compile(OfferSchema);
 const checkPhoto = Compile(PhotoSchema);
+const checkPhotoVariant = Compile(PhotoVariantSchema);
 
 // ── Tipos de saída ───────────────────────────────────────────────────────────────
 
@@ -160,7 +169,7 @@ export const FEED_ERROR_MESSAGES: Readonly<Record<FeedErrorCode, string>> = {
   invalid_json: "a resposta do feed não é JSON",
   invalid_envelope: "a resposta do feed está fora do contrato v2",
   unsupported_version:
-    "versão do feed não suportada (a vitrine lê a v2). O corretor precisa atualizar o site para a Imobiliária Aberta 0.10.0 ou superior, se for o caso, e conectá-lo de novo",
+    "versão do feed não suportada (a vitrine lê a v2). O corretor precisa atualizar o site para a Imobiliária Aberta 0.11.0 ou superior, se for o caso, e conectá-lo de novo",
 };
 
 /** Envelope fora do contrato: falha da leitura inteira, sem retirar ofertas. */
@@ -223,7 +232,7 @@ export interface ValidOffer {
   publishedAt: Date;
   availabilityCheckedAt: Date | null;
   sourceUpdatedAt: Date;
-  /** Payload a gravar: o do feed, sem as fotos descartadas. */
+  /** Payload a gravar: o do feed, sem as fotos e as versões reduzidas descartadas. */
   payload: Record<string, unknown>;
   /** SHA-256 da versão e do payload: igual ao gravado, a oferta não mudou. */
   payloadHash: string;
@@ -412,8 +421,37 @@ function ibgeCode(value: number | null | undefined): number | null {
 }
 
 /**
+ * A foto sem as versões reduzidas inválidas: cada uma é conferida à parte, com a mesma
+ * regra de endereço da foto. `variants` que não é lista sai inteiro; ausente, null e lista
+ * vazia querem dizer a mesma coisa. Sem nada a tirar, devolve a própria foto.
+ */
+function withoutInvalidVariants(photo: unknown, localMode: boolean): unknown {
+  if (photo === null || typeof photo !== "object" || Array.isArray(photo)) return photo;
+  const { variants, ...rest } = photo as Record<string, unknown>;
+  if (variants === undefined || variants === null) return photo;
+  if (!Array.isArray(variants)) return rest;
+  const kept = variants.filter(
+    (variant) =>
+      checkPhotoVariant.Check(variant) &&
+      !hasInvalidText(variant) &&
+      parseSiteUrl((variant as { url: string }).url, localMode) !== null,
+  );
+  return kept.length === variants.length ? photo : { ...photo, variants: kept };
+}
+
+/** A oferta sem as versões reduzidas inválidas, ou a própria quando não há o que tirar. */
+function withoutInvalidOfferVariants<T extends { photos?: unknown[] | null }>(
+  offer: T,
+  localMode: boolean,
+): T {
+  if (!Array.isArray(offer.photos)) return offer;
+  const photos = offer.photos.map((photo) => withoutInvalidVariants(photo, localMode));
+  return photos.every((photo, i) => photo === offer.photos?.[i]) ? offer : { ...offer, photos };
+}
+
+/**
  * Confere uma oferta do feed. A oferta acima do limite, fora do contrato ou com a url
- * inválida é recusada sozinha; foto inválida é descartada do payload.
+ * inválida é recusada sozinha; foto ou versão reduzida inválida é descartada do payload.
  */
 export function checkFeedOffer(raw: unknown, options: OfferCheckOptions): OfferCheck {
   const offerId = offerIdOf(raw);
@@ -422,8 +460,12 @@ export function checkFeedOffer(raw: unknown, options: OfferCheckOptions): OfferC
     return { ok: false, reason: "too_large", offerId };
   }
   if (!checkOffer.Check(raw)) return { ok: false, reason: "invalid", offerId };
-  if (hasInvalidText(raw)) return { ok: false, reason: "invalid_text", offerId };
-  const source = raw as Record<string, unknown> & {
+  // As versões reduzidas inválidas saem antes da conferência do texto, para uma delas não
+  // recusar a oferta.
+  const source = withoutInvalidOfferVariants(
+    raw as { photos?: unknown[] | null },
+    options.localMode ?? false,
+  ) as Record<string, unknown> & {
     id: string;
     propertyId: string;
     url: string;
@@ -442,6 +484,7 @@ export function checkFeedOffer(raw: unknown, options: OfferCheckOptions): OfferC
     availabilityCheckedAt?: string | null;
     updatedAt: string;
   };
+  if (hasInvalidText(source)) return { ok: false, reason: "invalid_text", offerId };
   const urlCheck = checkOfferUrl(source.url, options.siteBaseUrl, options.localMode);
   if (urlCheck !== "ok") return { ok: false, reason: urlCheck, offerId };
 

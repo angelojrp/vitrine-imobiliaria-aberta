@@ -1,8 +1,9 @@
+import { randomUUID } from "node:crypto";
 import { asc, eq, sql } from "drizzle-orm";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { listAudit } from "../src/audit/log.js";
 import type { FeedLimits } from "../src/config.js";
-import { auditLog, offers, siteConnections } from "../src/db/schema.js";
+import { auditLog, offerPhotos, offers, siteConnections } from "../src/db/schema.js";
 import { checkFeedOffers, parseFeedPage } from "../src/feed/contract.js";
 import { type FeedReadDependencies, findSiteId, readSite } from "../src/feed/read.js";
 import { finishPass, storeOffers } from "../src/offers/store.js";
@@ -131,7 +132,7 @@ describe("gravação das ofertas", () => {
       type: "apartment",
       purpose: "sale",
       priceCents: 68000000,
-      feedVersion: "2.0",
+      feedVersion: "2.1",
       publishedAt: new Date("2026-11-20T13:00:00.000Z"),
       availabilityCheckedAt: new Date("2026-12-01T12:00:00.000Z"),
       sourceUpdatedAt: new Date("2026-12-01T12:00:00.000Z"),
@@ -353,6 +354,87 @@ describe("gravação das ofertas", () => {
       [null, "BA"],
       [2914802, "BA"],
     ]);
+  });
+});
+
+describe("estado da cópia das fotos (ADR-011)", () => {
+  const readyAt = new Date("2026-12-10T12:00:00.000Z");
+
+  async function markReady(siteId: string) {
+    await ctx.database.db
+      .update(offers)
+      .set({ photosReadyAt: readyAt })
+      .where(eq(offers.siteId, siteId));
+  }
+
+  function photoRow(siteId: string, offerId: string | null) {
+    return {
+      id: randomUUID(),
+      siteId,
+      offerId,
+      sourceHash: "a".repeat(64),
+      position: 1,
+      status: "pending" as const,
+    };
+  }
+
+  it("a gravação do feed não muda photos_ready_at, e o marcador o limpa", async () => {
+    const site = await connectSite(ctx);
+    await read(site, feedFor(site));
+    expect((await offerRows(site.id)).map((r) => r.photosReadyAt)).toEqual([null, null, null]);
+    await markReady(site.id);
+
+    ctx.clock.advance(60_000);
+    const changed = feedFor(site);
+    (changed.offers[0] as { priceCents: number }).priceCents = 1;
+    changed.offers = changed.offers.filter((o) => o.id !== LAND);
+    const { result } = await read(site, changed);
+    expect(result).toMatchObject({ ok: true, counts: { updated: 1, unchanged: 1, removed: 1 } });
+    expect((await offerRows(site.id)).map((r) => r.photosReadyAt)).toEqual([
+      readyAt,
+      readyAt,
+      null,
+    ]);
+  });
+
+  it("remover o site solta as fotos da oferta, sem apagar a linha", async () => {
+    const site = await connectSite(ctx);
+    await read(site, feedFor(site));
+    const [sale] = await offerRows(site.id);
+    const row = photoRow(site.id, sale?.id ?? null);
+    await ctx.database.db.insert(offerPhotos).values(row);
+
+    await ctx.database.db.delete(siteConnections).where(eq(siteConnections.id, site.id));
+    expect(await ctx.database.db.select().from(offerPhotos)).toEqual([
+      {
+        ...row,
+        offerId: null,
+        attempts: 0,
+        files: [],
+        nextAttemptAt: null,
+        lastError: null,
+        copiedAt: null,
+      },
+    ]);
+    await ctx.database.db.delete(offerPhotos);
+  });
+
+  it("uma foto por endereço em cada oferta; situação e hash fora do formato são recusados", async () => {
+    const site = await connectSite(ctx);
+    await read(site, feedFor(site));
+    const [sale] = await offerRows(site.id);
+    const db = ctx.database.db;
+    const offerId = sale?.id ?? null;
+    await db.insert(offerPhotos).values(photoRow(site.id, offerId));
+    await expect(db.insert(offerPhotos).values(photoRow(site.id, offerId))).rejects.toThrow();
+    // As soltas, à espera de o worker apagar os arquivos, podem repetir o endereço.
+    await db.insert(offerPhotos).values([photoRow(site.id, null), photoRow(site.id, null)]);
+    for (const invalid of [{ status: "outra" }, { sourceHash: "https://a.test/f.jpg" }]) {
+      await expect(
+        db.insert(offerPhotos).values({ ...photoRow(site.id, null), ...invalid } as never),
+      ).rejects.toThrow();
+    }
+    await db.delete(offerPhotos);
   });
 });
 
@@ -616,7 +698,7 @@ describe("falhas da leitura", () => {
         reply: { status: 200, body: { ...feedFor(site), version: "1.1" } },
         code: "unsupported_version",
         error:
-          "versão do feed não suportada (a vitrine lê a v2). O corretor precisa atualizar o site para a Imobiliária Aberta 0.10.0 ou superior, se for o caso, e conectá-lo de novo",
+          "versão do feed não suportada (a vitrine lê a v2). O corretor precisa atualizar o site para a Imobiliária Aberta 0.11.0 ou superior, se for o caso, e conectá-lo de novo",
       },
     ] as const;
     let failures = 0;

@@ -88,6 +88,15 @@ jobs:
         run: |
           curl -fsS http://127.0.0.1:3000/ | grep -q "<h1>"
           curl -fsS http://127.0.0.1:3000/healthz
+      # O runner tem outro uid, então isto confere que o media-init deu a pasta ao node.
+      - name: Só o worker grava na pasta das fotos
+        run: |
+          compose="docker compose -f compose.yaml -f compose.dev.yaml"
+          $compose exec -T worker touch /media/.fumaca-worker
+          if $compose exec -T web touch /media/.fumaca-web; then
+            echo "o web não pode gravar na pasta das fotos"
+            exit 1
+          fi
       - name: Logs dos serviços
         if: failure()
         run: |

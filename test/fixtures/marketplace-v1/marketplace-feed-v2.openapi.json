@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Feed do marketplace v2 — Imobiliária Aberta",
-    "version": "2.0",
-    "description": "Feed autenticado das ofertas que o dono do site autorizou divulgar (ADR-004, ADR-023). Substitui o v1.\n\nCada instalação é um site próprio: o endereço do servidor é o do site. O marketplace conectado pelo OAuth lê o endereço do feed em `imobiliaria_aberta.feed_endpoint`, nos metadados da instalação.\n\nA chave é de somente leitura e opaca: trate-a como um texto de até 255 caracteres, sem conferir prefixo nem formato. Ela vai só no cabeçalho `Authorization: Bearer <chave>`, nunca na URL.\n\nTrês mecanismos: a **leitura completa**, paginada por cursor, para a reconciliação; a **busca por ids**, para buscar só o que mudou; e o **aviso de mudança** (webhook `changeNotice`), que a instalação manda ao marketplace que declarou a capacidade `feed.notify`. O aviso é só uma pista: os dados vêm sempre do feed.\n\nRecomenda-se uma leitura completa ao menos a cada 6 horas. Sem aviso, esse intervalo é o tempo máximo até um imóvel retirado sair do marketplace.\n\nVersionamento: o caminho leva o MAJOR; `version`, no corpo, leva MAJOR.MINOR. Um MINOR novo só acrescenta campos opcionais; ignore campos desconhecidos.\n\nValores em centavos de real; datas em ISO 8601 (UTC); campos sem valor vêm `null`.",
+    "version": "2.1",
+    "description": "Feed autenticado das ofertas que o dono do site autorizou divulgar (ADR-004, ADR-023). Substitui o v1.\n\nCada instalação é um site próprio: o endereço do servidor é o do site. O marketplace conectado pelo OAuth lê o endereço do feed em `imobiliaria_aberta.feed_endpoint`, nos metadados da instalação.\n\nA chave é de somente leitura e opaca: trate-a como um texto de até 255 caracteres, sem conferir prefixo nem formato. Ela vai só no cabeçalho `Authorization: Bearer <chave>`, nunca na URL.\n\nTrês mecanismos: a **leitura completa**, paginada por cursor, para a reconciliação; a **busca por ids**, para buscar só o que mudou; e o **aviso de mudança** (webhook `changeNotice`), que a instalação manda ao marketplace que declarou a capacidade `feed.notify`. O aviso é só uma pista: os dados vêm sempre do feed.\n\nRecomenda-se uma leitura completa ao menos a cada 6 horas. Sem aviso, esse intervalo é o tempo máximo até um imóvel retirado sair do marketplace.\n\nVersionamento: o caminho leva o MAJOR; `version`, no corpo, leva MAJOR.MINOR. Um MINOR novo só acrescenta campos opcionais: aceite qualquer `2.x` e ignore campos desconhecidos.\n\nFotos: desde a 2.1, cada foto pode trazer `variants`, versões reduzidas pela largura em JPEG. Sem `variants`, ou com a lista vazia, use a `url`. As dimensões declaradas são as esperadas: confira o arquivo recebido. O endereço não muda enquanto a foto não muda (foto nova ganha outro endereço e gera `offers.changed`), então copie uma vez e só baixe de novo quando o endereço mudar. A variante responde `404` quando a original responderia. A variante pode ser gerada no primeiro pedido: baixe no máximo 2 fotos ao mesmo tempo por instalação.\n\nValores em centavos de real; datas em ISO 8601 (UTC); campos sem valor vêm `null`.",
     "license": {
       "name": "Apache-2.0",
       "identifier": "Apache-2.0"
@@ -472,6 +472,33 @@
                                   "type": "integer",
                                   "minimum": 1,
                                   "description": "Altura em pixels."
+                                },
+                                "variants": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": ["url", "width", "height"],
+                                    "properties": {
+                                      "url": {
+                                        "type": "string",
+                                        "format": "uri",
+                                        "description": "Endereço público da versão reduzida, em JPEG. Estável enquanto a foto não muda; responde 404 quando a original responderia."
+                                      },
+                                      "width": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "description": "Largura esperada, em pixels."
+                                      },
+                                      "height": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "description": "Altura esperada, em pixels."
+                                      }
+                                    },
+                                    "additionalProperties": false,
+                                    "description": "Versão reduzida pela largura (desde a 2.1, #387). As dimensões são as esperadas: confira o arquivo recebido."
+                                  },
+                                  "description": "Desde a 2.1: versões reduzidas pela largura, em ordem crescente de width, só com larguras menores que a da original. Ausente (ou vazia) quando a foto não tem versão reduzida: use a url."
                                 }
                               },
                               "additionalProperties": false
@@ -599,7 +626,7 @@
                   "firstPage": {
                     "summary": "Primeira página, com limit=2",
                     "value": {
-                      "version": "2.0",
+                      "version": "2.1",
                       "generatedAt": "2026-12-11T14:30:00.000Z",
                       "installationVersion": "0.4.0",
                       "advertiser": {
@@ -645,10 +672,37 @@
                           },
                           "photos": [
                             {
-                              "url": "https://imobiliaria-exemplo.test/fotos/0f9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c.jpg",
+                              "url": "https://imobiliaria-exemplo.test/fotos/0f9e8d7c-6b5a-4f3e-8d1c-0b9a8f7e6d5c.jpg",
                               "position": 1,
                               "width": 2048,
-                              "height": 1365
+                              "height": 1365,
+                              "variants": [
+                                {
+                                  "url": "https://imobiliaria-exemplo.test/fotos/0f9e8d7c-6b5a-4f3e-8d1c-0b9a8f7e6d5c-160.jpg",
+                                  "width": 160,
+                                  "height": 107
+                                },
+                                {
+                                  "url": "https://imobiliaria-exemplo.test/fotos/0f9e8d7c-6b5a-4f3e-8d1c-0b9a8f7e6d5c-480.jpg",
+                                  "width": 480,
+                                  "height": 320
+                                },
+                                {
+                                  "url": "https://imobiliaria-exemplo.test/fotos/0f9e8d7c-6b5a-4f3e-8d1c-0b9a8f7e6d5c-800.jpg",
+                                  "width": 800,
+                                  "height": 533
+                                },
+                                {
+                                  "url": "https://imobiliaria-exemplo.test/fotos/0f9e8d7c-6b5a-4f3e-8d1c-0b9a8f7e6d5c-1200.jpg",
+                                  "width": 1200,
+                                  "height": 800
+                                },
+                                {
+                                  "url": "https://imobiliaria-exemplo.test/fotos/0f9e8d7c-6b5a-4f3e-8d1c-0b9a8f7e6d5c-1600.jpg",
+                                  "width": 1600,
+                                  "height": 1066
+                                }
+                              ]
                             }
                           ],
                           "attributes": [
@@ -711,7 +765,7 @@
                   "lastPage": {
                     "summary": "Última página (nextCursor null)",
                     "value": {
-                      "version": "2.0",
+                      "version": "2.1",
                       "generatedAt": "2026-12-11T14:30:01.000Z",
                       "installationVersion": "0.4.0",
                       "advertiser": {
@@ -1292,6 +1346,33 @@
                                   "type": "integer",
                                   "minimum": 1,
                                   "description": "Altura em pixels."
+                                },
+                                "variants": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": ["url", "width", "height"],
+                                    "properties": {
+                                      "url": {
+                                        "type": "string",
+                                        "format": "uri",
+                                        "description": "Endereço público da versão reduzida, em JPEG. Estável enquanto a foto não muda; responde 404 quando a original responderia."
+                                      },
+                                      "width": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "description": "Largura esperada, em pixels."
+                                      },
+                                      "height": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "description": "Altura esperada, em pixels."
+                                      }
+                                    },
+                                    "additionalProperties": false,
+                                    "description": "Versão reduzida pela largura (desde a 2.1, #387). As dimensões são as esperadas: confira o arquivo recebido."
+                                  },
+                                  "description": "Desde a 2.1: versões reduzidas pela largura, em ordem crescente de width, só com larguras menores que a da original. Ausente (ou vazia) quando a foto não tem versão reduzida: use a url."
                                 }
                               },
                               "additionalProperties": false
@@ -1402,7 +1483,7 @@
                   "description": "Resposta da busca por ids."
                 },
                 "example": {
-                  "version": "2.0",
+                  "version": "2.1",
                   "generatedAt": "2026-12-11T15:02:00.000Z",
                   "installationVersion": "0.4.0",
                   "advertiser": {

@@ -1,5 +1,5 @@
-# Compose de produção da vitrine (ADR-001, item 9). Serviços: db, migrate, web e
-# worker; o perfil opcional `proxy` acrescenta o Caddy com HTTPS automático.
+# Compose de produção da vitrine (ADR-001, item 9). Serviços: db, migrate, media-init,
+# web e worker; o perfil opcional `proxy` acrescenta o Caddy com HTTPS automático.
 #
 #   docker compose up -d                   # sem proxy: web em 127.0.0.1:${WEB_PORT}
 #   docker compose --profile proxy up -d   # com o Caddy nas portas 80 e 443
@@ -21,7 +21,7 @@ x-logging: &logging
     max-size: 10m
     max-file: "5"
 
-# web, worker e migrate: mesma imagem, sistema de arquivos somente leitura, sem
+# web, worker, migrate e media-init: mesma imagem, sistema de arquivos somente leitura, sem
 # capacidades e sem escalada de privilégios.
 x-app: &app
   image: ${VITRINE_IMAGE:-ghcr.io/angelojrp/vitrine-imobiliaria-aberta:latest}
@@ -65,6 +65,20 @@ services:
         condition: service_healthy
     restart: "no"
 
+  # Dá a pasta das fotos ao usuário node da imagem (uid 1000): o Docker cria como root o
+  # ./media que não existe, e o make o cria com o usuário do host (ADR-011). Roda como
+  # root só com a capacidade de trocar o dono, sem rede, e termina.
+  media-init:
+    <<: *app
+    user: root
+    command: ["chown", "node:node", "/media"]
+    cap_add:
+      - CHOWN
+    network_mode: none
+    volumes:
+      - ./media:/media
+    restart: "no"
+
   web:
     <<: *app
     command: ["node", "dist/web.js"]
@@ -72,11 +86,13 @@ services:
       <<: *app-environment
       PORT: "3000"
       THEME_DIR: /theme
+      MEDIA_DIR: /media
     ports:
       # Só em 127.0.0.1: o proxy do operador (ou o Caddy do perfil proxy) fica na frente.
       - "127.0.0.1:${WEB_PORT:-3000}:3000"
     volumes:
       - ./theme:/theme:ro
+      - ./media:/media:ro
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -93,8 +109,14 @@ services:
     command: ["node", "dist/worker.js"]
     environment:
       <<: *app-environment
+      MEDIA_DIR: /media
+    volumes:
+      # Só o worker grava as cópias das fotos.
+      - ./media:/media
     depends_on:
       migrate:
+        condition: service_completed_successfully
+      media-init:
         condition: service_completed_successfully
     healthcheck:
       test: ["CMD", "node", "dist/cli.js", "healthcheck", "worker"]
