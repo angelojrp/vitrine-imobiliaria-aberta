@@ -64,7 +64,12 @@ export async function termsRoutes(app: FastifyInstance, ctx: PanelContext) {
     request: FastifyRequest,
     reply: FastifyReply,
     status: number,
-    message: { notice?: string; error?: string; typed?: string } = {},
+    message: {
+      notice?: string;
+      error?: string;
+      /** O texto recusado, com o ponto de partida que a tela deve levar no próximo envio. */
+      typed?: { body: string; base?: string };
+    } = {},
   ) => {
     const now = ctx.now();
     const [terms, published, versions] = await Promise.all([
@@ -78,7 +83,7 @@ export async function termsRoutes(app: FastifyInstance, ctx: PanelContext) {
       shell: sessionLayout(ctx, request, "Termo de adesão", PANEL_TERMS_PATH),
       action: PANEL_TERMS_PATH,
       reviewUrl: TERMS_REVIEW_PATH,
-      form: { ...form, body: message.typed ?? form.body, maxLength: MAX_TERMS_LENGTH },
+      form: { ...form, ...message.typed, maxLength: MAX_TERMS_LENGTH },
       placeholders: terms.origin === "draft" ? findPlaceholders(terms.body) : [],
       inForce,
       privacyMissing: ctx.themeLegal.privacyUrl === null,
@@ -141,10 +146,11 @@ export async function termsRoutes(app: FastifyInstance, ctx: PanelContext) {
       } catch (err) {
         if (!(err instanceof TermsError)) throw err;
         const { status, message } = ERRORS[err.code];
-        return renderEdit(request, reply, status, {
-          error: err.code === "conflict" ? EDIT_CONFLICT : message,
-          typed: body,
-        });
+        // Só o aviso de conflito autoriza a substituir o que outra pessoa gravou: nos outros
+        // erros, o formulário volta com o ponto de partida que veio dele.
+        return err.code === "conflict"
+          ? renderEdit(request, reply, status, { error: EDIT_CONFLICT, typed: { body } })
+          : renderEdit(request, reply, status, { error: message, typed: { body, base } });
       }
       const next =
         bodyField(request.body, "next") === "review"

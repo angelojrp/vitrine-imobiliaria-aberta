@@ -90,6 +90,14 @@ describe("Markdown restrito do termo", () => {
       ["[NOME]", "[em até 2 dias]"],
     );
     expect(findPlaceholders("Sem campos.")).toEqual([]);
+    // O que parece link, mas não sai como link, ainda é um campo.
+    expect(
+      findPlaceholders("[NOME](pessoa jurídica), [CNPJ](a preencher) e [SITE](http://example.com)"),
+    ).toEqual(["[NOME]", "[CNPJ]", "[SITE]"]);
+    // O rótulo e o campo podem quebrar de linha no meio do parágrafo.
+    expect(
+      findPlaceholders("a [política\nde privacidade](/privacidade) de [NOME\nDA VITRINE]"),
+    ).toEqual(["[NOME DA VITRINE]"]);
   });
 
   it("o modelo do projeto renderiza inteiro e ainda pede preenchimento", () => {
@@ -341,7 +349,10 @@ describe("termo de adesão no painel", () => {
     const edit = await admin.browser.get(EDIT);
     expect(edit.body).toContain("&lt;/textarea&gt;&lt;b&gt;</textarea>");
     const review = await admin.browser.get(REVIEW);
-    await publish(admin, evil);
+    // O link perigoso não vira link: conta como campo entre colchetes e impede a publicação.
+    expect(review.body).toContain("[clique]");
+    expect(review.body).not.toContain('name="reviewed"');
+    await publish(admin, evil.replace("[clique]", "clique"));
     const version = await admin.browser.get("/painel/termo/versoes/2026-12-10.2");
     const page = await ctx.app.inject("/termo-de-adesao");
     for (const html of [review.body, version.body, page.body]) {
@@ -409,6 +420,29 @@ describe("termo de adesão no painel", () => {
     ]);
     expect(results.map((r) => r.statusCode).sort()).toEqual([303, 409]);
     expect(await ctx.database.db.select().from(adhesionTerms)).toHaveLength(1);
+  });
+
+  it("um texto recusado não leva ao rascunho de outra pessoa sem aviso", async () => {
+    const other = await activeAccount(ctx, "bia.admin", "admin");
+    const stale = await other.browser.get(EDIT);
+    await save(admin, TEXT);
+    for (const body of ["   ", "á".repeat(MAX_TERMS_LENGTH + 1)]) {
+      const refused = await other.browser.post(EDIT, {
+        _csrf: csrfFrom(stale.body, EDIT),
+        base: baseFrom(stale.body),
+        body,
+      });
+      expect(refused.statusCode).toBe(400);
+      expect(baseFrom(refused.body)).toBe(baseFrom(stale.body));
+      const retry = await other.browser.post(EDIT, {
+        _csrf: csrfFrom(refused.body, EDIT),
+        base: baseFrom(refused.body),
+        body: "Texto da Bia",
+      });
+      expect(retry.statusCode).toBe(409);
+      expect(retry.body).toContain("Outra pessoa mudou o termo");
+    }
+    expect((await ctx.database.db.select().from(adhesionTermDraft))[0]?.body).toBe(TEXT);
   });
 
   it("recusa texto vazio, longo demais, sem confirmação ou igual ao publicado", async () => {

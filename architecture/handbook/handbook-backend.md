@@ -316,7 +316,7 @@ O termo que o corretor aceita em `/conectar` é editado e publicado pelo admin e
 
 | Ação | Permissão | De | Para | Efeito |
 | --- | --- | --- | --- | --- |
-| Aprovar | `sites:approve` | `pending` | `approved` | As ofertas passam a aparecer |
+| Aprovar | `sites:approve` | `pending` | `approved` | As ofertas passam a aparecer (no modo `released`, só as dos municípios liberados) |
 | Recusar | `sites:approve` | `pending` | `rejected` | Para a leitura e revoga a chave |
 | Suspender | `sites:suspend` | `approved` | `suspended` | Esconde as ofertas; a chave segue valendo |
 | Reativar | `sites:suspend` | `suspended` | `approved` | Agenda leitura imediata e limpa as esperas do feed e das fotos |

@@ -35,6 +35,7 @@
     <label for="termo-texto">Texto do termo</label>
     <textarea id="termo-texto" class="terms-editor" name="body" required maxlength="{{ form.maxLength }}" aria-describedby="termo-ajuda">{{ form.body }}</textarea>
     <p id="termo-ajuda" class="hint">Formatação: <code># Título</code>, <code>## Seção</code>, <code>- item</code>, <code>1. item</code>, <code>&gt; citação</code>, <code>**negrito**</code> e <code>[texto](https://endereco)</code>. Deixe uma linha em branco entre os parágrafos. HTML aparece como texto.</p>
+    <p class="hint">Salve o rascunho ao menos uma vez por hora: a sessão termina depois de 1 hora sem salvar nem abrir outra página, e o texto que não foi salvo se perde.</p>
     <p class="inline-form">
       <button type="submit" name="next" value="edit">Salvar o rascunho</button>
       <button type="submit" name="next" value="review">Salvar e revisar para publicar</button>

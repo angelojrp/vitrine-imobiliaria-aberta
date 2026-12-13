@@ -125,11 +125,25 @@ export function renderTermsHtml(source: string): string {
   return parseBlocks(source).map(renderBlock).join("\n");
 }
 
+/** Os textos do bloco, como renderBlock os entrega a renderInline. */
+function inlineTexts(block: Block): string[] {
+  if ("text" in block) return [block.text];
+  if ("lines" in block) return [block.lines.join(" ")];
+  return block.items.map((lines) => lines.join(" "));
+}
+
 /**
- * Campos do modelo por preencher: todo `[texto]` que não é o rótulo de um link. Enquanto
- * houver um, o termo não é publicado.
+ * Campos do modelo por preencher: todo `[texto]` que não sai como link. `[NOME](a preencher)`
+ * também é um campo, porque o renderizador não faz dele um link. Enquanto houver um, o termo
+ * não é publicado.
  */
 export function findPlaceholders(source: string): string[] {
-  const found = [...source.matchAll(/\[[^[\]]+\](?!\()/g)].map((m) => m[0].replace(/\s+/g, " "));
+  const text = parseBlocks(source)
+    .flatMap(inlineTexts)
+    .map((inline) =>
+      inline.replace(LINK, (link, _label, url: string) => (safeLink(url) ? "" : link)),
+    )
+    .join("\n\n");
+  const found = [...text.matchAll(/\[[^[\]]+\]/g)].map((m) => m[0].replace(/\s+/g, " "));
   return [...new Set(found)];
 }

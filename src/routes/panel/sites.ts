@@ -1,6 +1,8 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { LoadedSession } from "../../auth/sessions.js";
 import { hasPermission, type Permission } from "../../authz/permissions.js";
+import { loadPublication } from "../../cities/publication.js";
+import { countUnpublished } from "../../connections/status.js";
 import { listPhotoWarnings, sitePhotoSummary } from "../../photos/report.js";
 import {
   changeStatus,
@@ -60,6 +62,10 @@ const NOTICES: Record<string, string> = {
   leitura: "Leitura agendada. O worker lê o site no próximo ciclo.",
 };
 
+/** Acrescentado a quem aprova ou reativa no modo "só os liberados" (ADR-013). */
+const RELEASED_ONLY =
+  "No modo de publicação atual, só aparecem as ofertas dos municípios liberados.";
+
 const REVOCATION_NOTICES: Record<string, string> = {
   ok: "A chave foi revogada na instalação e apagada da vitrine.",
   pendente:
@@ -101,7 +107,9 @@ export async function siteRoutes(app: FastifyInstance, ctx: PanelContext) {
     const site = await getSite(ctx.db, id);
     if (!site) return renderList(request, reply, 404, ERROR_MESSAGES.not_found);
     const now = ctx.now();
-    const view = siteDetail(site, now, ctx.siteStaleAfterMs);
+    const unpublished = await countUnpublished(ctx.db, site.id);
+    const { mode } = await loadPublication(ctx.db);
+    const view = siteDetail(site, now, ctx.siteStaleAfterMs, unpublished);
     const reads = await listReads(ctx.db, site.id, RECENT_READS);
     const notices = await listNotices(ctx.db, site.id, RECENT_NOTICES);
     const photos = await sitePhotoSummary(ctx.db, site.id);
@@ -109,6 +117,7 @@ export async function siteRoutes(app: FastifyInstance, ctx: PanelContext) {
     return renderPanel(ctx, reply, status, "site", {
       shell: sessionLayout(ctx, request, view.host, SITES_PATH),
       site: view,
+      releasedOnly: mode === "released",
       reads: reads.map(readEntryView),
       notices: notices.map(noticeEntryView),
       photos: photosView(photos, photoWarnings),
@@ -152,8 +161,11 @@ export async function siteRoutes(app: FastifyInstance, ctx: PanelContext) {
     { config: { permission: "sites:read" } },
     async (request, reply) => {
       const { feito, revogacao } = request.query;
+      const shows = feito === "aprovada" || feito === "reativada";
+      const releasedOnly = shows && (await loadPublication(ctx.db)).mode === "released";
       const notices = [
         typeof feito === "string" ? NOTICES[feito] : undefined,
+        releasedOnly ? RELEASED_ONLY : undefined,
         typeof revogacao === "string" ? REVOCATION_NOTICES[revogacao] : undefined,
       ].filter((text): text is string => typeof text === "string");
       return renderSite(request, reply, request.params.id, 200, {

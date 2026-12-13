@@ -67,22 +67,24 @@ export async function connectionByToken(db: Db, token: string) {
   return row && constantTimeEqual(row.tokenHash, hash) ? row : null;
 }
 
-/** Ofertas ativas do site que a publicação por município esconde (ADR-013). */
-async function countUnpublished(db: Db, siteId: string): Promise<UnpublishedOffers> {
+/**
+ * Ofertas ativas do site que a publicação por município esconde (ADR-013). Usado pelo status
+ * e pelo detalhe do site no painel: o operador e o corretor leem os mesmos números.
+ */
+export async function countUnpublished(
+  db: Db,
+  siteId: string,
+): Promise<UnpublishedOffers & { active: number }> {
+  const hidden = sql`not ${cityPublishedCondition()}`;
   const [row] = await db
     .select({
-      closedCity: sql<number>`count(${offers.cityCode})::int`,
-      unknownCity: sql<number>`(count(*) - count(${offers.cityCode}))::int`,
+      active: sql<number>`count(*)::int`,
+      closedCity: sql<number>`(count(${offers.cityCode}) filter (where ${hidden}))::int`,
+      unknownCity: sql<number>`(count(*) filter (where ${offers.cityCode} is null and ${hidden}))::int`,
     })
     .from(offers)
-    .where(
-      and(
-        eq(offers.siteId, siteId),
-        eq(offers.status, "active"),
-        sql`not ${cityPublishedCondition()}`,
-      ),
-    );
-  return row ?? { closedCity: 0, unknownCity: 0 };
+    .where(and(eq(offers.siteId, siteId), eq(offers.status, "active")));
+  return row ?? { active: 0, closedCity: 0, unknownCity: 0 };
 }
 
 /**

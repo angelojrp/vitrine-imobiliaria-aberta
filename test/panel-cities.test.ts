@@ -424,6 +424,37 @@ describe("tela de municípios", () => {
   });
 });
 
+describe("detalhe do site", () => {
+  it("diz quantas ofertas o município esconde, e só promete as dos liberados", async () => {
+    const browser = await operator();
+    const target = await site();
+    const path = `/painel/sites/${target.id}`;
+    await addOffers(target, CAMPINAS, 2);
+    const page = async (url = path) => (await browser.get(url)).body;
+    expect(await page()).toContain("<dd>Exibidas</dd>");
+
+    const { db } = ctx.database;
+    await db.update(offerPublication).set({ mode: "released" });
+    expect(await page()).toContain(
+      "<dd>Guardadas, sem aparecer na vitrine: 2 em município não liberado</dd>",
+    );
+    await addOffers(target, SALVADOR);
+    await addOffers(target, null);
+    await db.insert(releasedCities).values({ cityCode: SALVADOR, releasedAt: ctx.clock.now() });
+    expect(await page()).toContain(
+      "<dd>Exibidas, menos 2 em município não liberado e 1 sem município reconhecido</dd>",
+    );
+    expect(await page(`${path}?feito=aprovada`)).toContain(
+      "só aparecem as ofertas dos municípios liberados",
+    );
+
+    const pending = await site("manual");
+    expect(await page(`/painel/sites/${pending.id}`)).toContain(
+      "As ofertas passam a aparecer na vitrine, só as dos municípios liberados.",
+    );
+  });
+});
+
 describe("quem pode", () => {
   const writes = (token: string): [string, Record<string, string>][] => [
     [`${PATH}/${CAMPINAS}/liberar`, { _csrf: token }],
