@@ -23,7 +23,7 @@
 <div class="table-wrap">
 <table>
   <thead>
-    <tr><th scope="col">Site</th><th scope="col">Anunciante</th><th scope="col">Estado</th><th scope="col">Ofertas</th><th scope="col">Última leitura</th></tr>
+    <tr><th scope="col">Site</th><th scope="col">Anunciante</th><th scope="col">Estado</th><th scope="col">Ofertas</th><th scope="col">Última leitura</th>{% if agentSearch %}<th scope="col">Agentes de IA</th>{% endif %}</tr>
   </thead>
   <tbody>
     {%- for site in sites %}
@@ -38,6 +38,9 @@
         <p class="cell-error{% if site.failing %} cell-error-strong{% endif %}"><span class="visually-hidden">Último erro: </span>{{ site.lastError }}</p>
         {%- endif %}
       </td>
+      {%- if agentSearch %}
+      <td>{% if site.agents.inSearch %}{{ site.agents.label }}{% else %}<span class="hint">{{ site.agents.label }}</span>{% endif %}</td>
+      {%- endif %}
     </tr>
     {%- endfor %}
   </tbody>

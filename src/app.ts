@@ -190,6 +190,8 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     }
   }
   const connectUrl = availability?.available ? CONNECT_PATH : null;
+  // Sem a conexão de sites disponível, ligar a busca por agentes não tem efeito (ADR-012, item 1).
+  const agentSearch = availability?.available === true && availability.marketplace.agentSearch;
   // Base das canônicas, do Open Graph e do sitemap (ADR-004).
   const publicUrl =
     deps.config.publicUrl ?? connections?.publicUrl ?? deps.panel?.publicUrl ?? null;
@@ -349,7 +351,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     });
     await app.register(offerRoutes, { db: connections.db, engine, pageContext, visibility });
     // O status e o aviso respondem mesmo sem a conexão de novos sites disponível.
-    await app.register(connectionStatusRoutes, { db: connections.db });
+    await app.register(connectionStatusRoutes, { db: connections.db, agentSearch });
     await app.register(connectionNoticeRoutes, {
       db: connections.db,
       ...(clock ? { now: clock } : {}),
@@ -400,6 +402,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
       siteStaleAfterMs: panel.siteStaleAfterMs ?? DEFAULT_SITE_STALE_AFTER_MS,
       availabilityMaxAgeMs: panel.availabilityMaxAgeMs ?? DEFAULT_AVAILABILITY_MAX_AGE_MS,
       photos: panel.photos ?? null,
+      agentSearch,
       revocation: panel.safeFetch
         ? {
             db: panel.db,

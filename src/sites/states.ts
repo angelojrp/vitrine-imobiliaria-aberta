@@ -46,5 +46,13 @@ export const DEFAULT_STATUS_MESSAGES: Readonly<Record<ConnectionStatus, string>>
   ended: "A conexão foi encerrada pela vitrine. Para voltar, conecte o site de novo.",
 };
 
+/**
+ * Orientação acrescentada ao texto padrão do status quando a busca por agentes está ligada e
+ * o site não autorizou (ADR-012, item 1). A mensagem do operador não a recebe: ela vale como
+ * foi escrita.
+ */
+export const AGENT_AUTHORIZATION_HINT =
+  "Para as ofertas aparecerem também em agentes de IA, autorize a conexão de novo, em /conectar nesta vitrine. Se este aviso continuar depois disso, atualize a Imobiliária Aberta para a versão 0.12.0 ou superior.";
+
 /** Tamanho máximo da mensagem do operador (especificação v1 e CHECK do banco). */
 export const MAX_STATUS_MESSAGE = 500;

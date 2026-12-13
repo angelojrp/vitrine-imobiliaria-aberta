@@ -29,6 +29,8 @@ export interface ConnectView {
   /** Host a confirmar quando o endereço veio da instalação (?site=), ou null. */
   confirmHost: string | null;
   terms: TermsView | null;
+  /** (1.9) Busca por agentes de IA ligada: o formulário avisa quem vai conectar. */
+  agentSearch: boolean;
   error: MessageView | null;
 }
 

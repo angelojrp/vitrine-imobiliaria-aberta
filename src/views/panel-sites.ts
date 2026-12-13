@@ -1,5 +1,6 @@
 import { hasPermission } from "../authz/permissions.js";
 import type { ConnectionStatus, NoticeResult, NoticeType, Role } from "../db/schema.js";
+import { AGENT_OFFER_MAX_AGE_MS } from "../offers/visibility.js";
 import { MAX_PHOTO_ATTEMPTS } from "../photos/copy.js";
 import type { PhotoFailureCode } from "../photos/download.js";
 import { MAX_PHOTO_WIDTH } from "../photos/plan.js";
@@ -218,6 +219,73 @@ export function siteDetail(site: SiteDetail, now: Date, staleAfterMs: number): S
     lastResult: site.lastResult,
     maxMessageLength: MAX_STATUS_MESSAGE,
   };
+}
+
+export interface AgentSearchView {
+  /** Alguma oferta do site pode ser entregue a um agente agora. */
+  inSearch: boolean;
+  label: string;
+  /** O motivo de estar fora e o que fazer; na busca, quantas ofertas. */
+  detail: string;
+}
+
+function outside(label: string, detail: string): AgentSearchView {
+  return { inSearch: false, label, detail };
+}
+
+const CONNECTION_OUT: Readonly<Record<Exclude<ConnectionStatus, "approved">, AgentSearchView>> = {
+  pending: outside("Fora: aguarda aprovação", "Só conexões aprovadas entram na busca."),
+  suspended: outside("Fora: suspensa", "As ofertas do site suspenso não vão a agentes."),
+  rejected: outside("Fora: recusada", "A conexão foi recusada."),
+  ended: outside("Fora: encerrada", "A conexão foi encerrada."),
+};
+
+/**
+ * Se o site está na busca por agentes e, se não está, o motivo (ADR-012). Quem diz que está é
+ * `agentOffers`, contado pela regra única de visibilidade; o resto só explica a ausência.
+ */
+export function agentSearchView(
+  site: Pick<SiteSummary, "baseUrl" | "status" | "agentsAuthorized" | "lastSuccessAt">,
+  agentOffers: number,
+  now: Date,
+  staleAfterMs: number,
+): AgentSearchView {
+  if (site.status !== "approved") return CONNECTION_OUT[site.status];
+  if (agentOffers > 0) {
+    return {
+      inSearch: true,
+      label: "Na busca",
+      detail: `${agentOffers} ${agentOffers === 1 ? "oferta pode" : "ofertas podem"} ser entregue${agentOffers === 1 ? "" : "s"} a agentes de IA.`,
+    };
+  }
+  if (!site.baseUrl.startsWith("https://")) {
+    return outside("Fora: sem https", "Sites sem https não vão a agentes.");
+  }
+  if (site.agentsAuthorized === false) {
+    return outside(
+      "Fora: não autorizou",
+      "O corretor precisa autorizar a conexão de novo. Se continuar assim, o site precisa da Imobiliária Aberta 0.12.0 ou superior.",
+    );
+  }
+  // O prazo menor dos dois: o da busca e o que esconde o site parado nas páginas.
+  const maxAge = Math.min(AGENT_OFFER_MAX_AGE_MS, staleAfterMs);
+  if (site.lastSuccessAt === null || site.lastSuccessAt.getTime() < now.getTime() - maxAge) {
+    const hours = Math.round(maxAge / 3_600_000);
+    return outside(
+      "Fora: sem leitura recente",
+      `Sem leitura completa com sucesso nas últimas ${hours} horas. Confira o último erro.`,
+    );
+  }
+  if (site.agentsAuthorized === null) {
+    return outside(
+      "Fora: ainda não se sabe",
+      "Nenhuma oferta foi lida desde a última autorização.",
+    );
+  }
+  return outside(
+    "Fora: sem oferta liberada",
+    "Nenhuma oferta está liberada pelo corretor para agentes e visível na vitrine agora.",
+  );
 }
 
 /** Leituras mostradas no detalhe do site. */

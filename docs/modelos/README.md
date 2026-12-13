@@ -21,6 +21,10 @@ Nos dois casos, informe `legal.adhesionTermsVersion` e suba o valor sempre que o
 
 O termo de adesão é aceito na tela, sem assinatura: os campos do aderente (`[NOME DO ADERENTE]` e os demais) podem virar um texto que diga que o aceite vale para o titular do site conectado, que autorizou a conexão no painel do próprio site.
 
+## Busca por agentes de IA
+
+A política de privacidade e o termo de adesão têm trechos opcionais, para quem liga a busca por agentes de IA (`AGENT_SEARCH_ENABLED=true`, [ADR-012](../adr/adr-012-busca-por-agentes-de-ia.md)). Antes de ligar, inclua os trechos e suba `legal.adhesionTermsVersion`. Quem não liga apaga os dois.
+
 ## Campos a preencher
 
 Todo campo a preencher aparece em maiúsculas, entre colchetes. Procure por `[` para achar todos.
