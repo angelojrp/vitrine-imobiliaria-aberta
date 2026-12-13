@@ -60,7 +60,7 @@ project_structure:
     - "src/auth/ — (#4) password.ts (scrypt), totp.ts (RFC 6238 e base32), qr.ts (QR em SVG), sessions.ts, throttle.ts (espera por conta), login.ts (entrada em duas etapas) e accounts.ts (contas, ativação, bloqueio, papel e redefinição); modo oidc (#32): oidc-client.ts (descoberta, pedido de autorização e conferência do ID token, com openid-client), oidc-transaction.ts (cookie assinado com state, nonce e PKCE) e oidc-login.ts (conta pelo emissor e sub, papel pelo claim, vínculo, sessão e cadastro do TOTP)"
     - "src/authz/ — (#4) permissions.ts (mapa de papéis e permissões) e guard.ts (hook da raiz que nega por padrão, Origin e CSRF, e a lista de rotas do painel para o teste)"
     - "src/terms/ — termo de adesão (ADR-012, #82): store.ts (rascunho, publicação, versões e CurrentTerms, o termo em vigor), markdown.ts (Markdown restrito para HTML escapado e campos por preencher) e model.ts (o modelo de docs/modelos/ como ponto de partida)"
-    - "src/cities/ — publication.ts (#131, ADR-013): modo de publicação, municípios liberados e limite de referência, com trava, auditoria e revisão na mesma transação"
+    - "src/cities/ — publication.ts (#131, ADR-013): modo de publicação, municípios liberados e limite de referência, com trava, auditoria e revisão na mesma transação; counts.ts (#132): a contagem por município e a comparação com o limite"
     - "src/audit/ — (#4) log.ts: gravação na transação da ação, consulta paginada e limpeza"
     - "src/offers/ — page.ts (#7): busca da oferta pelo id curto do slug (faixa do uuid) e o veredito found, gone, hidden ou missing; store.ts (#44, #75): gravação e confirmação das ofertas de uma resposta do feed (storeOffers), fim da passada com a retirada por marcação (finishPass), marcadores e retirada de todas as ofertas; slug.ts (#44): slug e id curto; visibility.ts (#44, #5, #6): regra de visibilidade (oferta ativa, conexão approved, site não parado, disponibilidade confirmada há pouco, fotos prontas, #119, e município publicado, #131); cache.ts (#131): OfferCache, as listas em memória do web, com validade curta e conferência da revisão da publicação"
     - "src/search/ — params.ts (#6): parâmetros da URL validados por TypeBox, cursor opaco e montagem da query string; query.ts (#6): consulta (filtros, texto, ordenação e keyset nos dois sentidos), sugestões por trigramas, lista de municípios e existência por município e tipo"
@@ -383,10 +383,10 @@ visibility:
     - "visibleOfferCondition e visibleOffers recebem {staleAfterMs, availabilityMaxAgeMs, now} opcionais: a rota passa SITE_STALE_AFTER e AVAILABILITY_MAX_AGE da configuração; sem eles, valem 72 h e 30 dias contra o now() do banco."
     - "Testes cobrem cada condição isolada, inclusive marcador, conexão pending, suspended, rejected e ended, site parado, availabilityCheckedAt null (vale publishedAt) e disponibilidade vencida (test/search.test.ts, com o relógio e com o now() do banco)."
     - "Oferta não visível que ainda está ativa responde 404 na página da oferta; marcador responde 410 (ADR-003)."
-    - "cityPublishedCondition é a parte do município, separada só para o status da conexão contar o que ela esconde. Consulta pública usa visibleOfferCondition."
+    - "cityPublishedCondition é a parte do município, separada só para o status da conexão contar o que ela esconde. offerReadyCondition é o resto da regra, e availabilityConfirmedCondition, o prazo da disponibilidade, separadas para as contagens do painel (city_publication). Consulta pública usa visibleOfferCondition."
 
 city_publication:
-  status: implemented # #131: regra, banco, funções de domínio, caches e aviso ao corretor; a tela, as rotas e as contagens por município entram com a #132
+  status: implemented # #131: regra, banco, funções de domínio, caches e aviso ao corretor; #132: tela do painel, contagens por município e destaque pelo limite
   module: src/cities/
   rules:
     - "Modos (ADR-013): all (padrão) mostra qualquer município; released, só os de released_cities. A oferta com city_code nulo não aparece em released. Nada é apagado nem deixa de ser lido, e as fotos continuam copiadas."
@@ -396,7 +396,13 @@ city_publication:
     - "Liberar, fechar e mudar o modo sobem offer_publication.revision. A lista de municípios, o início e o sitemap (OfferCache, src/offers/cache.ts) leem a revisão antes de usar a lista em memória e antes de montar a nova: a mudança vale na requisição seguinte, em qualquer processo web. Mudar o limite não sobe a revisão."
     - "O limite de referência só orienta o operador; não libera nem esconde."
     - "MARKETPLACE_REGION_* só declaram a região no documento do cliente: não escondem ofertas nem limitam a lista."
-    - "Testes em test/publication.test.ts: cada página e contador nos dois modos, os três caches ligados, a mudança durante a montagem da lista, a auditoria, a concorrência e o status da conexão."
+    - "countByCity (src/cities/counts.ts) é a única contagem por município, usada pelo painel e pela API de leitura (#128). Lê o modo, o limite e as contagens no mesmo instante (repeatable read), só de ofertas ativas, e o anunciante é o site. stored: tudo o que está guardado, de qualquer conexão, e quantas têm a disponibilidade confirmada no prazo; ready: o que aparece com o município publicado (offerReadyCondition); visible: o que as páginas mostram agora (visibleOfferCondition); hidden: o guardado que não aparece, por qualquer motivo. A lista traz os municípios com ofertas guardadas e os liberados sem oferta; as ofertas sem município resolvido vêm à parte (unresolved)."
+    - "O destaque compara ready com o limite, e não stored: oferta de site pendente, suspenso ou parado, vencida ou sem fotos não apareceria ao abrir o município. Atingiu (reached): anunciantes e ofertas iguais ou acima do limite. Perto (near): os dois em pelo menos 75% do limite, arredondado para baixo e nunca zero (nearThreshold). A tela mostra o destaque com texto."
+    - "Testes em test/publication.test.ts: cada página e contador nos dois modos, os três caches ligados, a mudança durante a montagem da lista, a auditoria, a concorrência e o status da conexão. Os da tela, em test/panel-cities.test.ts: as contagens, o destaque, a permissão, a confirmação e a auditoria."
+  panel_routes: "GET /painel/municipios; POST /painel/municipios/limite; GET/POST /painel/municipios/modo; GET/POST /painel/municipios/:code/{liberar,fechar}. Todas com cities:manage"
+  panel_rules:
+    - "Liberar, fechar e mudar o modo pedem confirmação: o GET mostra o efeito no modo em vigor, sem gravar, e só o POST muda. A confirmação da mudança de modo diz quantas ofertas aparecem antes e depois, e avisa quando a vitrine ficaria vazia (ADR-013). O limite é salvo sem confirmação, porque não muda o que aparece."
+    - "Os municípios não liberados vêm primeiro (os que atingiram o limite, depois os que estão perto), com mais ofertas prontas na frente; os liberados, no fim."
 
 retention:
   status: implemented # #4, #5 e #94

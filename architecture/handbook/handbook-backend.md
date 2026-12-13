@@ -339,21 +339,26 @@ Os erros da biblioteca carregam o corpo da resposta e os parâmetros do retorno 
 
 Resolva `city_code` pela tabela do IBGE ([ADR-005](../../docs/adr/adr-005-municipios-pela-tabela-do-ibge.md)) com o `CityResolver` de `src/places/resolve.ts`: primeiro o `cityCode`, depois o nome com a UF, e por fim o nome sem UF, aceito só se for único no país. Se nada resolver, grave `null` e registre um aviso no resumo da leitura em `last_error` e no histórico do site (`site_reads`). Exiba o nome e a UF da tabela.
 
-### Publicação por município *(#131)*
+### Publicação por município *(#131 e #132)*
 
 O operador escolhe entre mostrar as ofertas de todos os municípios (`all`, o padrão) ou só as dos liberados (`released`). O porquê está no [ADR-013](../../docs/adr/adr-013-publicacao-por-municipio.md), e as regras normativas, em `city_publication` do [blueprint de backend](../blueprint/blueprint-backend.yaml).
 
 | Onde | O que faz |
 | --- | --- |
 | `src/cities/publication.ts` | `loadPublication`, `releaseCity`, `closeCity`, `changePublicationMode` e `changePublicationThreshold` |
-| `src/offers/visibility.ts` | `cityPublishedCondition`, a parte do município na regra de visibilidade |
+| `src/cities/counts.ts` | `countByCity`, a contagem por município (painel e, na #128, a API), e `thresholdLevel`, a comparação com o limite |
+| `src/routes/panel/cities.ts` | Tela `/painel/municipios`, com as confirmações, só com `cities:manage` |
+| `src/views/panel-cities.ts` | Modelos de visão da tela e das confirmações |
+| `src/offers/visibility.ts` | `cityPublishedCondition`, a parte do município na regra de visibilidade, e `offerReadyCondition`, o resto dela |
 | `src/offers/cache.ts` | `OfferCache`: listas em memória do `web`, refeitas quando a validade acaba ou a revisão da publicação muda |
 
 - As funções travam, gravam e auditam numa transação. Elas devolvem `false` quando não havia nada a mudar e lançam `PublicationError` quando o pedido é inválido.
 - Fechar um município só esconde: as ofertas e as fotos continuam guardadas.
-- A tela, as rotas e as contagens por município entram com a #132.
+- A contagem separa o guardado (`stored`), o pronto para aparecer com o município aberto (`ready`), o que aparece agora (`visible`) e o guardado sem aparecer (`hidden`).
+- O destaque usa `ready`: "atingiu o limite" pede os dois números; "perto do limite", pelo menos 75% dos dois, arredondado para baixo. Sempre com texto, nunca só com cor.
+- Liberar, fechar e mudar o modo têm uma página de confirmação (`GET`) antes do `POST`. O limite é salvo direto.
 
-**Faça:** confira `cities:manage` em quem chama; guarde em memória uma lista de ofertas só com `OfferCache`.
+**Faça:** confira `cities:manage` em quem chama; guarde em memória uma lista de ofertas só com `OfferCache`; conte ofertas por município só com `countByCity`.
 **Não faça:** escrever em `offer_publication` ou `released_cities` fora de `src/cities/`, porque a revisão não sobe e as listas ficam velhas; tratar `MARKETPLACE_REGION_*` como filtro.
 
 ---
@@ -431,7 +436,7 @@ Quem decide é o hook da raiz (`src/authz/guard.ts`): ele vale para **toda** rot
 - **Contas:** use as funções de `src/auth/accounts.ts`. Elas travam as contas admin ativas antes de bloquear, rebaixar ou redefinir, aplicam a regra do último admin e de "a si mesmo" e encerram as sessões. Não altere `accounts` direto numa rota.
 - **Auditoria das falhas:** `actor_kind = anonymous`, com o IP e, se a conta existe, o alvo. Nunca grave o usuário digitado.
 - **Templates do painel** ficam em `templates/panel/`, com o motor próprio (`src/views/panel-engine.ts`) e o CSS `/assets/painel.css`. Não fazem parte da API do tema: mudar um deles não sobe a versão da API.
-- **Estrutura e visual do painel** (#62): identidade fixa (Figtree em `assets/fonts/`, cantos retos, azul `#1f5f8b`), seguindo a estrutura do painel do Imobiliária Aberta. O `layout.liquid` traz o menu lateral branco com os grupos Conexões e Administração, o item ativo em azul claro e, no fim, "Ver a vitrine" e "Sair"; no celular o menu vai para o topo. Os itens do menu saem de `NAV` em `src/views/panel.ts` e só escondem o que o papel não pode: quem decide é o servidor. Telas sem sessão (entrar, ativar) não têm menu.
+- **Estrutura e visual do painel** (#62): identidade fixa (Figtree em `assets/fonts/`, cantos retos, azul `#1f5f8b`), seguindo a estrutura do painel do Imobiliária Aberta. O `layout.liquid` traz o menu lateral branco com os grupos Conexões, Publicação e Administração, o item ativo em azul claro e, no fim, "Ver a vitrine" e "Sair"; no celular o menu vai para o topo. Os itens do menu saem de `NAV` em `src/views/panel.ts` e só escondem o que o papel não pode: quem decide é o servidor. Telas sem sessão (entrar, ativar) não têm menu.
 - **Datas do painel:** a tela mostra o tempo relativo (`timeView`, `partials/time.liquid`) com a data completa no horário de Brasília em `title` e o UTC em `datetime`. A **auditoria** e os detalhes continuam em UTC (`formatDate`). Selo de estado sempre com texto (`.badge-<estado>`), faixa âmbar (`.notice-warning`) para pendência de configuração.
 - **CSS do painel:** sem estilo inline e sem JavaScript (a CSP bloqueia). Cor nova entra como token em `:root`, e o `test/panel-layout.test.ts` confere os pares de contraste (4,5:1 no texto, 3:1 no foco e nas bordas dos controles).
 

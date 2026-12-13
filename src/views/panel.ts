@@ -27,7 +27,7 @@ export interface PanelLayoutView {
   faviconUrl: string;
   /** Conta logada; null nas telas de entrada e ativação. */
   account: { displayName: string; username: string; roleLabel: string } | null;
-  /** Menu lateral em grupos (Conexões, Administração); só com sessão. */
+  /** Menu lateral em grupos (Conexões, Publicação, Administração); só com sessão. */
   nav: PanelNavGroup[];
   /** Link "Ver a vitrine" do fim do menu. */
   storefrontUrl: string;
@@ -57,6 +57,16 @@ const NAV: { label: string | null; entries: NavEntry[] }[] = [
     label: "Conexões",
     entries: [
       { label: "Sites", url: "/painel/sites", allowed: (r) => hasPermission(r, "sites:read") },
+    ],
+  },
+  {
+    label: "Publicação",
+    entries: [
+      {
+        label: "Municípios",
+        url: "/painel/municipios",
+        allowed: (r) => hasPermission(r, "cities:manage"),
+      },
     ],
   },
   {

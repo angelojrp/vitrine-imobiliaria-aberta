@@ -28,6 +28,33 @@ export function cityPublishedCondition(): SQL {
     or exists (select 1 from ${releasedCities} where ${releasedCities.cityCode} = ${offers.cityCode}))`;
 }
 
+/** Confirmação de disponibilidade dentro do prazo (ADR-001, item 7). */
+export function availabilityConfirmedCondition(rule: VisibilityRule = {}): SQL {
+  const maxAgeMs = rule.availabilityMaxAgeMs ?? DEFAULT_AVAILABILITY_MAX_AGE_MS;
+  return rule.now
+    ? sql`coalesce(${offers.availabilityCheckedAt}, ${offers.publishedAt}) > ${new Date(rule.now.getTime() - maxAgeMs).toISOString()}::timestamptz`
+    : sql`coalesce(${offers.availabilityCheckedAt}, ${offers.publishedAt}) > now() - ${maxAgeMs} * interval '1 millisecond'`;
+}
+
+/**
+ * A regra de visibilidade sem a parte do município: o que aparece quando o município da
+ * oferta está publicado. Serve para as contagens do painel (src/cities/counts.ts), sobre
+ * `offers` junto com `site_connections`. Consulta pública usa `visibleOfferCondition`.
+ */
+export function offerReadyCondition(rule: VisibilityRule = {}): SQL {
+  const staleAfterMs = rule.staleAfterMs ?? DEFAULT_SITE_STALE_AFTER_MS;
+  const freshSince = rule.now
+    ? gt(siteConnections.lastSuccessAt, new Date(rule.now.getTime() - staleAfterMs))
+    : sql`${siteConnections.lastSuccessAt} > now() - ${staleAfterMs} * interval '1 millisecond'`;
+  return and(
+    eq(offers.status, "active"),
+    inArray(siteConnections.status, [...VISIBLE_STATUSES]),
+    freshSince,
+    availabilityConfirmedCondition(rule),
+    isNotNull(offers.photosReadyAt),
+  ) as SQL;
+}
+
 /**
  * Regra de visibilidade das ofertas nas páginas públicas (ADR-003; blueprint de
  * backend, `visibility`). Toda consulta pública usa esta condição, sobre `offers`
@@ -43,22 +70,7 @@ export function cityPublishedCondition(): SQL {
  * e `ended` já foram retiradas.
  */
 export function visibleOfferCondition(rule: VisibilityRule = {}): SQL {
-  const staleAfterMs = rule.staleAfterMs ?? DEFAULT_SITE_STALE_AFTER_MS;
-  const availabilityMaxAgeMs = rule.availabilityMaxAgeMs ?? DEFAULT_AVAILABILITY_MAX_AGE_MS;
-  const freshSince = rule.now
-    ? gt(siteConnections.lastSuccessAt, new Date(rule.now.getTime() - staleAfterMs))
-    : sql`${siteConnections.lastSuccessAt} > now() - ${staleAfterMs} * interval '1 millisecond'`;
-  const availableSince = rule.now
-    ? sql`coalesce(${offers.availabilityCheckedAt}, ${offers.publishedAt}) > ${new Date(rule.now.getTime() - availabilityMaxAgeMs).toISOString()}::timestamptz`
-    : sql`coalesce(${offers.availabilityCheckedAt}, ${offers.publishedAt}) > now() - ${availabilityMaxAgeMs} * interval '1 millisecond'`;
-  return and(
-    eq(offers.status, "active"),
-    inArray(siteConnections.status, [...VISIBLE_STATUSES]),
-    freshSince,
-    availableSince,
-    isNotNull(offers.photosReadyAt),
-    cityPublishedCondition(),
-  ) as SQL;
+  return and(offerReadyCondition(rule), cityPublishedCondition()) as SQL;
 }
 
 /** Ofertas visíveis, com a conexão junto, para as consultas públicas acrescentarem filtros. */

@@ -4,6 +4,7 @@ import type { FastifyInstance } from "fastify";
 import { accountRoutes } from "./accounts.js";
 import { auditRoutes } from "./audit.js";
 import { localAuthRoutes, logoutRoutes } from "./auth.js";
+import { cityRoutes } from "./cities.js";
 import type { PanelContext } from "./context.js";
 import { homeRoutes } from "./home.js";
 import { oidcRoutes } from "./oidc.js";
@@ -26,4 +27,5 @@ export async function panelRoutes(app: FastifyInstance, ctx: PanelContext) {
   await app.register(accountRoutes, ctx);
   await app.register(auditRoutes, ctx);
   await app.register(termsRoutes, ctx);
+  await app.register(cityRoutes, ctx);
 }

@@ -30,7 +30,7 @@ afterEach(async () => {
 });
 
 describe("estrutura do painel (menu lateral)", () => {
-  it("o admin vê os grupos Conexões e Administração, o item ativo e Ver a vitrine / Sair", async () => {
+  it("o admin vê os grupos Conexões, Publicação e Administração, o item ativo e Ver a vitrine / Sair", async () => {
     const admin = await activeAccount(ctx, "admin1", "admin");
     const home = await admin.browser.get("/painel");
     expect(home.statusCode).toBe(200);
@@ -39,6 +39,8 @@ describe("estrutura do painel (menu lateral)", () => {
     expect(home.body).toContain(">Administração</p>");
     expect(home.body).toContain('<a href="/painel" aria-current="page">Início</a>');
     expect(home.body).toContain('<a href="/painel/sites">Sites</a>');
+    expect(home.body).toContain(">Publicação</p>");
+    expect(home.body).toContain('<a href="/painel/municipios">Municípios</a>');
     expect(home.body).toContain('<a href="/painel/contas">Contas</a>');
     expect(home.body).toContain('<a href="/painel/auditoria">Auditoria</a>');
     expect(home.body).toContain('<a href="/">Ver a vitrine</a>');
@@ -81,7 +83,7 @@ describe("estrutura do painel (menu lateral)", () => {
       session,
       "csrf",
     );
-    expect(layout.nav.map((group) => group.label)).toEqual([null, "Conexões"]);
+    expect(layout.nav.map((group) => group.label)).toEqual([null, "Conexões", "Publicação"]);
     expect(layout.nav[1]?.items).toEqual([{ label: "Sites", url: "/painel/sites", current: true }]);
     expect(layout.storefrontUrl).toBe("/");
   });
@@ -218,8 +220,18 @@ describe("painel.css: identidade fixa e contraste AA", () => {
       [token("panel-error-text"), token("panel-error-bg")],
       [token("panel-warning-text"), token("panel-warning-bg")],
     ];
-    // Os cinco selos de estado (fundo e texto no mesmo bloco .badge-*).
-    for (const status of ["pending", "approved", "suspended", "rejected", "ended"]) {
+    // Os selos (fundo e texto no mesmo bloco .badge-*); o "atingiu o limite" usa os tokens
+    // do botão, já conferidos acima.
+    for (const status of [
+      "pending",
+      "approved",
+      "suspended",
+      "rejected",
+      "ended",
+      "released",
+      "closed",
+      "near",
+    ]) {
       const block = css.match(new RegExp(`\\.badge-${status}\\s*{([^}]*)}`))?.[1] ?? "";
       const background = block.match(/background:\s*(#[0-9a-fA-F]{6})/)?.[1];
       const color = block.match(/color:\s*(#[0-9a-fA-F]{6})/)?.[1];

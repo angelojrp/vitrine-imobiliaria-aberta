@@ -336,7 +336,9 @@ button.danger {
   color: var(--panel-warning-text);
 }
 
+/* position: o texto só para leitor de tela, absoluto, rola junto e não alarga a página. */
 .table-wrap {
+  position: relative;
   overflow-x: auto;
 }
 
@@ -486,6 +488,66 @@ th {
 .badge-ended {
   background: #e8eaed;
   color: #3f4752;
+}
+
+/* Municípios: publicação e situação diante do limite, sempre com texto. */
+.badge-released {
+  background: #e3f4e8;
+  color: #14532d;
+}
+
+.badge-closed {
+  background: #e8eaed;
+  color: #3f4752;
+}
+
+.badge-reached {
+  background: var(--panel-primary);
+  color: var(--panel-primary-text);
+}
+
+.badge-near {
+  background: #fff4d6;
+  color: #7a3b00;
+}
+
+.cities th[scope="row"] {
+  background: none;
+  font-size: 1rem;
+}
+
+.cities .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.cities .num .hint {
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
+.cities .city-reached th[scope="row"] {
+  box-shadow: inset 4px 0 0 var(--panel-primary);
+}
+
+.cities .city-near th[scope="row"] {
+  box-shadow: inset 4px 0 0 var(--panel-warning-border);
+}
+
+.panel-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
+  gap: var(--space);
+  margin: var(--space) 0;
+}
+
+.panel-columns .panel-card {
+  max-width: none;
+  margin: 0;
+}
+
+.panel-columns h2 {
+  margin-top: 0;
 }
 
 /* Início: faixa do worker e contadores. */

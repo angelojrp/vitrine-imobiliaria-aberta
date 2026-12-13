@@ -82,14 +82,20 @@ async function touch(tx: Tx, now: Date, values: { mode?: PublicationMode } = {})
     .set({ ...values, revision: sql`${offerPublication.revision} + 1`, updatedAt: now });
 }
 
-async function findCity(tx: Tx, code: number) {
+/** O município pelo código do IBGE; null se não existe. */
+export async function getCity(db: Pick<Db, "select">, code: number) {
   const [city] = Number.isSafeInteger(code)
-    ? await tx
+    ? await db
         .select({ name: municipalities.name, state: municipalities.state })
         .from(municipalities)
         // Como texto: um número fora da faixa do integer é só um município que não existe.
         .where(sql`${municipalities.code}::text = ${String(code)}`)
     : [];
+  return city ?? null;
+}
+
+async function findCity(tx: Tx, code: number) {
+  const city = await getCity(tx, code);
   if (!city) throw new PublicationError("unknown_city");
   return city;
 }
