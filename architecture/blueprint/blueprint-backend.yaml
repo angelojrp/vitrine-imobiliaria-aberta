@@ -37,7 +37,7 @@ project_structure:
   status: implemented # #3; itens (planned) entram nas issues indicadas
   layout:
     - "src/web.ts — entrada do serviço web: carrega a config, monta a aplicação e escuta a porta"
-    - "src/worker.ts — entrada do worker: laço do worker com o batimento, o pool da fila de leitura dos feeds (#5), a fila da cópia das fotos e a limpeza das retiradas (#119), a limpeza dos pedidos de conexão, a limpeza de hora em hora e as retentativas de revogação das chaves (#34)"
+    - "src/worker.ts — entrada do worker: laço do worker com o batimento, o pool da fila de leitura dos feeds (#5), a fila da cópia das fotos e a limpeza das retiradas (#119), a conferência das fotos (#81), a limpeza dos pedidos de conexão, a limpeza de hora em hora e as retentativas de revogação das chaves (#34)"
     - "src/cli.ts — comandos de execução única: migrate, healthcheck web|worker, generate-key (#33), create-admin e reset-access (#4); read-site (#44); reencrypt-keys continua planned, sem issue definida (ficou fora do épico #29)"
     - "src/app.ts — buildApp(): monta a aplicação Fastify sem abrir porta (usada pelos testes)"
     - "src/config.ts — schema TypeBox das variáveis de ambiente"
@@ -45,7 +45,7 @@ project_structure:
     - "src/db/ — client.ts (postgres.js e Drizzle), schema.ts, migrate.ts (runMigrations, usado só pelo cli migrate)"
     - "src/queue/ — heartbeat.ts (batimento e saúde do worker), worker-loop.ts (laço a cada 15 s, com tarefas por ciclo), pool.ts (#119: o pool das duas filas, fora do ciclo), feed-queue.ts (#5: leituras com FEED_CONCURRENCY), photo-queue.ts (#119: cópia das fotos, ADR-011) e schedule.ts (#5: fase do site no intervalo, espera crescente e Retry-After)"
     - "src/places/ — normalize.ts (name_key e slug do município) e region.ts (MARKETPLACE_REGION_* conferidas contra a tabela do IBGE na inicialização do web); resolve.ts (#44): resolução do município na gravação"
-    - "src/photos/ — storage.ts (#118): armazenamento das cópias das fotos (ADR-011), em disco, e a conferência da pasta no início do worker; a cópia (#119): plan.ts (o que copiar), jpeg.ts (dimensões pelos bytes), download.ts (download e conferência), copy.ts (reivindicação e turno de um site), state.ts (offer_photos e photos_ready_at), gallery.ts (#80: as fotos copiadas de cada oferta para as páginas), space.ts (limites de disco), cleanup.ts (arquivos das fotos soltas) e report.ts (consultas do painel)"
+    - "src/photos/ — storage.ts (#118): armazenamento das cópias das fotos (ADR-011), em disco, e a conferência da pasta no início do worker; a cópia (#119): plan.ts (o que copiar), jpeg.ts (dimensões pelos bytes), download.ts (download e conferência), copy.ts (reivindicação e turno de um site), state.ts (offer_photos e photos_ready_at), gallery.ts (#80: as fotos copiadas de cada oferta para as páginas), space.ts (limites de disco), cleanup.ts (arquivos das fotos soltas), check.ts (#81: conferência entre o disco e offer_photos) e report.ts (consultas do painel)"
     - "src/views/ — page.ts, home.ts, offer.ts (offer e gone, #7), search.ts (search e OfferCard, #6) e connect.ts (connect, redirect e result, #33): tipos e montadores dos modelos de visão (API do tema); panel.ts e panel-engine.ts (#4) e panel-sites.ts (#34): modelos de visão e motor Liquid do painel, fora da API do tema"
     - "src/theme/ — engine.ts (motor Liquid público), identity.ts (theme.json), api.ts (versão da API do tema), filters.ts, static-files.ts, presentation.ts (/tema.css e SiteView), contrast.ts (WCAG) e derived.ts (derivadas de cor do tema padrão e pares de contraste, #55)"
     - "src/security/ — headers.ts (cabeçalhos e CSP por hook, PUBLIC_CSP, PANEL_CSP e STATIC_CSP) e csrf.ts (token HMAC do formulário, HKDF vitrine/csrf/v1) (#4)"
@@ -133,7 +133,7 @@ config:
 # ─────────────────────────────────────────────────────────────────────────────
 
 database:
-  status: planned # #3 criou extensões, states, municipalities e worker_state; a #33, site_connections e connection_requests; a #4, accounts, sessions, activation_tokens e audit_log; a #44, offers e a configuração de busca vitrine_pt; a #5, site_reads (drizzle/0008_leituras.sql); a #75, offers.confirmed_at e kind e pages de site_reads (drizzle/0009_feed_v2_passadas.sql); a #94, change_notices, site_connections.retry_at e site_reads.lookups (drizzle/0010_avisos_de_mudanca.sql); a #118, offer_photos e offers.photos_ready_at (drizzle/0011_fotos_das_ofertas.sql); a #119, offers.photos_settled e as colunas photos_ de site_connections (drizzle/0012_copia_das_fotos.sql)
+  status: planned # #3 criou extensões, states, municipalities e worker_state; a #33, site_connections e connection_requests; a #4, accounts, sessions, activation_tokens e audit_log; a #44, offers e a configuração de busca vitrine_pt; a #5, site_reads (drizzle/0008_leituras.sql); a #75, offers.confirmed_at e kind e pages de site_reads (drizzle/0009_feed_v2_passadas.sql); a #94, change_notices, site_connections.retry_at e site_reads.lookups (drizzle/0010_avisos_de_mudanca.sql); a #118, offer_photos e offers.photos_ready_at (drizzle/0011_fotos_das_ofertas.sql); a #119, offers.photos_settled e as colunas photos_ de site_connections (drizzle/0012_copia_das_fotos.sql); a #81, worker_state.last_photo_check_at (drizzle/0013_conferencia_das_fotos.sql)
   engine: "PostgreSQL >= 17, drizzle-orm com postgres.js; extensões unaccent e pg_trgm na primeira migração"
   migrations:
     - "SQL gerado pelo drizzle-kit, revisado no PR, em drizzle/."
@@ -227,7 +227,7 @@ database:
         - "id bigint (identity; ordem e paginação por chave), at, actor_account_id (null para cli, system e anonymous; set null se a conta sumir), actor_kind (CHECK account | cli | system | anonymous), action, target_type, target_id, ip (CHECK null para cli e system), details jsonb (padrão {})"
         - "anonymous: falha de entrada, sem conta autenticada; tem IP e, quando a conta existe, o alvo account"
       indexes: ["at (limpeza)", "(actor_account_id, id), (action, id) e (target_type, target_id, id) para os filtros da tela"]
-    worker_state: { columns: ["worker_id, heartbeat_at, last_housekeeping_at"] }
+    worker_state: { columns: ["worker_id, heartbeat_at, last_housekeeping_at, last_photo_check_at"] }
   rules:
     - "A estrutura do banco é igual em todas as instalações, independentemente da configuração (ADR-001)."
     - "Um campo do payload só vira coluna quando precisa de filtro ou de ordenação frequente."
@@ -384,7 +384,7 @@ photo_storage:
     - "Interface pequena (PhotoStorage): gravar, abrir, apagar e listar. Só existe a implementação em disco (createDiskStorage, em MEDIA_DIR); outro armazenamento entraria por ela, com ADR próprio."
     - "Nome <uuid v4>-<largura>.jpg, sem relação com a oferta, o site ou o endereço da foto, em <2 primeiros caracteres>/."
     - "O nome é conferido por uma expressão fixa antes de tocar no disco: nenhum caminho vem de fora de MEDIA_DIR, e subpasta ou arquivo que seja link simbólico é recusado."
-    - "Gravação atômica: arquivo temporário na mesma subpasta, sincronizado, e rename. A sobra de uma queda aparece na listagem, marcada como temporária, para a conferência da #81 apagar."
+    - "Gravação atômica: arquivo temporário na mesma subpasta, sincronizado, e rename. A sobra de uma queda aparece na listagem, marcada como temporária, para a conferência (photo_check) apagar. A listagem pode ser de uma subpasta só."
 
 photo_copy:
   status: implemented # #119 (ADR-011, itens 1, 2, 4 e 5; do item 9, a retirada; do item 10, as fotos por site)
@@ -404,7 +404,7 @@ photo_copy:
     - "Ofertas gravadas antes desta versão (ativas, sem photos_ready_at e sem foto registrada) entram na fila a partir do payload no primeiro ciclo do worker (queueStoredOffers), sem nova conexão do site."
     - "Retirada: retireOffers (src/offers/store.ts) é o único caminho para o marcador e solta as fotos na mesma transação. O worker apaga os arquivos no ciclo seguinte e depois a linha (cleanup.ts). O web nunca apaga arquivo. Conexão suspended ou site parado não apaga nada."
     - "O worker não inicia sem conseguir gravar em MEDIA_DIR, e a mensagem diz o que falta (storageProblem). A pasta não é criada por ele."
-    - "Painel (report.ts): o detalhe do site mostra as fotos copiadas, pendentes, com falha e sem versão reduzida, as ofertas à espera e até 20 fotos não copiadas, com o id da oferta, a posição, o motivo e a situação. O início avisa a partir de 80% de PHOTOS_MAX_BYTES e quando a cópia parou. O aviso sai de offer_photos, não de site_reads. O endereço da foto não vai para a tabela, o painel nem o log."
+    - "Painel (report.ts): o detalhe do site mostra as fotos copiadas, pendentes, com falha e sem versão reduzida, as ofertas à espera e até 20 fotos não copiadas, com o id da oferta, a posição, o motivo e a situação. O detalhe mostra também o espaço ocupado pelo site. O início mostra o espaço, o limite e a última conferência (#81), e avisa a partir de 80% de PHOTOS_MAX_BYTES e quando a cópia parou. O aviso sai de offer_photos, não de site_reads. O endereço da foto não vai para a tabela, o painel nem o log."
     - "Testes em test/photo-plan.test.ts e test/photo-copy.test.ts (helper test/helpers/photos.ts): cada falha, limites, site fora do ar, retirada, suspensão e remoção durante o download, encerramento do worker, dois workers, espaço e painel."
 
 photo_serving:
@@ -418,13 +418,16 @@ photo_serving:
     - "og:image e JSON-LD com a maior cópia de cada foto, em endereço absoluto (PUBLIC_URL)."
     - "Testes em test/photo-pages.test.ts: rota, cabeçalhos, modelo de visão e nenhuma página pública com endereço de foto do site."
 
-photos:
-  status: planned # ADR-011, épico #77. Falta a #81; ao implementar, leve as regras para a seção do código
+photo_check:
+  status: implemented # #81 (ADR-011, itens 9 e 10)
   module: src/photos/
   rules:
-    - "(#81) Conferência do disco com a tabela, uma vez por dia e ao iniciar o worker: arquivo sem linha com mais de 1 hora é apagado; copied sem arquivo volta a pending, e a oferta sem nenhuma foto é ocultada."
-    - "(#81) Painel: o espaço ocupado por site; no total, o espaço, o limite e a última conferência."
-    - "Testes: conferência do disco."
+    - "Conferência (check.ts) entre MEDIA_DIR e offer_photos, na primeira volta do ciclo do worker e depois a cada 24 h (em 1 h, se falhar), fora do ciclo, uma subpasta por vez. Interrompida no encerramento, sem registrar."
+    - "Arquivo sem linha em offer_photos, ou sobra de gravação, com mais de 1 hora (mtime) é apagado. O prazo cobre a cópia em andamento, que grava o arquivo antes de registrá-lo. Os arquivos das fotos soltas têm linha e são de cleanup.ts."
+    - "Foto copied sem nenhum arquivo volta a pending, e a oferta que ficou sem nenhuma foto copiada perde photos_ready_at (photos_settled continua: a primeira cópia a devolve). Se só parte das versões sumiu, a foto continua copied, com next_attempt_at, e só as que faltam são baixadas."
+    - "O requeue é feito com a conexão do site travada, relendo a linha e o disco: a retirada e o fim de um download não se cruzam com ele."
+    - "worker_state.last_photo_check_at registra a última conferência terminada; o início do painel mostra a mais recente."
+    - "Testes em test/photo-copy.test.ts: retirada (feed, 401, recusa, site parado, remoção), suspensão, órfãos, pasta vazia, versão faltando, agenda da tarefa e painel."
 
 # ─────────────────────────────────────────────────────────────────────────────
 # SITES, AUTENTICAÇÃO, PAPÉIS E AUDITORIA (PAINEL)

@@ -4,7 +4,8 @@ import type { LoadedSession } from "../../auth/sessions.js";
 import { hasPermission } from "../../authz/permissions.js";
 import { workerState } from "../../db/schema.js";
 import { countVisibleOffers } from "../../offers/visibility.js";
-import { photoSpaceWarning } from "../../photos/report.js";
+import { lastPhotoCheck } from "../../photos/check.js";
+import { photoSpaceStatus } from "../../photos/report.js";
 import { HEARTBEAT_MAX_AGE_MS } from "../../queue/heartbeat.js";
 import { countByStatus } from "../../sites/moderation.js";
 import { formatBytes, greeting, timeView } from "../../views/panel.js";
@@ -34,7 +35,8 @@ export async function homeRoutes(app: FastifyInstance, ctx: PanelContext) {
           now,
         })
       : null;
-    const space = canSeeSites && ctx.photos ? await photoSpaceWarning(ctx.db, ctx.photos) : null;
+    const space = canSeeSites && ctx.photos ? await photoSpaceStatus(ctx.db, ctx.photos) : null;
+    const lastCheck = space ? await lastPhotoCheck(ctx.db) : null;
     return renderPanel(ctx, reply, 200, "home", {
       shell: sessionLayout(ctx, request, "Painel", "/painel"),
       greeting: greeting(now),
@@ -45,9 +47,11 @@ export async function homeRoutes(app: FastifyInstance, ctx: PanelContext) {
       },
       themeWarnings: ctx.themeWarnings,
       photoSpace: space && {
+        warning: space.warning,
         stopped: space.stopped,
         used: formatBytes(space.usedBytes),
         max: formatBytes(space.maxBytes),
+        lastCheck: timeView(lastCheck, now),
       },
       // Os contadores só aparecem para quem pode ver os sites.
       counters: counts

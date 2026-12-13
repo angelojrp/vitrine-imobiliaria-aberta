@@ -1,0 +1,1 @@
+ALTER TABLE "worker_state" ADD COLUMN "last_photo_check_at" timestamp with time zone;

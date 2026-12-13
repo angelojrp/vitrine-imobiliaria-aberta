@@ -55,8 +55,11 @@ export interface PhotoStorage {
   open(name: string): Promise<OpenedPhoto | null>;
   /** Apaga uma foto ou a sobra de uma gravação; o que já não existe não é erro. */
   delete(name: string): Promise<void>;
-  /** Todos os arquivos guardados; o que não tem nome de foto ou de sobra fica de fora. */
-  list(): AsyncIterable<StoredFile>;
+  /**
+   * Os arquivos guardados, todos ou os de uma subpasta (os dois primeiros caracteres do nome);
+   * o que não tem nome de foto ou de sobra fica de fora.
+   */
+  list(folder?: string): AsyncIterable<StoredFile>;
 }
 
 /** Nome do arquivo de uma versão: o id da foto e a largura. */
@@ -160,22 +163,18 @@ export function createDiskStorage(root: string): PhotoStorage {
       }
     },
 
-    async *list() {
-      let folders: Awaited<ReturnType<typeof readdirEntries>>;
-      try {
-        folders = await readdirEntries(base);
-      } catch (err) {
-        if (hasCode(err, "ENOENT")) return;
-        throw err;
-      }
-      for (const folder of folders) {
-        if (!folder.isDirectory() || !FOLDER_NAME.test(folder.name)) continue;
-        for (const entry of await readdirEntries(path.join(base, folder.name))) {
+    async *list(only) {
+      const folders = only === undefined ? await readdirEntries(base) : [];
+      const names = folders.filter((entry) => entry.isDirectory()).map((entry) => entry.name);
+      if (only !== undefined) names.push(only);
+      for (const folder of names) {
+        if (!FOLDER_NAME.test(folder)) continue;
+        for (const entry of await subfolderEntries(path.join(base, folder))) {
           const temporary = TEMP_FILE_NAME.test(entry.name);
-          if (!entry.isFile() || !entry.name.startsWith(folder.name)) continue;
+          if (!entry.isFile() || !entry.name.startsWith(folder)) continue;
           if (!temporary && !PHOTO_FILE_NAME.test(entry.name)) continue;
           try {
-            const stats = await lstat(path.join(base, folder.name, entry.name));
+            const stats = await lstat(path.join(base, folder, entry.name));
             yield { name: entry.name, size: stats.size, modifiedAt: stats.mtime, temporary };
           } catch (err) {
             // Apagado entre a listagem e a consulta.
@@ -187,6 +186,23 @@ export function createDiskStorage(root: string): PhotoStorage {
   };
 }
 
-function readdirEntries(folder: string) {
-  return readdir(folder, { withFileTypes: true });
+/** O conteúdo de uma subpasta de verdade; vazio se ela não existe ou é um link. */
+async function subfolderEntries(folder: string) {
+  try {
+    if (!(await lstat(folder)).isDirectory()) return [];
+    return await readdirEntries(folder);
+  } catch (err) {
+    if (hasCode(err, "ENOENT")) return [];
+    throw err;
+  }
+}
+
+/** O conteúdo de uma pasta; vazio se ela não existe. A pasta das fotos pode ser um link. */
+async function readdirEntries(folder: string) {
+  try {
+    return await readdir(folder, { withFileTypes: true });
+  } catch (err) {
+    if (hasCode(err, "ENOENT")) return [];
+    throw err;
+  }
 }

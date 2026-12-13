@@ -18,6 +18,8 @@ export interface SitePhotoSummary {
   waitingOffers: number;
   /** O feed lido é o 2.0, sem versões reduzidas: o site precisa atualizar. */
   outdatedFeed: boolean;
+  /** Espaço ocupado no disco pelas fotos do site. */
+  usedBytes: number;
 }
 
 export async function sitePhotoSummary(db: Db, siteId: string): Promise<SitePhotoSummary> {
@@ -47,6 +49,7 @@ export async function sitePhotoSummary(db: Db, siteId: string): Promise<SitePhot
     withoutVariants: row?.withoutVariants ?? 0,
     waitingOffers: row?.waitingOffers ?? 0,
     outdatedFeed: row?.outdatedFeed ?? false,
+    usedBytes: await storedPhotoBytes(db, siteId),
   };
 }
 
@@ -89,24 +92,26 @@ export async function listPhotoWarnings(
 /** A partir desta parte do limite, o painel avisa. */
 export const SPACE_WARNING_RATIO = 0.8;
 
-export interface PhotoSpaceWarning {
+export interface PhotoSpaceStatus {
   usedBytes: number;
   maxBytes: number;
   /** A cópia está parada: limite atingido ou pouco espaço livre no disco. */
   stopped: "limit" | "disk" | null;
+  /** Parada, ou já a partir de 80% do limite: o início do painel avisa. */
+  warning: boolean;
 }
 
-/** Aviso de espaço para o início do painel; null com folga. */
-export async function photoSpaceWarning(
+/** Espaço ocupado e limite, para o início do painel. */
+export async function photoSpaceStatus(
   db: Db,
   photos: { dir: string; maxBytes: number },
   freeBytes: () => Promise<number> = () => freeDiskBytes(photos.dir),
-): Promise<PhotoSpaceWarning | null> {
+): Promise<PhotoSpaceStatus> {
   const usedBytes = await storedPhotoBytes(db);
   // Sem a pasta no web, vale só a conta do banco: quem precisa dela é o worker.
   const free = await freeBytes().catch(() => Number.POSITIVE_INFINITY);
   const { maxBytes } = photos;
   const stopped = usedBytes >= maxBytes ? "limit" : free < MIN_FREE_BYTES ? "disk" : null;
-  if (stopped === null && usedBytes < maxBytes * SPACE_WARNING_RATIO) return null;
-  return { usedBytes, maxBytes, stopped };
+  const warning = stopped !== null || usedBytes >= maxBytes * SPACE_WARNING_RATIO;
+  return { usedBytes, maxBytes, stopped, warning };
 }

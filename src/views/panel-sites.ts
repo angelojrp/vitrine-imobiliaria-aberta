@@ -15,7 +15,7 @@ import {
   offersVisible,
   STATUS_LABELS,
 } from "../sites/states.js";
-import { formatAge, formatDate, type TimeView, timeView } from "./panel.js";
+import { formatAge, formatBytes, formatDate, type TimeView, timeView } from "./panel.js";
 
 export { formatAge };
 
@@ -351,7 +351,9 @@ function photoReason(reason: string): string {
   return PHOTO_REASON_LABELS[reason as keyof typeof PHOTO_REASON_LABELS] ?? "motivo desconhecido";
 }
 
-export interface PhotosView extends SitePhotoSummary {
+export interface PhotosView extends Omit<SitePhotoSummary, "usedBytes"> {
+  /** Espaço ocupado pelas fotos do site (ex.: "12,3 MB"). */
+  used: string;
   /** Larguras acima desta não são copiadas. */
   maxWidth: number;
   warnings: {
@@ -365,8 +367,10 @@ export interface PhotosView extends SitePhotoSummary {
 }
 
 export function photosView(summary: SitePhotoSummary, warnings: PhotoWarning[]): PhotosView {
+  const { usedBytes, ...counts } = summary;
   return {
-    ...summary,
+    ...counts,
+    used: formatBytes(usedBytes),
     maxWidth: MAX_PHOTO_WIDTH,
     warnings: warnings.map(({ offerId, position, reason, attempts, status }) => ({
       offerId,

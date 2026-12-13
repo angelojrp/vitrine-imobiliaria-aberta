@@ -173,9 +173,9 @@ Aceito, responde `202` sem corpo: o aviso entra na fila, soma uma repetição (`
 
 O detalhe do site no painel mostra os 20 últimos avisos, com o resultado ou o motivo do descarte. Eles não entram na auditoria.
 
-### Cópia local das fotos *(#118, #119 e #80; planned: #81)*
+### Cópia local das fotos *(#118, #119, #80 e #81)*
 
-A vitrine guarda a própria cópia das versões reduzidas das fotos ([ADR-011](../../docs/adr/adr-011-copia-local-das-fotos.md)), e a oferta só aparece depois da cópia. As regras normativas estão em `photo_storage`, `photo_copy`, `photo_serving` e `photos` do [blueprint de backend](../blueprint/blueprint-backend.yaml).
+A vitrine guarda a própria cópia das versões reduzidas das fotos ([ADR-011](../../docs/adr/adr-011-copia-local-das-fotos.md)), e a oferta só aparece depois da cópia. As regras normativas estão em `photo_storage`, `photo_copy`, `photo_serving` e `photo_check` do [blueprint de backend](../blueprint/blueprint-backend.yaml).
 
 | Arquivo em `src/photos/` | O que faz |
 | --- | --- |
@@ -185,6 +185,7 @@ A vitrine guarda a própria cópia das versões reduzidas das fotos ([ADR-011](.
 | `download.ts`, `jpeg.ts` | O download pelo `safe_fetch` e a conferência do arquivo |
 | `space.ts` | Para a cópia no `PHOTOS_MAX_BYTES` ou com menos de 2 GB livres |
 | `cleanup.ts` | Apaga os arquivos das fotos soltas |
+| `check.ts` | A conferência entre o disco e `offer_photos`, ao iniciar o worker e uma vez por dia |
 | `gallery.ts` | `copiedPhotosColumn()` e `hasCopiedPhoto()`: as fotos copiadas nas consultas das páginas |
 | `report.ts` | As contagens, os avisos e o espaço, para o painel |
 | `storage.ts` | `createDiskStorage(config.photos.dir)`: `write`, `open`, `delete` e `list`, com o nome de `photoFileName(id, largura)`; `storageProblem`, a conferência da pasta no início do worker |
@@ -216,7 +217,9 @@ Na entrega, a consulta da página traz as fotos `copied`, `src/views/photos.ts` 
 | Do site: rede, prazo, `429`, `5xx` | Todas as fotos do site: 1 minuto, dobrando até 1 hora, ou o `Retry-After` |
 | Falta de espaço, erro ao gravar ou encerramento do worker | Nada: não conta tentativa |
 
-Para acompanhar, veja **Fotos** no detalhe do site no painel: as contagens, as ofertas à espera e o motivo de cada foto não copiada.
+**Conferência** *(#81)*: ao iniciar e a cada 24 h, o worker apaga o arquivo sem linha (ou a sobra de gravação) com mais de 1 hora, e devolve à fila a foto `copied` sem arquivo. A oferta que ficou sem nenhuma foto é ocultada até a nova cópia; se só uma versão sumiu, a foto continua no ar. Ela corre fora do ciclo, uma subpasta por vez.
+
+Para acompanhar, veja **Fotos** no detalhe do site no painel: as contagens, as ofertas à espera e o motivo de cada foto não copiada. O espaço ocupado aparece ali e, no total, no início do painel, com a última conferência. Para o operador, há o [guia das fotos](../../docs/operacao/fotos.md).
 
 **Faça:** identifique a foto pelo endereço dela no feed; leia os endereços do payload na hora do download; trave a conexão do site antes de mexer em `offer_photos`; retire ofertas só por `retireOffers`, que solta as fotos junto; acesse os arquivos só pela interface `PhotoStorage`; apague arquivo só no worker, depois da transação.
 **Não faça:** baixar a original; mandar `Authorization` num pedido de foto; baixar foto de conexão `pending` ou `suspended`; confiar no `Content-Type` ou nas dimensões do feed sem conferir o arquivo; gravar o endereço da foto na tabela, no histórico ou no log; escrever `photos_ready_at` fora de `src/photos/`; apagar arquivo dentro de uma transação; montar caminho dentro de `MEDIA_DIR` por conta própria; consultar o banco na rota `/fotos`.
