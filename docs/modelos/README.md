@@ -44,6 +44,6 @@ Todo campo a preencher aparece em maiúsculas, entre colchetes. Procure por `[` 
 | `[CANAL DE AVISO]` | Canal pelo qual você avisa o aderente de mudanças no termo |
 | `[CIDADE]`, `[DATA]` | Local e data da assinatura do termo |
 
-Os modelos dizem que a vitrine guarda cópias reduzidas das fotos ([ADR-011](../adr/adr-011-copia-local-das-fotos.md)). Se você já publicou uma versão anterior, que dizia que as fotos vinham do site do corretor, revise os três textos ao atualizar a vitrine e suba a versão do termo.
+Os modelos dizem que a vitrine guarda cópias reduzidas das fotos ([ADR-011](../adr/adr-011-copia-local-das-fotos.md)). Isso só vale a partir da versão que serve as fotos da própria vitrine ([#80](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/80)): numa versão anterior, ajuste os trechos sobre fotos, que ainda vêm do site do corretor. Se você já publicou uma versão anterior, que dizia que as fotos vinham do site do corretor, revise os três textos ao atualizar a vitrine e suba a versão do termo.
 
 Os prazos de retenção dos dados das ofertas seguem o [ADR-003](../adr/adr-003-retencao-dos-dados-das-ofertas-e-dos-sites.md). Se você mudar os padrões, ajuste os textos.
