@@ -32,8 +32,8 @@ export interface OfferPageRow {
  * Resultado da busca pela página da oferta (ADR-003, ADR-004):
  * - `found`: ativa e de uma conexão que exibe ofertas (200, ou 301 se o slug mudou);
  * - `gone`: marcador, a oferta saiu do feed (410);
- * - `hidden`: ativa, mas fora da regra de visibilidade (conexão pending ou suspended, ou
- *   site parado há mais que SITE_STALE_AFTER): 404, sem revelar;
+ * - `hidden`: ativa, mas fora da regra de visibilidade (conexão pending ou suspended, site
+ *   parado há mais que SITE_STALE_AFTER ou município não liberado): 404, sem revelar;
  * - `missing`: id curto desconhecido (404).
  */
 export type OfferLookup =

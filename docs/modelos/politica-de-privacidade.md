@@ -31,6 +31,8 @@ A aplicação não grava o endereço IP do visitante nem os parâmetros de busca
 
 A vitrine **guarda uma cópia reduzida das fotos** que o corretor publica no site dele e a mostra a partir do próprio servidor. Por isso, navegar pelas ofertas **não envia dados do visitante ao site do corretor**. O site dele só recebe o endereço IP, o tipo de navegador e a página de origem quando o visitante clica no link da oferta, como em qualquer acesso a um site. A vitrine não controla esse tratamento, que segue a política de privacidade do corretor.
 
+A vitrine também pode **guardar ofertas que ainda não aparecem**, com os contatos e, depois da aprovação do site, as fotos: enquanto o site do corretor aguarda aprovação ou está suspenso, ou enquanto o município do imóvel não está aberto na vitrine. Elas servem para o operador conferir o site e decidir quando abrir cada município, e seguem os mesmos prazos da seção 4.
+
 Uma foto pode mostrar pessoas ou outros dados pessoais. Quem escolhe e publica as fotos é o corretor.
 
 ## 3. Para que usamos e em qual base legal
@@ -49,9 +51,9 @@ Não usamos os dados para publicidade, perfilamento nem venda.
 
 | Dado | Retenção |
 | --- | --- |
-| Contatos do corretor numa oferta ativa | Enquanto a oferta estiver no feed e o site do corretor estiver ativo na vitrine |
+| Contatos do corretor numa oferta ativa, mesmo que ela ainda não apareça | Enquanto a oferta estiver no feed e o site do corretor estiver conectado à vitrine |
 | Oferta retirada | Os dados pessoais são apagados na retirada. Fica só um marcador sem dado pessoal, por 180 dias, para a página responder "removida" |
-| Fotos de uma oferta ativa | Enquanto a oferta estiver ativa e a foto estiver no feed |
+| Fotos de uma oferta ativa, mesmo que ela ainda não apareça | Enquanto a oferta estiver ativa e a foto estiver no feed |
 | Fotos de uma oferta retirada, ou que saíram do feed | Deixam de aparecer na hora, e os arquivos são apagados em seguida pela rotina automática. Cópias no navegador de quem já as viu podem durar mais |
 | Histórico de leituras do feed | 30 dias |
 | Auditoria do painel | 365 dias |

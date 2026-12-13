@@ -33,6 +33,10 @@ export const AUDIT_ACTIONS = {
   "site.deleted": "Registro do site removido",
   "terms.draft_saved": "Rascunho do termo de adesão salvo",
   "terms.published": "Termo de adesão publicado",
+  "city.released": "Município liberado",
+  "city.closed": "Município fechado",
+  "publication.mode_changed": "Modo de publicação alterado",
+  "publication.threshold_changed": "Limite de referência alterado",
 } as const;
 export type AuditAction = keyof typeof AUDIT_ACTIONS;
 

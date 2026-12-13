@@ -2,8 +2,9 @@ import type { Role } from "../db/schema.js";
 
 /**
  * Mapa de papéis e permissões do painel (ADR-002, item 3, com as permissões `sites:*`
- * revistas pelo ADR-008, item 8, e `terms:manage`, do ADR-012). É o único lugar onde o mapa existe: papel ou
- * permissão nova é mudança revisada em PR, com ADR.
+ * revistas pelo ADR-008, item 8, `terms:manage`, do ADR-012, e `cities:manage`, do ADR-013).
+ * É o único lugar onde o mapa existe: papel ou permissão nova é mudança revisada em PR, com
+ * ADR.
  */
 
 export const PERMISSIONS = [
@@ -16,6 +17,7 @@ export const PERMISSIONS = [
   "accounts:manage",
   "audit:read",
   "terms:manage",
+  "cities:manage",
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -25,6 +27,7 @@ const OPERATOR: readonly Permission[] = [
   "sites:suspend",
   "sites:read_now",
   "sites:end",
+  "cities:manage",
 ];
 
 export const ROLE_PERMISSIONS: Readonly<Record<Role, ReadonlySet<Permission>>> = {

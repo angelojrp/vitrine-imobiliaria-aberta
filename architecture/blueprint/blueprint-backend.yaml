@@ -16,6 +16,7 @@ decisions:
   - ../../docs/adr/adr-010-sites-locais-por-http.md
   - ../../docs/adr/adr-011-copia-local-das-fotos.md
   - ../../docs/adr/adr-012-termo-de-adesao-no-painel.md
+  - ../../docs/adr/adr-013-publicacao-por-municipio.md
 
 description: >
   Escopo backend: código em src/ dos três processos (web, worker e cli),
@@ -59,8 +60,9 @@ project_structure:
     - "src/auth/ — (#4) password.ts (scrypt), totp.ts (RFC 6238 e base32), qr.ts (QR em SVG), sessions.ts, throttle.ts (espera por conta), login.ts (entrada em duas etapas) e accounts.ts (contas, ativação, bloqueio, papel e redefinição)"
     - "src/authz/ — (#4) permissions.ts (mapa de papéis e permissões) e guard.ts (hook da raiz que nega por padrão, Origin e CSRF, e a lista de rotas do painel para o teste)"
     - "src/terms/ — termo de adesão (ADR-012, #82): store.ts (rascunho, publicação, versões e CurrentTerms, o termo em vigor), markdown.ts (Markdown restrito para HTML escapado e campos por preencher) e model.ts (o modelo de docs/modelos/ como ponto de partida)"
+    - "src/cities/ — publication.ts (#131, ADR-013): modo de publicação, municípios liberados e limite de referência, com trava, auditoria e revisão na mesma transação"
     - "src/audit/ — (#4) log.ts: gravação na transação da ação, consulta paginada e limpeza"
-    - "src/offers/ — page.ts (#7): busca da oferta pelo id curto do slug (faixa do uuid) e o veredito found, gone, hidden ou missing; store.ts (#44, #75): gravação e confirmação das ofertas de uma resposta do feed (storeOffers), fim da passada com a retirada por marcação (finishPass), marcadores e retirada de todas as ofertas; slug.ts (#44): slug e id curto; visibility.ts (#44, #5, #6): regra de visibilidade (oferta ativa, conexão approved, site não parado, disponibilidade confirmada há pouco e fotos prontas, #119)"
+    - "src/offers/ — page.ts (#7): busca da oferta pelo id curto do slug (faixa do uuid) e o veredito found, gone, hidden ou missing; store.ts (#44, #75): gravação e confirmação das ofertas de uma resposta do feed (storeOffers), fim da passada com a retirada por marcação (finishPass), marcadores e retirada de todas as ofertas; slug.ts (#44): slug e id curto; visibility.ts (#44, #5, #6): regra de visibilidade (oferta ativa, conexão approved, site não parado, disponibilidade confirmada há pouco, fotos prontas, #119, e município publicado, #131); cache.ts (#131): OfferCache, as listas em memória do web, com validade curta e conferência da revisão da publicação"
     - "src/search/ — params.ts (#6): parâmetros da URL validados por TypeBox, cursor opaco e montagem da query string; query.ts (#6): consulta (filtros, texto, ordenação e keyset nos dois sentidos), sugestões por trigramas, lista de municípios e existência por município e tipo"
     - "src/routes/public/search.ts — GET /busca e GET /<uf>/<municipio>[/<tipo>] (#6)"
     - "src/seo/ — head.ts (#8): bloco de metadados do <head> (description, canônica, robots, Open Graph e JSON-LD escapado); sitemap.ts: consulta das páginas por município e tipo, cache em memória e índice acima de 50 mil URLs; robots.ts. As rotas /robots.txt, /sitemap.xml e /sitemap-N.xml ficam em src/routes/public/seo.ts"
@@ -82,7 +84,7 @@ project_structure:
 
 config:
   status: planned # #3 lê DATABASE_URL, PUBLIC_URL, PORT, LOG_LEVEL, THEME_DIR e SEARCH_TEXT_ENABLED; a #33, FEED_KEYS(_FILE), FEED_KEY_ACTIVE, FEED_ALLOW_PRIVATE, CONNECTION_APPROVAL, MARKETPLACE_* e TRUST_PROXY; a #4, AUTH_MODE (só local) e AUDIT_RETENTION_DAYS; a #44, FEED_TIMEOUT, FEED_MAX_RESPONSE_BYTES e FEED_MAX_OFFER_BYTES; a #5, FEED_READ_INTERVAL, FEED_CONCURRENCY, SITE_STALE_AFTER, SITE_STALE_RETIRE_AFTER, TOMBSTONE_RETENTION_DAYS e READ_LOG_RETENTION_DAYS; a #6, AVAILABILITY_MAX_AGE; a #8, ROBOTS_DISALLOW_ALL; a #118, MEDIA_DIR, PHOTOS_MAX_PER_OFFER e PHOTOS_MAX_BYTES; as demais entram com cada issue
-  source: "Só variáveis de ambiente, validadas por um schema TypeBox em src/config.ts, e o THEME_DIR. Nada de configuração no banco: o painel gerencia só sites, contas e o termo de adesão, que é conteúdo com histórico, não configuração (ADR-012)."
+  source: "Só variáveis de ambiente, validadas por um schema TypeBox em src/config.ts, e o THEME_DIR. Nada de configuração no banco: o painel gerencia só sites, contas, o termo de adesão, que é conteúdo com histórico (ADR-012), e a publicação por município, que é moderação com auditoria (ADR-013)."
   variables:
     DATABASE_URL: "obrigatória"
     PUBLIC_URL: "obrigatória; só a origem, com https:// (http:// só para localhost, 127.0.0.1 e .test) (canônicas, Origin do CSRF, links de ativação)"
@@ -167,6 +169,14 @@ database:
     adhesion_term_draft:
       purpose: "O rascunho do termo: uma linha só (CHECK id = 1), apagada ao publicar (ADR-012)"
       columns: ["id, body, revision (uuid novo a cada gravação, conferido ao salvar e ao publicar), updated_at, updated_by (FK accounts, set null)"]
+      indexes: []
+    offer_publication:
+      purpose: "Modo de publicação e limite de referência (ADR-013): uma linha só (CHECK id = 1), criada pela migração (drizzle/0015_publicacao_por_municipio.sql, #131). Sem ela, nenhuma oferta aparece. Só src/cities/ escreve"
+      columns: ["id, mode (CHECK all | released; padrão all), threshold_advertisers (de 1 a 1000; padrão 3), threshold_offers (de 1 a 100000; padrão 20), revision (sobe a cada mudança no que é visível), updated_at"]
+      indexes: []
+    released_cities:
+      purpose: "Municípios liberados (ADR-013). Fechar apaga a linha; o histórico é a auditoria"
+      columns: ["city_code (PK, FK municipalities), released_at"]
       indexes: []
     connection_requests:
       purpose: "Pedidos de conexão em aberto, da sessão anônima de /conectar (ADR-008, item 2); expiram em 10 minutos e são limpos pelo worker"
@@ -358,19 +368,34 @@ places:
     - "Nome e UF exibidos vêm da tabela; city do payload só quando não resolvido."
 
 visibility:
-  status: implemented # #44: visibleOfferCondition e visibleOffers em src/offers/visibility.ts, com oferta active e conexão approved (VISIBLE_STATUSES de src/sites/states.ts); a #5, SITE_STALE_AFTER; a #6, AVAILABILITY_MAX_AGE; a #119, photos_ready_at
+  status: implemented # #44: visibleOfferCondition e visibleOffers em src/offers/visibility.ts, com oferta active e conexão approved (VISIBLE_STATUSES de src/sites/states.ts); a #5, SITE_STALE_AFTER; a #6, AVAILABILITY_MAX_AGE; a #119, photos_ready_at; a #131, o município (cityPublishedCondition)
   module: src/offers/
   rule: >-
     Uma oferta é visível nas páginas públicas quando: offers.status = active E
     site_connections.status = approved E
     site_connections.last_success_at > agora - SITE_STALE_AFTER E
     coalesce(availability_checked_at, published_at) > agora - AVAILABILITY_MAX_AGE E
-    offers.photos_ready_at preenchido (ADR-011; photo_copy).
+    offers.photos_ready_at preenchido (ADR-011; photo_copy) E
+    (offer_publication.mode = all OU offers.city_code em released_cities) (ADR-013; city_publication).
   rules:
     - "A regra existe numa única função (ou fragmento SQL) do módulo de ofertas, e toda consulta pública a usa: busca, município, oferta, sitemap e lista de municípios."
     - "visibleOfferCondition e visibleOffers recebem {staleAfterMs, availabilityMaxAgeMs, now} opcionais: a rota passa SITE_STALE_AFTER e AVAILABILITY_MAX_AGE da configuração; sem eles, valem 72 h e 30 dias contra o now() do banco."
     - "Testes cobrem cada condição isolada, inclusive marcador, conexão pending, suspended, rejected e ended, site parado, availabilityCheckedAt null (vale publishedAt) e disponibilidade vencida (test/search.test.ts, com o relógio e com o now() do banco)."
     - "Oferta não visível que ainda está ativa responde 404 na página da oferta; marcador responde 410 (ADR-003)."
+    - "cityPublishedCondition é a parte do município, separada só para o status da conexão contar o que ela esconde. Consulta pública usa visibleOfferCondition."
+
+city_publication:
+  status: implemented # #131: regra, banco, funções de domínio, caches e aviso ao corretor; a tela, as rotas e as contagens por município entram com a #132
+  module: src/cities/
+  rules:
+    - "Modos (ADR-013): all (padrão) mostra qualquer município; released, só os de released_cities. A oferta com city_code nulo não aparece em released. Nada é apagado nem deixa de ser lido, e as fotos continuam copiadas."
+    - "releaseCity, closeCity, changePublicationMode e changePublicationThreshold são o único caminho de escrita. Cada uma trava a linha de offer_publication (FOR UPDATE), grava e audita na mesma transação; repetir o que já vale devolve false, sem gravar nem auditar. Município fora da tabela do IBGE, modo ou limite inválido: PublicationError."
+    - "A lista e o modo são independentes: libera-se em qualquer modo, mudar para released não libera nada sozinho e voltar para all mantém a lista."
+    - "Quem chama confere cities:manage (admin e operator)."
+    - "Liberar, fechar e mudar o modo sobem offer_publication.revision. A lista de municípios, o início e o sitemap (OfferCache, src/offers/cache.ts) leem a revisão antes de usar a lista em memória e antes de montar a nova: a mudança vale na requisição seguinte, em qualquer processo web. Mudar o limite não sobe a revisão."
+    - "O limite de referência só orienta o operador; não libera nem esconde."
+    - "MARKETPLACE_REGION_* só declaram a região no documento do cliente: não escondem ofertas nem limitam a lista."
+    - "Testes em test/publication.test.ts: cada página e contador nos dois modos, os três caches ligados, a mudança durante a montagem da lista, a auditoria, a concorrência e o status da conexão."
 
 retention:
   status: implemented # #4, #5 e #94
@@ -462,7 +487,7 @@ connections:
     - "Gravação numa transação: cria ou atualiza o site_connection da origem (chave cifrada, hash do connection_token, endpoints, aceite do termo, estado inicial e next_read_at = agora para a primeira leitura) e a auditoria system (site.connected ou site.reconnected, sem IP; #4). Reconectar troca chave e connection_token na mesma transação, sobe key_version e mantém as ofertas. Falha depois da emissão (resposta 200 fora do contrato, inclusive a que a biblioteca recusa, ou erro ao gravar): revoga a chave emitida. A reconexão não revoga a chave anterior: a instalação a invalida ao emitir a nova para a mesma origem."
     - "Estado inicial: CONNECTION_APPROVAL=manual (padrão) grava pending; auto grava approved. Reconexão: pending, approved e suspended mantêm o estado; ended volta para pending (ou approved no modo auto); rejected volta sempre para pending."
     - "Estados e efeitos (ADR-008, item 6): pending e suspended são lidos e não exibem; approved exibe; rejected e ended revogam a chave (RFC 7009, pelo safe_fetch, no revocation_endpoint dos metadados do momento), apagam a chave cifrada e retiram as ofertas. Se a revogação falhar, o estado muda e revocation_pending fica ligado até o worker concluir."
-    - "GET /api/conexoes/status (src/connections/status.ts e src/routes/public/connection-status.ts): Bearer connection_token (esquema sem diferença de maiúsculas, token de 43 caracteres base64url; outro formato nem chega ao banco); SHA-256 do token, busca pelo hash e timingSafeEqual; 200 com {status, updated_at, message} no esquema connection-status-v1 e Cache-Control: no-store. updated_at é status_changed_at; message é a do operador ou o texto padrão do estado (src/sites/states.ts). Token ausente, mal formado ou desconhecido responde 401 com WWW-Authenticate: Bearer e {error: invalid_token}, sem distinguir. Só leitura, sem auditoria. Limite: 120 pedidos por IP por minuto (@fastify/rate-limit) e 20 por token por minuto (em memória, pelo hash do token, com teto de entradas; cheio, descarta as janelas vencidas e depois a usada há mais tempo), 429 com Retry-After. Registrada sempre que há conexões, mesmo com /conectar indisponível. Sem action_url."
+    - "GET /api/conexoes/status (src/connections/status.ts e src/routes/public/connection-status.ts): Bearer connection_token (esquema sem diferença de maiúsculas, token de 43 caracteres base64url; outro formato nem chega ao banco); SHA-256 do token, busca pelo hash e timingSafeEqual; 200 com {status, updated_at, message} no esquema connection-status-v1 e Cache-Control: no-store. updated_at é status_changed_at; message é a do operador, inteira, ou o texto padrão do estado (src/sites/states.ts); em approved, o texto padrão diz quantas ofertas ativas não aparecem por estarem em município não liberado ou sem município reconhecido (approvedMessage, ADR-013), sem mudar updated_at. Token ausente, mal formado ou desconhecido responde 401 com WWW-Authenticate: Bearer e {error: invalid_token}, sem distinguir. Só leitura, sem auditoria. Limite: 120 pedidos por IP por minuto (@fastify/rate-limit) e 20 por token por minuto (em memória, pelo hash do token, com teto de entradas; cheio, descarta as janelas vencidas e depois a usada há mais tempo), 429 com Retry-After. Registrada sempre que há conexões, mesmo com /conectar indisponível. Sem action_url."
     - "POST /api/conexoes/avisos (src/connections/change-notice.ts e src/routes/public/connection-notices.ts, ADR-009, item 3): Bearer connection_token conferido como no status (formato, SHA-256, timingSafeEqual, o mesmo 401), antes de ler o corpo. A rota só enfileira, com enqueueNotice, e responde 202 sem corpo e com Cache-Control: no-store; nenhuma chamada a um site acontece nela. Conexão rejected ou ended: 202 e aviso gravado como descartado. eventId repetido no site: 202 e repeats + 1, sem nova busca. Registrada sempre que há conexões."
     - "Corpo do aviso: até 16 KiB (acima, 413), lido como JSON seja qual for o Content-Type, no esquema change-notice-v1 da especificação (cópia em test/fixtures/marketplace-v1/), com os campos desconhecidos ignorados e os formatos uuid e date-time (RFC 3339, anos 0001 a 9999 em UTC) conferidos; offerIds só em offers.changed, de 1 a 100 sem repetição. Fora disso, 400. Os ids vão em minúsculas."
     - "Limites do aviso, em memória: 120 pedidos por IP por minuto (@fastify/rate-limit) e 30 por conexão por minuto (TokenRateLimiter, pelo hash do token, antes do banco); acima deles, 429 com Retry-After, sem gravar nada. O que a rota recusa (400, 401, 413 e 429) vai só para o log, sem o token nem o corpo; o aviso aceito registra site, eventId, tipo, quantidade de ids e desfecho (queued, repeated ou discarded). Avisos não entram na auditoria."
@@ -540,8 +565,8 @@ authorization:
   status: implemented # #4
   module: src/authz/
   roles:
-    operator: ["sites:read", "sites:approve", "sites:suspend", "sites:read_now", "sites:end"]
-    admin: ["sites:read", "sites:approve", "sites:suspend", "sites:read_now", "sites:end", "sites:delete", "accounts:manage", "audit:read", "terms:manage"]
+    operator: ["sites:read", "sites:approve", "sites:suspend", "sites:read_now", "sites:end", "cities:manage"]
+    admin: ["sites:read", "sites:approve", "sites:suspend", "sites:read_now", "sites:end", "sites:delete", "accounts:manage", "audit:read", "terms:manage", "cities:manage"]
   panel_routes: "GET/POST /painel/contas, /painel/contas/:id e ações {bloquear,desbloquear,papel,redefinir}; GET /painel/auditoria; as do termo estão em adhesion_terms"
   rules:
     - "O mapa acima vive num único módulo do código, não no banco (ADR-002)."
@@ -557,7 +582,7 @@ audit:
   status: implemented # #4; as ações de moderação de sites com a #34; o encerramento pelo 401 do feed com a #5
   module: src/audit/
   rules:
-    - "Ações auditadas: entrada, falha de entrada, entrada recusada pela espera, saída, criação, ativação, bloqueio, desbloqueio, mudança de papel e redefinição de contas; conexão e reconexão (#4); aprovação, recusa, suspensão, reativação, encerramento, revogação, revogação sem sucesso, leitura imediata e remoção de sites (#34); encerramento pelo 401 do feed (site.ended_by_feed, #5); rascunho salvo e publicação do termo de adesão (#82), sem o texto, só o tamanho ou a versão. A conexão e a reconexão registram a versão do termo aceita. Os identificadores ficam em AUDIT_ACTIONS (auth.*, account.*, site.*, terms.*), com o rótulo em português."
+    - "Ações auditadas: entrada, falha de entrada, entrada recusada pela espera, saída, criação, ativação, bloqueio, desbloqueio, mudança de papel e redefinição de contas; conexão e reconexão (#4); aprovação, recusa, suspensão, reativação, encerramento, revogação, revogação sem sucesso, leitura imediata e remoção de sites (#34); encerramento pelo 401 do feed (site.ended_by_feed, #5); rascunho salvo e publicação do termo de adesão (#82), sem o texto, só o tamanho ou a versão; município liberado e fechado, modo e limite alterados (#131). A conexão e a reconexão registram a versão do termo aceita. Os identificadores ficam em AUDIT_ACTIONS (auth.*, account.*, site.*, terms.*, city.*, publication.*), com o rótulo em português."
     - "Eventos sem conta (a conexão feita pelo corretor, o 401 do feed, as retentativas de revogação) entram com actor_kind system e sem IP."
     - "Falha de entrada entra com actor_kind anonymous, o IP e, quando a conta existe, o alvo account; details traz só a etapa (password | totp) e o motivo. O usuário digitado não é gravado (pode ser uma senha colada no campo errado)."
     - "A gravação acontece na mesma transação da ação, quando houver."
@@ -580,7 +605,7 @@ search:
     - "Toda consulta parte de visibleOfferCondition; o cartão (OfferCard) é montado de colunas extraídas do payload no banco (título, quartos, área, localização e fotos), nunca do payload inteiro."
     - "SEARCH_TEXT_ENABLED=false: o modelo de visão informa o modo, o campo some e uma URL com q (em /busca e nas páginas por município) responde 301 para a mesma URL sem q."
     - "Indexação (ADR-004): /busca responde sempre com noindex, follow; página por município ou tipo, só com parâmetros na query. A canônica, o Open Graph e o sitemap são da #8."
-    - "Lista de municípios (filtro e início) só com ofertas visíveis, em memória do processo web com validade de 60 s (web.ts); o worker é outro processo e não há canal entre eles, então a lista se renova pelo prazo, não ao fim de cada ciclo de leitura. Nos testes não há cache."
+    - "Lista de municípios (filtro e início) só com ofertas visíveis, em memória do processo web com validade de 60 s (web.ts); o worker é outro processo e não há canal entre eles, então a lista se renova pelo prazo, não ao fim de cada ciclo de leitura. Uma mudança na publicação por município vale antes, na requisição seguinte (city_publication). Nos testes não há cache, salvo onde o teste o liga."
     - "(#61) Total (search.total): countSearchOffers conta com as mesmas condições da página (visibilidade, filtros e texto), sem cursor nem ordenação, em paralelo com a consulta da página. Medido com 50 mil ofertas: cerca de 15 ms sem filtros (varredura das ativas), 1 ms com município, tipo e finalidade (offers_filter_idx) e o mesmo tempo da página com texto."
     - "(#61) Início: tipos com contagem (listVisibleTypes), as ofertas mais recentes (listRecentOffers, na ordem de 'Mais recentes', até theme.json home.recentLimit) e as candidatas ao destaque (listFeaturedCandidates: as 5 mais recentes com foto copiada; o modelo de visão escolhe a primeira que vira cartão), todas a partir de visibleOfferCondition e guardadas em memória por HomeOfferList com a mesma validade da lista de municípios."
     - "A unidade da busca é a oferta: venda e aluguel do mesmo property_id aparecem em cartões separados, cada um com a própria página (ADR-004, item 3)."
@@ -591,7 +616,7 @@ offer_page:
   routes: "GET /imovel/:slug (ADR-004)"
   rules:
     - "Busca pelo id curto do slug; slug diferente do atual responde 301."
-    - "Visível (visibleOfferCondition, calculada na própria consulta de findOfferBySlug com SITE_STALE_AFTER da configuração): 200 com modelo de visão tipado; ativa não visível (conexão pending ou suspended, site parado): 404; marcador: 410 com links para a busca do mesmo município e do mesmo tipo (/busca?municipio=…&tipo=…); inexistente: 404."
+    - "Visível (visibleOfferCondition, calculada na própria consulta de findOfferBySlug com SITE_STALE_AFTER da configuração): 200 com modelo de visão tipado; ativa não visível (conexão pending ou suspended, site parado, município não liberado): 404; marcador: 410 com links para a busca do mesmo município e do mesmo tipo (/busca?municipio=…&tipo=…); inexistente: 404."
     - "Localização nunca mais precisa que location.precision; coordenadas só com precision point."
     - "Contato: whatsappUrl do responsible, ou do advertiser na falta dele, e listingUrl (url da oferta); sem formulário e sem número da vitrine. Nome e CRECI do responsável visíveis."
     - "(#80) Fotos: só as cópias da vitrine (photo_serving), com srcset, sizes, loading=lazy e width e height da versão de 800 px."
@@ -605,7 +630,7 @@ seo:
     - "Oferta: canônica na url do feed; JSON-LD schema.org com o url original."
     - "Município e município + tipo: canônica própria; com outros parâmetros ou a partir da 2ª página, noindex, follow e canônica na 1ª página."
     - "/busca: noindex, follow; não é bloqueada no robots.txt."
-    - "sitemap.xml: início e páginas de município e município + tipo com oferta visível (a regra única de visibilidade); lastmod da oferta mais recente; índice acima de 50 mil URLs (/sitemap-N.xml). O web e o worker são processos separados: o cache em memória expira sozinho (CITY_LIST_CACHE_MS, 60 s no web), então o sitemap reflete cada leitura em até um minuto."
+    - "sitemap.xml: início e páginas de município e município + tipo com oferta visível (a regra única de visibilidade); lastmod da oferta mais recente; índice acima de 50 mil URLs (/sitemap-N.xml). O web e o worker são processos separados: o cache em memória expira sozinho (CITY_LIST_CACHE_MS, 60 s no web), então o sitemap reflete cada leitura em até um minuto, e uma mudança na publicação por município, na requisição seguinte (city_publication)."
     - "404, 410, páginas de retorno do fluxo de conexão e a oferta retirada: noindex, follow e sem canônica."
     - "buildPageView recebe um PageSeo (canonicalUrl, noindex, imageUrl, ogType, jsonLd); sem ele, a canônica é PUBLIC_URL + o caminho da página. Texto de qualquer origem passa por escapeHtml; o JSON-LD escapa <, > e & em unicode."
     - "robots.txt: Sitemap e Disallow: /painel; ROBOTS_DISALLOW_ALL=true bloqueia tudo."
