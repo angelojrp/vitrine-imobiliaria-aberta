@@ -35,6 +35,8 @@ variables:
   services: [web, worker, migrate, db, "caddy (perfil proxy, opcional)"]
   roles: [admin, operator]
   authModes: "local (padrão) | oidc (ADR-007)"
+  agentSearchContract: "contrato da busca para agentes de IA 1.0 da Imobiliária Aberta (v0.12.0), opcional: capacidade agents.search, marca shareWithAgents do feed 2.2 e ferramenta MCP search_offers — ADR-012"
+  agentSearchContractRef: "https://github.com/angelojrp/imobiliaria-aberta/blob/v0.12.0/docs/api/marketplace/agent-search/README.md"
   connectionProtocol: "protocolo de marketplace v1 da Imobiliária Aberta (OAuth 2.0, cliente público) — ADR-008"
   connectionProtocolRef: "https://github.com/angelojrp/imobiliaria-aberta/blob/v0.11.0/docs/api/marketplace/README.md"
   language:
@@ -54,6 +56,7 @@ decisions:
   - ../docs/adr/adr-009-leitura-pelo-feed-v2.md
   - ../docs/adr/adr-010-sites-locais-por-http.md
   - ../docs/adr/adr-011-copia-local-das-fotos.md
+  - ../docs/adr/adr-012-busca-por-agentes-de-ia.md
 
 # ─────────────────────────────────────────────────────────────────────────────
 # DOCUMENTOS DE ESCOPO (fonte da verdade normativa)
@@ -68,8 +71,8 @@ documents:
       chaves, leitura segura do feed, worker e fila, conexão e moderação dos
       sites (protocolo de marketplace v1), autenticação,
       papéis e auditoria, municípios, visibilidade e retenção, busca, página
-      da oferta, SEO, renderização e modelos de visão, segurança HTTP, logs,
-      CLI e testes.
+      da oferta, SEO, busca por agentes de IA (MCP), renderização e modelos de
+      visão, segurança HTTP, logs, CLI e testes.
 
   infra:
     file: blueprint/blueprint-infra.yaml
@@ -105,6 +108,7 @@ components:
   feed_reading:      { issue: 5,  scopes: [backend], sections: [feed_contract, worker_queue, offers_model, places, retention] }
   feed_v2:           { issue: 75, scopes: [backend], sections: [feed_contract, worker_queue, database, connections, sites], note: "ADR-009, épico #73; a busca por ids e a fila de avisos vieram com a #94; a rota do aviso e o painel, com a #95" }
   local_photos:      { issue: 79, scopes: [backend, infra, tema], sections: [photo_storage, photo_copy, photo_serving, photo_check, media_storage, local_photos], note: "ADR-011, épico #77; a #118 trouxe o contrato 2.1, a tabela, o armazenamento e o volume; a #119, a cópia no worker e a visibilidade; a #80, a rota /fotos, o tema 1.5 e a CSP; a #81, a conferência do disco e o espaço no painel" }
+  agent_search:      { issue: 88, scopes: [backend, infra, tema], sections: [agent_search, agent_visibility, connections], note: "ADR-012, épico #84; planned: #133 (variável, capacidade, marca e regra de visibilidade), #134 (avisos ao corretor, painel e modelos) e #88 (servidor MCP)" }
   search:            { issue: 6,  scopes: [backend, tema], sections: [visibility, search] }
   offer_page:        { issue: 7,  scopes: [backend, tema], sections: [offer_page, visibility] }
   seo:               { issue: 8,  scopes: [backend, tema], sections: [seo] }
