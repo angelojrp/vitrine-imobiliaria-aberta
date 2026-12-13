@@ -18,6 +18,8 @@ O Aderente autoriza a Vitrine a ler o feed público do site dele, a copiar vers�
 
 A Vitrine decide quando e em quais municípios exibe ofertas. Enquanto a conexão aguarda aprovação ou está suspensa, ou enquanto o município do imóvel não está aberto na Vitrine, as ofertas, as fotos e os dados de contato podem ser lidos e **ficar guardados sem aparecer**. A adesão não garante a exibição nem um prazo para ela.
 
+O operador da Vitrine pode usar os **dados públicos do anunciante** (nome, endereço do site, CRECI, WhatsApp e e-mail que vêm no feed), o estado da conexão e a quantidade de ofertas por município **em outros sistemas dele**, como relatórios e cadastro de contatos, para administrar a Vitrine e falar com o Aderente. Esse uso não inclui o conteúdo das ofertas nem a entrega dos dados a terceiros para outros fins.
+
 ## 2. Declarações do Aderente
 
 O Aderente declara e se responsabiliza, sob as penas da lei, que:

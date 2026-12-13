@@ -1,0 +1,14 @@
+{% layout "layout" %}
+{% block content %}
+<p><a href="{{ backUrl }}">Chaves da API</a></p>
+<h1>Revogar a chave {{ key.name }}?</h1>
+<div class="notice notice-warning" role="status">
+  <p>O sistema que usa esta chave perde o acesso na hora. Não dá para desfazer: para voltar, crie outra chave.</p>
+  <p>Último uso: {% if key.lastUsed %}{% render "partials/time", value: key.lastUsed %}{% else %}nunca{% endif %}.</p>
+</div>
+<form action="{{ key.revokeUrl }}" method="post" class="inline-form">
+  <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+  <button type="submit" class="danger">Revogar a chave</button>
+  <a href="{{ backUrl }}">Cancelar</a>
+</form>
+{% endblock %}

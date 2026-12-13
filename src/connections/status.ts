@@ -32,12 +32,18 @@ export interface ConnectionStatusDocument {
  */
 const CONNECTION_TOKEN = /^[A-Za-z0-9_-]{43}$/;
 
-/** Extrai o token de `Authorization: Bearer <token>`; null se faltar ou estiver fora do formato. */
-export function bearerToken(header: string | undefined): string | null {
+/**
+ * Extrai o token de `Authorization: Bearer <token>`; null se faltar ou estiver fora do formato
+ * (o do connection_token, se outro não for pedido).
+ */
+export function bearerToken(
+  header: string | undefined,
+  format: RegExp = CONNECTION_TOKEN,
+): string | null {
   if (typeof header !== "string") return null;
   const match = /^Bearer +([^\s]+) *$/i.exec(header);
   const token = match?.[1];
-  return token && CONNECTION_TOKEN.test(token) ? token : null;
+  return token && format.test(token) ? token : null;
 }
 
 /**

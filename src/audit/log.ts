@@ -38,6 +38,8 @@ export const AUDIT_ACTIONS = {
   "city.closed": "Município fechado",
   "publication.mode_changed": "Modo de publicação alterado",
   "publication.threshold_changed": "Limite de referência alterado",
+  "api_key.created": "Chave da API criada",
+  "api_key.revoked": "Chave da API revogada",
 } as const;
 export type AuditAction = keyof typeof AUDIT_ACTIONS;
 

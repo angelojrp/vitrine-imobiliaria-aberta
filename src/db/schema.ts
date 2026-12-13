@@ -707,3 +707,42 @@ export const releasedCities = pgTable("released_cities", {
     .references(() => municipalities.code),
   releasedAt: timestamp("released_at", { withTimezone: true }).notNull(),
 });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// API de leitura (ADR-014; #128)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** O que uma chave da API pode ler. */
+export const API_SCOPES = ["cities:read", "connections:read"] as const;
+export type ApiScope = (typeof API_SCOPES)[number];
+
+/** Tamanho máximo do nome de uma chave da API. */
+export const MAX_API_KEY_NAME = 80;
+
+/**
+ * Chaves da API em vigor. Só o SHA-256 fica no banco: a chave aparece uma vez, na criação.
+ * Revogar apaga a linha; o histórico é a auditoria. Só src/api/keys.ts escreve aqui.
+ */
+export const apiKeys = pgTable(
+  "api_keys",
+  {
+    id: uuid("id").primaryKey(),
+    name: text("name").notNull(),
+    keyHash: text("key_hash").notNull(),
+    scopes: text("scopes").array().$type<ApiScope[]>().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+    createdBy: uuid("created_by").references(() => accounts.id, { onDelete: "set null" }),
+    // Com precisão de um minuto, para a leitura não gravar a cada pedido.
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("api_keys_name_key").on(t.name),
+    uniqueIndex("api_keys_key_hash_key").on(t.keyHash),
+    check("api_keys_name_check", sql`char_length(${t.name}) between 1 and 80`),
+    check("api_keys_key_hash_check", sql`${t.keyHash} ~ '^[0-9a-f]{64}$'`),
+    check(
+      "api_keys_scopes_check",
+      sql`cardinality(${t.scopes}) > 0 and ${t.scopes} <@ array['cities:read', 'connections:read']`,
+    ),
+  ],
+);

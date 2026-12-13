@@ -2,6 +2,7 @@ import formbody from "@fastify/formbody";
 import rateLimit from "@fastify/rate-limit";
 import type { FastifyInstance } from "fastify";
 import { accountRoutes } from "./accounts.js";
+import { apiKeyRoutes } from "./api-keys.js";
 import { auditRoutes } from "./audit.js";
 import { localAuthRoutes, logoutRoutes } from "./auth.js";
 import { cityRoutes } from "./cities.js";
@@ -28,4 +29,5 @@ export async function panelRoutes(app: FastifyInstance, ctx: PanelContext) {
   await app.register(auditRoutes, ctx);
   await app.register(termsRoutes, ctx);
   await app.register(cityRoutes, ctx);
+  await app.register(apiKeyRoutes, ctx);
 }

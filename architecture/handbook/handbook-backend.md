@@ -2,7 +2,7 @@
 
 Guia prático para o código em `src/`, os templates do painel, as migrações e os testes. Fonte normativa: [`../blueprint/blueprint-backend.yaml`](../blueprint/blueprint-backend.yaml). Leia este handbook **antes** de codificar.
 
-> **Status:** o esqueleto (#3) criou os três processos, a configuração, o banco com as migrações iniciais (extensões, municípios do IBGE e batimento do worker), o motor Liquid, a página inicial e o `/healthz`. A #33 trouxe a cifragem (`src/crypto/`), o cliente seguro (`src/net/`) e a conexão dos sites pelo protocolo de marketplace v1 (`src/connections/`). A #4 trouxe o painel no modo `local`: contas, sessões, papéis, auditoria e a limpeza do painel (`src/auth/`, `src/authz/`, `src/audit/`, `src/housekeeping/` e `src/routes/panel/`). A #34 trouxe o status da conexão e a moderação dos sites no painel (`src/sites/`). A #44 trouxe a tabela de ofertas, o contrato do feed (`src/feed/`), a gravação, os marcadores e a visibilidade (`src/offers/`), a resolução do município e o comando `read-site`. A #5 trouxe a fila de leitura no worker (`src/queue/`), o `401`, o `429`, a espera crescente, o histórico `site_reads`, o site parado e a limpeza das ofertas. A #75 trocou o feed v1 pelo **v2**: a leitura completa por páginas (a *passada*), com retirada por marcação. A #94 trouxe a busca por ids e a fila de avisos de mudança (`change_notices`), e a #95, a rota que os recebe e os avisos no painel. A #82 trouxe o termo de adesão editado no painel (`src/terms/`). A #131 trouxe a publicação por município (`src/cities/`), ainda sem tela. A #32 trouxe a entrada no painel pelo provedor de identidade (`src/auth/oidc-*.ts` e `src/routes/panel/oidc.ts`). As seções marcadas como *planned* descrevem as regras decididas; as issues seguintes preenchem os detalhes reais e mudam o status. O layout de `src/` está em `project_structure` do [blueprint de backend](../blueprint/blueprint-backend.yaml), e os comandos no [guia de desenvolvimento](../../docs/desenvolvimento.md).
+> **Status:** o esqueleto (#3) criou os três processos, a configuração, o banco com as migrações iniciais (extensões, municípios do IBGE e batimento do worker), o motor Liquid, a página inicial e o `/healthz`. A #33 trouxe a cifragem (`src/crypto/`), o cliente seguro (`src/net/`) e a conexão dos sites pelo protocolo de marketplace v1 (`src/connections/`). A #4 trouxe o painel no modo `local`: contas, sessões, papéis, auditoria e a limpeza do painel (`src/auth/`, `src/authz/`, `src/audit/`, `src/housekeeping/` e `src/routes/panel/`). A #34 trouxe o status da conexão e a moderação dos sites no painel (`src/sites/`). A #44 trouxe a tabela de ofertas, o contrato do feed (`src/feed/`), a gravação, os marcadores e a visibilidade (`src/offers/`), a resolução do município e o comando `read-site`. A #5 trouxe a fila de leitura no worker (`src/queue/`), o `401`, o `429`, a espera crescente, o histórico `site_reads`, o site parado e a limpeza das ofertas. A #75 trocou o feed v1 pelo **v2**: a leitura completa por páginas (a *passada*), com retirada por marcação. A #94 trouxe a busca por ids e a fila de avisos de mudança (`change_notices`), e a #95, a rota que os recebe e os avisos no painel. A #82 trouxe o termo de adesão editado no painel (`src/terms/`). A #131 trouxe a publicação por município (`src/cities/`), ainda sem tela. A #32 trouxe a entrada no painel pelo provedor de identidade (`src/auth/oidc-*.ts` e `src/routes/panel/oidc.ts`). A #128 trouxe a API de leitura e as chaves dela (`src/api/` e `src/routes/api/`). As seções marcadas como *planned* descrevem as regras decididas; as issues seguintes preenchem os detalhes reais e mudam o status. O layout de `src/` está em `project_structure` do [blueprint de backend](../blueprint/blueprint-backend.yaml), e os comandos no [guia de desenvolvimento](../../docs/desenvolvimento.md).
 
 ---
 
@@ -346,7 +346,7 @@ O operador escolhe entre mostrar as ofertas de todos os municípios (`all`, o pa
 | Onde | O que faz |
 | --- | --- |
 | `src/cities/publication.ts` | `loadPublication`, `releaseCity`, `closeCity`, `changePublicationMode` e `changePublicationThreshold` |
-| `src/cities/counts.ts` | `countByCity`, a contagem por município (painel e, na #128, a API), e `thresholdLevel`, a comparação com o limite |
+| `src/cities/counts.ts` | `countByCity`, a contagem por município (painel e [API de leitura](#api-de-leitura-128)), `countBySite`, a mesma contagem aberta por site, e `thresholdLevel`, a comparação com o limite |
 | `src/routes/panel/cities.ts` | Tela `/painel/municipios`, com as confirmações, só com `cities:manage` |
 | `src/views/panel-cities.ts` | Modelos de visão da tela e das confirmações |
 | `src/offers/visibility.ts` | `cityPublishedCondition`, a parte do município na regra de visibilidade, e `offerReadyCondition`, o resto dela |
@@ -358,7 +358,7 @@ O operador escolhe entre mostrar as ofertas de todos os municípios (`all`, o pa
 - O destaque usa `ready`: "atingiu o limite" pede os dois números; "perto do limite", pelo menos 75% dos dois, arredondado para baixo. Sempre com texto, nunca só com cor.
 - Liberar, fechar e mudar o modo têm uma página de confirmação (`GET`) antes do `POST`. O limite é salvo direto.
 
-**Faça:** confira `cities:manage` em quem chama; guarde em memória uma lista de ofertas só com `OfferCache`; conte ofertas por município só com `countByCity`.
+**Faça:** confira `cities:manage` em quem chama; guarde em memória uma lista de ofertas só com `OfferCache`; conte ofertas por município só com `countByCity` ou `countBySite`.
 **Não faça:** escrever em `offer_publication` ou `released_cities` fora de `src/cities/`, porque a revisão não sobe e as listas ficam velhas; tratar `MARKETPLACE_REGION_*` como filtro.
 
 ---
@@ -440,12 +440,12 @@ Quem decide é o hook da raiz (`src/authz/guard.ts`): ele vale para **toda** rot
 - **Datas do painel:** a tela mostra o tempo relativo (`timeView`, `partials/time.liquid`) com a data completa no horário de Brasília em `title` e o UTC em `datetime`. A **auditoria** e os detalhes continuam em UTC (`formatDate`). Selo de estado sempre com texto (`.badge-<estado>`), faixa âmbar (`.notice-warning`) para pendência de configuração.
 - **CSS do painel:** sem estilo inline e sem JavaScript (a CSP bloqueia). Cor nova entra como token em `:root`, e o `test/panel-layout.test.ts` confere os pares de contraste (4,5:1 no texto, 3:1 no foco e nas bordas dos controles).
 
-### Matriz ([ADR-002](../../docs/adr/adr-002-autenticacao-e-papeis-do-painel.md), permissões `sites:*` revistas pelo [ADR-008](../../docs/adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md), `terms:manage`, do [ADR-012](../../docs/adr/adr-012-termo-de-adesao-no-painel.md), e `cities:manage`, do [ADR-013](../../docs/adr/adr-013-publicacao-por-municipio.md))
+### Matriz ([ADR-002](../../docs/adr/adr-002-autenticacao-e-papeis-do-painel.md), permissões `sites:*` revistas pelo [ADR-008](../../docs/adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md), `terms:manage`, do [ADR-012](../../docs/adr/adr-012-termo-de-adesao-no-painel.md), `cities:manage`, do [ADR-013](../../docs/adr/adr-013-publicacao-por-municipio.md), e `api_keys:manage`, do [ADR-014](../../docs/adr/adr-014-api-de-leitura.md))
 
 | Permissão | `operator` | `admin` |
 | --- | --- | --- |
 | `sites:read`, `sites:approve`, `sites:suspend`, `sites:read_now`, `sites:end`, `cities:manage` | ✓ | ✓ |
-| `sites:delete`, `accounts:manage`, `audit:read`, `terms:manage` | | ✓ |
+| `sites:delete`, `accounts:manage`, `audit:read`, `terms:manage`, `api_keys:manage` | | ✓ |
 
 **Faça:** leia o papel do banco a cada requisição (vem junto com a sessão); esconda na tela o que o papel não pode fazer, mas confira sempre no servidor.
 **Não faça:** guardar o papel no cookie; criar papel ou permissão sem ADR; permitir bloquear ou rebaixar o último admin ativo.
@@ -472,6 +472,28 @@ Onde mexer:
 
 **Faça:** guarde `state`, `nonce` e o verificador PKCE no cookie HMAC `SameSite=Lax`; termine o retorno com uma página que navega para `/painel` (um `302` perde o cookie `SameSite=Strict`); trate a falta de papel no claim como recusa auditada.
 **Não faça:** casar conta por e-mail; carregar script do IdP na página; aceitar um cabeçalho de proxy como identidade; deixar a rota de senha ativa no modo `oidc`; usar o nome de usuário do provedor para achar uma conta.
+
+### API de leitura *(#128)*
+
+Deixa os outros sistemas do operador lerem os números por município e os sites conectados. O porquê está no [ADR-014](../../docs/adr/adr-014-api-de-leitura.md), as regras normativas, em `read_api` do [blueprint de backend](../blueprint/blueprint-backend.yaml), e o contrato, no [OpenAPI](../../docs/api/leitura-v1.openapi.json).
+
+| Onde | O que faz |
+| --- | --- |
+| `src/api/keys.ts` | Cria, revoga, lista e confere as chaves |
+| `src/authz/api-guard.ts` | Hook da API: chave, limite por chave e escopo, antes dos dados |
+| `src/api/cities.ts`, `src/api/connections.ts` | Os documentos, campo a campo |
+| `src/api/page.ts` | `limit`, cursor e a versão do contrato |
+| `src/routes/api/index.ts` | As rotas e o limite por IP |
+| `src/routes/panel/api-keys.ts` | Tela `/painel/chaves-da-api`, só com `api_keys:manage` |
+
+Para acrescentar um campo:
+
+1. Confira se ele não está na lista do que nunca sai (ADR-014, item 6).
+2. Acrescente-o ao OpenAPI, com exemplo fictício, e suba o MINOR em `API_VERSION` e em `info.version`.
+3. Acrescente-o ao documento em `src/api/`. O teste do contrato reprova o campo que só existir num dos lados.
+
+**Faça:** declare `config: { apiScope }` em toda rota nova; escolha as colunas uma a uma no `select`.
+**Não faça:** espalhar (`...row`) uma linha do banco ou o `advertiser` na resposta; aceitar a chave na URL; guardar a chave em memória para poupar a consulta, porque a revogada continuaria valendo; entregar conteúdo de oferta.
 
 ---
 
@@ -548,6 +570,12 @@ Use este checklist em todo PR que toque **autenticação, painel, chaves do feed
 - [ ] A entrada e a ativação respeitam o limite por IP e a espera por conta, com mensagem de erro única.
 - [ ] A mudança de senha, de papel ou de acesso encerra as sessões da conta.
 - [ ] Modo `oidc`: `state`, `nonce`, PKCE, emissor e público validados; conta por emissor + `sub`; `sub` sem vínculo e claim sem papel são recusados; nenhum token nem segredo do cliente no log.
+
+**API de leitura ([ADR-014](../../docs/adr/adr-014-api-de-leitura.md))**
+
+- [ ] A rota declara `apiScope`, e há teste de `401`, `403` e chave revogada.
+- [ ] A chave só é conferida pelo hash, não aparece em log, auditoria nem tela além da que a criou (há teste).
+- [ ] Nenhum campo da lista "nunca sai" aparece na resposta, e a resposta passa no OpenAPI com os objetos fechados (há teste).
 
 **Dados pessoais ([ADR-003](../../docs/adr/adr-003-retencao-dos-dados-das-ofertas-e-dos-sites.md))**
 

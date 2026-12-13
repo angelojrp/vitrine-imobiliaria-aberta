@@ -56,6 +56,7 @@ decisions:
   - ../docs/adr/adr-011-copia-local-das-fotos.md
   - ../docs/adr/adr-012-termo-de-adesao-no-painel.md
   - ../docs/adr/adr-013-publicacao-por-municipio.md
+  - ../docs/adr/adr-014-api-de-leitura.md
 
 # ─────────────────────────────────────────────────────────────────────────────
 # DOCUMENTOS DE ESCOPO (fonte da verdade normativa)
@@ -110,6 +111,7 @@ components:
   adhesion_terms:    { issue: 82, scopes: [backend, tema], sections: [adhesion_terms, connections, authorization], note: "ADR-012, épico #28" }
   city_publication:  { issue: 131, scopes: [backend], sections: [city_publication, visibility, authorization, audit], note: "ADR-013, épico #28" }
   city_publication_panel: { issue: 132, scopes: [backend], sections: [city_publication, authorization, audit], note: "tela do painel, contagens e limite" }
+  read_api:          { issue: 128, scopes: [backend], sections: [read_api, authorization, audit], note: "ADR-014, épico #28; contrato em docs/api/" }
   search:            { issue: 6,  scopes: [backend, tema], sections: [visibility, search] }
   offer_page:        { issue: 7,  scopes: [backend, tema], sections: [offer_page, visibility] }
   seo:               { issue: 8,  scopes: [backend, tema], sections: [seo] }

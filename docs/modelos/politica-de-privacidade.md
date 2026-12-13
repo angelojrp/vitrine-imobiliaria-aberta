@@ -44,6 +44,7 @@ Uma foto pode mostrar pessoas ou outros dados pessoais. Quem escolhe e publica a
 | Manter a segurança, prevenir abuso e corrigir falhas, com os registros de acesso | Legítimo interesse (inciso IX) |
 | Cumprir obrigações legais, como guardar registros de acesso quando a lei exigir | Obrigação legal (inciso II) |
 | Controlar o acesso ao painel e auditar as ações | Legítimo interesse (inciso IX) |
+| Usar o nome, o endereço do site, o CRECI, o WhatsApp e o e-mail do anunciante em outros sistemas do operador, para administrar a vitrine e falar com ele | Legítimo interesse (inciso IX) e execução de contrato (inciso V) [apague esta linha se você não usa a API de leitura] |
 
 Não usamos os dados para publicidade, perfilamento nem venda.
 
@@ -67,6 +68,7 @@ Dados apagados do banco podem permanecer nos backups até eles expirarem. [Se o 
 
 - **Visitantes**: veem os contatos do corretor e as fotos publicados na oferta.
 - **Prestadores de infraestrutura** que hospedam a vitrine, na medida necessária para o serviço funcionar.
+- **Outros sistemas do próprio operador**: recebem os dados públicos do anunciante, o estado da conexão e as contagens de ofertas, sem o conteúdo das ofertas e sem dados de visitantes. [Apague este item se você não usa a API de leitura. Se usa, diga quais são os sistemas e por quanto tempo eles guardam os dados.]
 - **Autoridades**, quando houver ordem legal.
 
 Não vendemos nem cedemos dados a terceiros para outros fins. [Se houver transferência internacional, por exemplo servidor fora do Brasil, informe aqui o país e a garantia adotada.]

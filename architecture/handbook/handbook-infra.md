@@ -217,7 +217,7 @@ Na primeira publicação, torne este pacote **público** também e confira, sem 
 Use este checklist em todo PR que toque a imagem, o Compose, o CI, a publicação ou o guia de operação.
 
 - [ ] Nenhum segredo no repositório, na imagem ou no log do CI. O `.env.example` só tem valores fictícios.
-- [ ] Nenhum arquivo de produção usa `CONNECTION_APPROVAL=auto` sem aviso no guia, e `/conectar`, `/api/conexoes/status` e `/api/conexoes/avisos` têm limite de pedidos no proxy ou na aplicação.
+- [ ] Nenhum arquivo de produção usa `CONNECTION_APPROVAL=auto` sem aviso no guia, e `/conectar`, `/api/conexoes/status`, `/api/conexoes/avisos` e `/api/v1` têm limite de pedidos no proxy ou na aplicação.
 - [ ] O segredo do cliente OIDC é lido por arquivo (`OIDC_CLIENT_SECRET_FILE`) nos exemplos de produção.
 - [ ] A imagem roda como usuário sem privilégios e só com dependências de execução.
 - [ ] A porta do banco não é publicada. A do `web` é publicada só em `127.0.0.1` sem o perfil `proxy`.

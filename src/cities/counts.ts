@@ -1,4 +1,15 @@
-import { asc, count, countDistinct, eq, inArray, isNotNull, or, type SQL, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  countDistinct,
+  eq,
+  inArray,
+  isNotNull,
+  or,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import { municipalities, offers, releasedCities, siteConnections } from "../db/schema.js";
 import {
@@ -131,6 +142,44 @@ export async function countByCity(db: Db, rule: VisibilityRule = {}): Promise<Pu
     },
     { isolationLevel: "repeatable read", accessMode: "read only" },
   );
+}
+
+/** Ofertas guardadas de um site num município e, delas, as que aparecem agora. */
+export interface SiteCityCount {
+  siteId: string;
+  /** null: as ofertas sem município resolvido (ADR-005). */
+  city: { code: number; name: string; state: string } | null;
+  stored: number;
+  visible: number;
+}
+
+/**
+ * A mesma contagem, aberta por site, para a API de leitura (ADR-014): somados, os sites de um
+ * município dão o `stored.offers` e o `visible.offers` de `countByCity`.
+ */
+export async function countBySite(
+  db: Pick<Db, "select">,
+  siteIds: readonly string[],
+  rule: VisibilityRule = {},
+): Promise<SiteCityCount[]> {
+  if (siteIds.length === 0) return [];
+  return db
+    .select({
+      siteId: offers.siteId,
+      city: {
+        code: municipalities.code,
+        name: municipalities.name,
+        state: municipalities.state,
+      },
+      stored: count(),
+      visible: offersWhere(visibleOfferCondition(rule)),
+    })
+    .from(offers)
+    .innerJoin(siteConnections, eq(siteConnections.id, offers.siteId))
+    .leftJoin(municipalities, eq(municipalities.code, offers.cityCode))
+    .where(and(eq(offers.status, "active"), inArray(offers.siteId, [...siteIds])))
+    .groupBy(offers.siteId, municipalities.code)
+    .orderBy(asc(municipalities.code));
 }
 
 /** Situação do município diante do limite de referência. */
