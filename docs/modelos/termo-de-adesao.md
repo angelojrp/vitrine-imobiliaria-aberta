@@ -16,6 +16,10 @@
 
 O Aderente autoriza a Vitrine a ler o feed público do site dele, a copiar versões reduzidas das fotos e a exibir, em [NOME DA VITRINE], as ofertas, as fotos e os dados de contato que o feed traz, para que visitantes encontrem os imóveis e falem com o Aderente. A leitura usa uma chave de acesso que o site do Aderente emite quando ele autoriza a conexão.
 
+[Opcional: mantenha o parágrafo abaixo só se a vitrine ligar a busca por agentes de IA (`AGENT_SEARCH_ENABLED=true`). Sem ela, apague o parágrafo. Apague esta nota.]
+
+As ofertas que o Aderente liberar no próprio site para agentes de inteligência artificial, com o nome e o CRECI do anunciante, podem ser entregues a agentes de IA, como o ChatGPT, que podem estar fora do Brasil. O Aderente escolhe no site dele quais ofertas libera e pode mudar a escolha a qualquer momento. A mudança vale na Vitrine depois do aviso de mudança ou da leitura seguinte.
+
 ## 2. Declarações do Aderente
 
 O Aderente declara e se responsabiliza, sob as penas da lei, que:

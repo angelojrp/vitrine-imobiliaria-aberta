@@ -81,6 +81,25 @@ export function agentOfferCondition(rule: VisibilityRule = {}): SQL {
   ) as SQL;
 }
 
+/**
+ * Quantas ofertas de cada site podem ir a agentes agora, pela regra inteira (o painel diz quem
+ * está na busca). Site sem nenhuma não aparece no mapa.
+ */
+export async function countAgentOffersBySite(
+  db: Db,
+  siteIds: string[],
+  rule: VisibilityRule = {},
+): Promise<Map<string, number>> {
+  if (siteIds.length === 0) return new Map();
+  const rows = await db
+    .select({ siteId: offers.siteId, total: count() })
+    .from(offers)
+    .innerJoin(siteConnections, eq(siteConnections.id, offers.siteId))
+    .where(and(inArray(offers.siteId, siteIds), agentOfferCondition(rule)))
+    .groupBy(offers.siteId);
+  return new Map(rows.map((row) => [row.siteId, row.total]));
+}
+
 /** Ofertas visíveis, com a conexão junto, para as consultas públicas acrescentarem filtros. */
 export function visibleOffers(db: Db, extra?: SQL, rule: VisibilityRule = {}) {
   return db

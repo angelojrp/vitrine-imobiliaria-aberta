@@ -373,6 +373,7 @@ describe("catálogo de modelos de visão (blueprint de tema)", () => {
       site: "https://imobiliaria.test",
       confirmHost: "imobiliaria.test",
       terms: { url: "/termo-de-adesao", version: "1" },
+      agentSearch: true,
       error: { title: "t", message: "m", hint: null },
     });
     const redirect = buildRedirectView(context, { url: "https://imobiliaria.test/a", host: "h" });
@@ -738,6 +739,7 @@ describe("páginas de conexão e páginas legais", () => {
         site: null,
         confirmHost: null,
         terms: null,
+        agentSearch: false,
         error: { title: "Conexão indisponível", message: "<b>indisponível</b>", hint: null },
       }),
     );

@@ -379,11 +379,11 @@ Num teste que só precisa da oferta no ar, chame `markPhotosCopied` (`test/helpe
 
 **Não faça:** `OFFSET`; uma consulta pública que não parta de `visibleOfferCondition`; interpolar texto do visitante em SQL (use parâmetros); aceitar na URL um valor que o schema não validou.
 
-### Busca por agentes de IA *(marca, capacidade e regra: #133; planned: #134 e #88)*
+### Busca por agentes de IA *(marca, capacidade e regra: #133; avisos e painel: #134; planned: #88)*
 
 A vitrine responde a agentes de IA em `POST /mcp`, com a ferramenta `search_offers` ([ADR-012](../../docs/adr/adr-012-busca-por-agentes-de-ia.md)). O formato do pedido e da resposta é o do [contrato da busca](https://github.com/angelojrp/imobiliaria-aberta/blob/v0.12.0/docs/api/marketplace/agent-search/README.md) da Imobiliária Aberta: leia-o antes de codificar. As regras da vitrine estão em `agent_search` e `agent_visibility` do [blueprint](../blueprint/blueprint-backend.yaml).
 
-1. **Ligar:** `AGENT_SEARCH_ENABLED=true` declara `agents.search` no documento do cliente e abre a rota *(planned: #88)*. Desligada, o padrão, o documento não muda e a rota nem é registrada. Sem a política e o termo no tema, ligar não tem efeito, e o log diz o que falta.
+1. **Ligar:** `AGENT_SEARCH_ENABLED=true` declara `agents.search` no documento do cliente e abre a rota *(planned: #88)*. Desligada, o padrão, o documento, `/conectar`, o status e o painel não mudam, e a rota nem é registrada. Sem a política e o termo no tema, ligar não tem efeito, e o log diz o que falta.
 2. **Selecionar:** toda consulta parte de `agentOfferCondition` (`src/offers/visibility.ts`), a regra única, construída sobre `visibleOfferCondition` e com os mesmos parâmetros, sobre `offers` junto com `site_connections`:
 
 ```text
@@ -399,6 +399,16 @@ AND o site é https e a url do anúncio está na origem dele (www. conta como ou
 
 **Faça:** reaproveite os limites em memória que já existem (`@fastify/rate-limit` e a janela de `src/connections/status.ts`); responda `429` com erro JSON-RPC.
 **Não faça:** chamar um site para responder a uma pergunta; guardar resultado em cache; registrar os filtros ou o `_meta`; procurar a localidade no título ou em `search_vector`; dizer na `message` qual site falta ou que há ofertas escondidas; acrescentar um campo que o contrato não tem.
+
+**O que corretor e operador veem** *(#134)*, só com a busca ligada e disponível:
+
+| Onde | O quê |
+| --- | --- |
+| `GET /api/conexoes/status` | Sem mensagem do operador, a conexão `approved` ou `pending` com `agents_authorized = false` recebe a orientação: autorizar de novo e, se continuar, atualizar para a 0.12.0 (`AGENT_AUTHORIZATION_HINT`, `src/sites/states.ts`) |
+| `/conectar` | Aviso de que as ofertas liberadas podem aparecer em agentes de IA (`connect.agentSearch`, API do tema 1.9) |
+| Painel, lista e detalhe do site | "Na busca" quando ao menos uma oferta passa na regra única (`countAgentOffersBySite`); senão, o motivo (`agentSearchView`) |
+
+**Não faça:** decidir "está na busca" pelo estado do site; a contagem vem da regra única.
 
 ### Modelos de visão
 

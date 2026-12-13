@@ -69,6 +69,14 @@ Dados apagados do banco podem permanecer nos backups até eles expirarem. [Se o 
 
 Não vendemos nem cedemos dados a terceiros para outros fins. [Se houver transferência internacional, por exemplo servidor fora do Brasil, informe aqui o país e a garantia adotada.]
 
+### Busca por agentes de inteligência artificial
+
+[Opcional: mantenha esta seção só se a vitrine ligar a busca por agentes de IA (`AGENT_SEARCH_ENABLED=true`). Sem ela, apague a seção inteira. Apague esta nota.]
+
+- **Ofertas entregues a agentes.** As ofertas que o corretor libera, com o nome e o CRECI do anunciante, podem ser entregues a agentes de IA, como o ChatGPT, que podem estar fora do Brasil. O corretor escolhe, no site dele, quais ofertas libera. A base legal é a mesma da exibição na vitrine (legítimo interesse e execução de contrato).
+- **O que a vitrine recebe.** Só os filtros da busca, como localidade, tipo e preço, e não a conversa da pessoa com o agente. A vitrine **não guarda** esses filtros.
+- **A conversa.** Ela é tratada pelo serviço do assistente, conforme a política de privacidade dele.
+
 ## 6. Seus direitos
 
 Nos termos do art. 18 da LGPD, você pode pedir: confirmação de que tratamos seus dados; acesso; correção; anonimização, bloqueio ou eliminação de dados desnecessários ou tratados em desacordo com a lei; portabilidade; informação sobre compartilhamento; e revogação do consentimento, quando ele for a base. Você também pode se opor a um tratamento baseado em legítimo interesse.

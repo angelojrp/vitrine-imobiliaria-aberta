@@ -38,6 +38,8 @@ export async function sitesApp(
     availabilityMaxAgeMs?: number;
     /** MEDIA_DIR e PHOTOS_MAX_BYTES do painel e de /fotos (padrão: sem o aviso e sem a rota). */
     photos?: { dir: string; maxBytes: number };
+    /** AGENT_SEARCH_ENABLED (padrão: ausente, como desligada). */
+    agentSearch?: boolean;
   } = {},
 ): Promise<SitesTestContext> {
   const agent = new MockAgent();
@@ -64,6 +66,7 @@ export async function sitesApp(
       themeDir: null,
       searchTextEnabled: options.searchText ?? true,
       publicUrlIsHttps: true,
+      ...(options.agentSearch !== undefined ? { agentSearchEnabled: options.agentSearch } : {}),
     },
     checkDatabase: async () => true,
     theme: themeWithLegal(),

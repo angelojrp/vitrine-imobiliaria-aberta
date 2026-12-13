@@ -28,6 +28,8 @@ export interface PanelContext {
   availabilityMaxAgeMs: number;
   /** Pasta e limite das fotos, para o aviso de espaço (ADR-011); null o desliga. */
   photos: Pick<PhotosConfig, "dir" | "maxBytes"> | null;
+  /** Busca por agentes ligada e disponível: as telas de sites dizem quem está nela. */
+  agentSearch: boolean;
   /** Revogação na instalação ao recusar ou encerrar; null deixa para o worker. */
   revocation: RevocationDependencies | null;
 }

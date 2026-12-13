@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { constantTimeEqual, sha256Hex } from "../crypto/keyring.js";
 import type { Db } from "../db/client.js";
 import { type ConnectionStatus, siteConnections } from "../db/schema.js";
-import { DEFAULT_STATUS_MESSAGES } from "../sites/states.js";
+import { AGENT_AUTHORIZATION_HINT, DEFAULT_STATUS_MESSAGES } from "../sites/states.js";
 
 /**
  * Status da conexão informado à instalação (ADR-008, item 7; especificação v1,
@@ -14,7 +14,10 @@ export interface ConnectionStatusDocument {
   status: ConnectionStatus;
   /** Quando o status mudou pela última vez (RFC 3339, UTC). */
   updated_at: string;
-  /** Mensagem do operador, ou o texto padrão do estado; texto simples, até 500. */
+  /**
+   * Mensagem do operador, ou o texto padrão do estado (com a orientação sobre a busca por
+   * agentes, quando couber); texto simples, até 500.
+   */
   message: string;
 }
 
@@ -47,23 +50,41 @@ export async function connectionByToken(db: Db, token: string) {
       statusChangedAt: siteConnections.statusChangedAt,
       statusMessage: siteConnections.statusMessage,
       keyVersion: siteConnections.keyVersion,
+      agentsAuthorized: siteConnections.agentsAuthorized,
     })
     .from(siteConnections)
     .where(eq(siteConnections.connectionTokenHash, hash));
   return row && constantTimeEqual(row.tokenHash, hash) ? row : null;
 }
 
+type TokenConnection = NonNullable<Awaited<ReturnType<typeof connectionByToken>>>;
+
+/**
+ * O texto padrão do estado. Com a busca por agentes ligada, quem está ou pode vir a estar na
+ * vitrine (aprovada ou em análise) e não autorizou agentes recebe o que fazer. Só `false`
+ * conta: `null` é "ainda não se sabe", como logo depois de autorizar de novo (ADR-012, item 5).
+ */
+function defaultMessage(row: TokenConnection, agentSearch: boolean): string {
+  const message = DEFAULT_STATUS_MESSAGES[row.status];
+  const needsAuthorization =
+    agentSearch &&
+    row.agentsAuthorized === false &&
+    (row.status === "approved" || row.status === "pending");
+  return needsAuthorization ? `${message} ${AGENT_AUTHORIZATION_HINT}` : message;
+}
+
 /** O status da conexão dona do token; null para um token desconhecido. */
 export async function connectionStatusFor(
   db: Db,
   token: string,
+  options: { agentSearch?: boolean } = {},
 ): Promise<ConnectionStatusDocument | null> {
   const row = await connectionByToken(db, token);
   if (!row) return null;
   return {
     status: row.status,
     updated_at: row.statusChangedAt.toISOString(),
-    message: row.statusMessage ?? DEFAULT_STATUS_MESSAGES[row.status],
+    message: row.statusMessage ?? defaultMessage(row, options.agentSearch ?? false),
   };
 }
 
