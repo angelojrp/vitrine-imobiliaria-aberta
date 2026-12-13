@@ -57,7 +57,7 @@ O guia de instalação passo a passo ainda não foi publicado ([issue #11](https
 - **Um servidor** Linux com Docker, nos [requisitos mínimos](#custos-e-requisitos).
 - **Um domínio** apontado para ele, com `https` público. Sem isso, nenhum site de corretor consegue se conectar.
 - **Corretores ou imobiliárias** com um site Imobiliária Aberta [**v0.11.0**](https://github.com/angelojrp/imobiliaria-aberta/releases/tag/v0.11.0) ou superior, também em `https`, instalado por eles ou por você. O projeto não traz corretores: a adesão é trabalho seu.
-- **Política de privacidade e termo de adesão** publicados, com a versão do termo. Sem eles, a conexão de sites fica indisponível. Há [modelos](docs/modelos/README.md), que pedem revisão de um profissional habilitado.
+- **Política de privacidade e termo de adesão** publicados. O termo é editado e publicado no painel, que cuida da versão; a política fica no tema. Sem eles, a conexão de sites fica indisponível. Há [modelos](docs/modelos/README.md), que pedem revisão de um profissional habilitado.
 
 ## Personalizar
 

@@ -15,6 +15,7 @@ decisions:
   - ../../docs/adr/adr-009-leitura-pelo-feed-v2.md
   - ../../docs/adr/adr-010-sites-locais-por-http.md
   - ../../docs/adr/adr-011-copia-local-das-fotos.md
+  - ../../docs/adr/adr-012-termo-de-adesao-no-painel.md
 
 description: >
   Escopo backend: código em src/ dos três processos (web, worker e cli),
@@ -57,6 +58,7 @@ project_structure:
     - "src/sites/ — states.ts (estados lidos, fechados e que exibem ofertas; rótulos e textos padrão do status), moderation.ts (aprovar, recusar, suspender, reativar, encerrar, ler agora, remover e as consultas do painel) e revocation.ts (revogação na instalação e retentativas do worker) (#34); reads.ts (histórico de leituras site_reads, #5); lease.ts (#75): concessão de leitura do site (conferir, renovar e liberar); notices.ts (#94): gravações de change_notices (enqueueNotice, pendentes, resultado, falha e descarte)"
     - "src/auth/ — (#4) password.ts (scrypt), totp.ts (RFC 6238 e base32), qr.ts (QR em SVG), sessions.ts, throttle.ts (espera por conta), login.ts (entrada em duas etapas) e accounts.ts (contas, ativação, bloqueio, papel e redefinição)"
     - "src/authz/ — (#4) permissions.ts (mapa de papéis e permissões) e guard.ts (hook da raiz que nega por padrão, Origin e CSRF, e a lista de rotas do painel para o teste)"
+    - "src/terms/ — termo de adesão (ADR-012, #82): store.ts (rascunho, publicação, versões e CurrentTerms, o termo em vigor), markdown.ts (Markdown restrito para HTML escapado e campos por preencher) e model.ts (o modelo de docs/modelos/ como ponto de partida)"
     - "src/audit/ — (#4) log.ts: gravação na transação da ação, consulta paginada e limpeza"
     - "src/offers/ — page.ts (#7): busca da oferta pelo id curto do slug (faixa do uuid) e o veredito found, gone, hidden ou missing; store.ts (#44, #75): gravação e confirmação das ofertas de uma resposta do feed (storeOffers), fim da passada com a retirada por marcação (finishPass), marcadores e retirada de todas as ofertas; slug.ts (#44): slug e id curto; visibility.ts (#44, #5, #6): regra de visibilidade (oferta ativa, conexão approved, site não parado, disponibilidade confirmada há pouco e fotos prontas, #119)"
     - "src/search/ — params.ts (#6): parâmetros da URL validados por TypeBox, cursor opaco e montagem da query string; query.ts (#6): consulta (filtros, texto, ordenação e keyset nos dois sentidos), sugestões por trigramas, lista de municípios e existência por município e tipo"
@@ -80,7 +82,7 @@ project_structure:
 
 config:
   status: planned # #3 lê DATABASE_URL, PUBLIC_URL, PORT, LOG_LEVEL, THEME_DIR e SEARCH_TEXT_ENABLED; a #33, FEED_KEYS(_FILE), FEED_KEY_ACTIVE, FEED_ALLOW_PRIVATE, CONNECTION_APPROVAL, MARKETPLACE_* e TRUST_PROXY; a #4, AUTH_MODE (só local) e AUDIT_RETENTION_DAYS; a #44, FEED_TIMEOUT, FEED_MAX_RESPONSE_BYTES e FEED_MAX_OFFER_BYTES; a #5, FEED_READ_INTERVAL, FEED_CONCURRENCY, SITE_STALE_AFTER, SITE_STALE_RETIRE_AFTER, TOMBSTONE_RETENTION_DAYS e READ_LOG_RETENTION_DAYS; a #6, AVAILABILITY_MAX_AGE; a #8, ROBOTS_DISALLOW_ALL; a #118, MEDIA_DIR, PHOTOS_MAX_PER_OFFER e PHOTOS_MAX_BYTES; as demais entram com cada issue
-  source: "Só variáveis de ambiente, validadas por um schema TypeBox em src/config.ts, e o THEME_DIR. Nada de configuração no banco: o painel gerencia só sites e contas."
+  source: "Só variáveis de ambiente, validadas por um schema TypeBox em src/config.ts, e o THEME_DIR. Nada de configuração no banco: o painel gerencia só sites, contas e o termo de adesão, que é conteúdo com histórico, não configuração (ADR-012)."
   variables:
     DATABASE_URL: "obrigatória"
     PUBLIC_URL: "obrigatória; só a origem, com https:// (http:// só para localhost, 127.0.0.1 e .test) (canônicas, Origin do CSRF, links de ativação)"
@@ -133,7 +135,7 @@ config:
 # ─────────────────────────────────────────────────────────────────────────────
 
 database:
-  status: planned # #3 criou extensões, states, municipalities e worker_state; a #33, site_connections e connection_requests; a #4, accounts, sessions, activation_tokens e audit_log; a #44, offers e a configuração de busca vitrine_pt; a #5, site_reads (drizzle/0008_leituras.sql); a #75, offers.confirmed_at e kind e pages de site_reads (drizzle/0009_feed_v2_passadas.sql); a #94, change_notices, site_connections.retry_at e site_reads.lookups (drizzle/0010_avisos_de_mudanca.sql); a #118, offer_photos e offers.photos_ready_at (drizzle/0011_fotos_das_ofertas.sql); a #119, offers.photos_settled e as colunas photos_ de site_connections (drizzle/0012_copia_das_fotos.sql); a #81, worker_state.last_photo_check_at (drizzle/0013_conferencia_das_fotos.sql)
+  status: planned # #3 criou extensões, states, municipalities e worker_state; a #33, site_connections e connection_requests; a #4, accounts, sessions, activation_tokens e audit_log; a #44, offers e a configuração de busca vitrine_pt; a #5, site_reads (drizzle/0008_leituras.sql); a #75, offers.confirmed_at e kind e pages de site_reads (drizzle/0009_feed_v2_passadas.sql); a #94, change_notices, site_connections.retry_at e site_reads.lookups (drizzle/0010_avisos_de_mudanca.sql); a #118, offer_photos e offers.photos_ready_at (drizzle/0011_fotos_das_ofertas.sql); a #119, offers.photos_settled e as colunas photos_ de site_connections (drizzle/0012_copia_das_fotos.sql); a #81, worker_state.last_photo_check_at (drizzle/0013_conferencia_das_fotos.sql); a #82, adhesion_terms e adhesion_term_draft (drizzle/0014_termo_de_adesao.sql)
   engine: "PostgreSQL >= 17, drizzle-orm com postgres.js; extensões unaccent e pg_trgm na primeira migração"
   migrations:
     - "SQL gerado pelo drizzle-kit, revisado no PR, em drizzle/."
@@ -158,6 +160,14 @@ database:
         - "last_read_at, last_success_at (só a passada completa), last_result, last_error, offer_count"
         - "created_at, updated_at"
       indexes: ["(status, next_read_at) para a reivindicação", "base_url única", "connection_token_hash único"]
+    adhesion_terms:
+      purpose: "Versões publicadas do termo de adesão (ADR-012). Só inserção; vale a de maior id. site_connections.terms_version e connection_requests.terms_version trazem a version, sem chave estrangeira, porque a versão também pode vir do tema. Não entra na limpeza"
+      columns: ["id integer (identity), version (única, até 40 caracteres), body (Markdown restrito, de 1 a 50 mil caracteres), published_at, published_by (FK accounts, set null)"]
+      indexes: ["version única"]
+    adhesion_term_draft:
+      purpose: "O rascunho do termo: uma linha só (CHECK id = 1), apagada ao publicar (ADR-012)"
+      columns: ["id, body, revision (uuid novo a cada gravação, conferido ao salvar e ao publicar), updated_at, updated_by (FK accounts, set null)"]
+      indexes: []
     connection_requests:
       purpose: "Pedidos de conexão em aberto, da sessão anônima de /conectar (ADR-008, item 2); expiram em 10 minutos e são limpos pelo worker"
       columns: ["id, session_hash (SHA-256 do cookie), state, code_verifier_ciphertext (formato v1, AAD connection_request:<id>), site_origin, installation_metadata jsonb (issuer e endpoints conferidos no início; a troca do código usa os mesmos), terms_version, terms_accepted_at, created_at, expires_at"]
@@ -445,7 +455,7 @@ connections:
     - "O POST reduz o endereço à origem https (no modo local, também http de um host local, ADR-010), busca /.well-known/oauth-authorization-server pelo safe_fetch e confere: esquema, issuer idêntico à origem, protocol_versions com \"1\" e authorization_endpoint, token_endpoint, revocation_endpoint e feed_endpoint https na origem do issuer. O feed é lido no feed_endpoint dos metadados, nunca montado."
     - "Recusas com motivo e o que fazer (ADR-008): sem metadados (404, 4xx, corpo que não é JSON ou acima de 16 KiB) ou sem imobiliaria_aberta → site sem a Imobiliária Aberta ou com uma versão antiga, com o pedido de atualizar para a 0.11.0 (ADR-011); feed_endpoint terminado em /api/marketplace/v1/offers (versões 0.8 e 0.9), conferido depois do resto dos metadados → outdated_feed, atualizar e conectar de novo (ADR-009, item 1; outro caminho é aceito e julgado pelo version da primeira leitura); protocol_versions sem \"1\" → protocolo incompatível; issuer ou esquema errados → dados de conexão inválidos; rede, prazo, 5xx, redirecionamento ou endereço privado → não foi possível acessar o site com segurança."
     - "Limites do POST /conectar: 10 pedidos por IP a cada 10 minutos (@fastify/rate-limit, em memória), teto de 1000 pedidos abertos e um pedido por navegador (o anterior é descartado). O retorno tem 30 pedidos por IP a cada 10 minutos. Sem TRUST_PROXY, uma requisição com X-Forwarded-For gera um aviso no log (uma vez)."
-    - "Termo: o checkbox leva a versão atual (theme.json legal.adhesionTermsVersion); versão diferente da atual é recusada. Sem política de privacidade, termo ou versão, /conectar responde 503 e os documentos do protocolo 404, com aviso na inicialização."
+    - "Termo: o checkbox leva a versão em vigor, lida do banco a cada pedido (adhesion_terms; sem nenhuma publicada, theme.json legal.adhesionTermsVersion, ADR-012); versão diferente da atual é recusada. Sem política de privacidade, termo ou versão, /conectar responde 503 e os documentos do protocolo 404, com aviso na inicialização. O termo publicado durante um pedido em andamento não muda o aceite dele."
     - "A sessão do fluxo é anônima: cookie __Host- (HttpOnly, Secure, SameSite=Lax, 256 bits, uso único; sem Secure e sem prefixo só fora de produção) que aponta para um connection_requests com state, code_verifier cifrado, origem do site e aceite do termo, por até 10 minutos. O pedido é descartado no retorno, qualquer que seja o resultado."
     - "A saída para a instalação e o retorno de uma navegação cruzada usam página de passagem (cabeçalho Refresh e link, sem script), não 302, por causa do form-action 'self' da CSP. O retorno responde com Cache-Control: no-store e Referrer-Policy: no-referrer."
     - "Retorno: confere o state da sessão e o iss (obrigatório), trata error (access_denied, temporarily_unavailable e demais) com mensagem ao corretor, troca o código pelo openid-client (modo oauth2, client.None()) com o connection_token como parâmetro extra, e valida a resposta (access_token até 255 caracteres, Bearer, escopo com feed.read)."
@@ -458,6 +468,20 @@ connections:
     - "Limites do aviso, em memória: 120 pedidos por IP por minuto (@fastify/rate-limit) e 30 por conexão por minuto (TokenRateLimiter, pelo hash do token, antes do banco); acima deles, 429 com Retry-After, sem gravar nada. O que a rota recusa (400, 401, 413 e 429) vai só para o log, sem o token nem o corpo; o aviso aceito registra site, eventId, tipo, quantidade de ids e desfecho (queued, repeated ou discarded). Avisos não entram na auditoria."
     - "Nenhum log, URL, tela ou resposta contém a chave do feed, o connection_token, o code, o code_verifier ou o state; a rota /conectar/retorno é redigida no log."
     - "As páginas de /conectar são templates públicos novos: a #33 os acrescenta ao catálogo do blueprint de tema e sobe o MINOR da API do tema (ADR-006)."
+
+adhesion_terms:
+  status: implemented # #82
+  module: src/terms/
+  routes: "GET e POST /painel/termo, GET e POST /painel/termo/publicar (terms:manage); GET /painel/termo/versoes/:version (sites:read); GET /termo-de-adesao (pública)"
+  rules:
+    - "Precedência: com uma versão publicada no painel, ela vale em /termo-de-adesao, /conectar e page.site.legal.adhesionTermsUrl, e o termo do tema (URL, versão e template) é ignorado. Sem nenhuma, vale o tema. Política de privacidade e termos de uso continuam no tema."
+    - "/conectar, /termo-de-adesao e os documentos do protocolo leem o termo no banco a cada pedido (CurrentTerms.read); as outras páginas usam a última leitura (CurrentTerms.latest), feita na inicialização e a cada publicação. Falha do banco não volta para o termo do tema: a rota responde 500."
+    - "Uma versão publicada não é alterada nem apagada. A versão é a data da publicação no horário de Brasília (AAAA-MM-DD), com .2, .3... quando o valor já foi usado por outra publicação, por uma conexão, por um pedido em aberto ou pelo tema."
+    - "Salvar e publicar correm sob pg_advisory_xact_lock e conferem o campo base do formulário (model, published:<versão> ou draft:<revisão>); se mudou, 409, sem gravar, e o texto digitado volta na tela."
+    - "Publicar exige a tela de revisão, com a prévia, a confirmação de que o texto foi revisado, nenhum [campo] por preencher e um texto diferente do que está em vigor. A versão nova, a exclusão do rascunho e a auditoria ficam na mesma transação."
+    - "Sem rascunho, o formulário parte da versão em vigor ou, no primeiro uso, de docs/modelos/termo-de-adesao.md (copiado para a imagem), com o aviso de que é um modelo. O GET não grava nada."
+    - "Markdown restrito (src/terms/markdown.ts): títulos, parágrafos, listas, citação, negrito e links https:, mailto: ou de caminho relativo. O resto, inclusive HTML, sai escapado. O HTML é gerado na hora de mostrar; o banco guarda só o texto."
+    - "O histórico conta, por versão, as conexões cujo último aceite é dela, em qualquer estado. As versões aceitas do tema aparecem só com a contagem: o texto delas não fica guardado."
 
 sites:
   status: implemented # #34; a retirada das ofertas na mudança de estado e a leitura sob demanda (read-site), #44; a leitura pela fila, o histórico de leituras e o site parado no detalhe, #5; as páginas e a primeira passada em andamento, #75; os avisos de mudança no detalhe, #95
@@ -517,8 +541,8 @@ authorization:
   module: src/authz/
   roles:
     operator: ["sites:read", "sites:approve", "sites:suspend", "sites:read_now", "sites:end"]
-    admin: ["sites:read", "sites:approve", "sites:suspend", "sites:read_now", "sites:end", "sites:delete", "accounts:manage", "audit:read"]
-  panel_routes: "GET/POST /painel/contas, /painel/contas/:id e ações {bloquear,desbloquear,papel,redefinir}; GET /painel/auditoria"
+    admin: ["sites:read", "sites:approve", "sites:suspend", "sites:read_now", "sites:end", "sites:delete", "accounts:manage", "audit:read", "terms:manage"]
+  panel_routes: "GET/POST /painel/contas, /painel/contas/:id e ações {bloquear,desbloquear,papel,redefinir}; GET /painel/auditoria; as do termo estão em adhesion_terms"
   rules:
     - "O mapa acima vive num único módulo do código, não no banco (ADR-002)."
     - "Toda rota sob /painel declara exatamente um acesso em config: permission (sessão e a permissão no papel), authenticated: true (só a sessão: início do painel e sair) ou public: true (entrar, código e ativar). Um hook onRequest na raiz da aplicação (src/authz/guard.ts) vale para toda rota sob /painel, de qualquer plugin, e nega com 403 a rota sem declaração ou com declaração inválida. As rotas de connections ficam fora de /painel e são públicas por desenho (ADR-008)."
@@ -533,7 +557,7 @@ audit:
   status: implemented # #4; as ações de moderação de sites com a #34; o encerramento pelo 401 do feed com a #5
   module: src/audit/
   rules:
-    - "Ações auditadas: entrada, falha de entrada, entrada recusada pela espera, saída, criação, ativação, bloqueio, desbloqueio, mudança de papel e redefinição de contas; conexão e reconexão (#4); aprovação, recusa, suspensão, reativação, encerramento, revogação, revogação sem sucesso, leitura imediata e remoção de sites (#34); encerramento pelo 401 do feed (site.ended_by_feed, #5). Os identificadores ficam em AUDIT_ACTIONS (auth.*, account.*, site.*), com o rótulo em português."
+    - "Ações auditadas: entrada, falha de entrada, entrada recusada pela espera, saída, criação, ativação, bloqueio, desbloqueio, mudança de papel e redefinição de contas; conexão e reconexão (#4); aprovação, recusa, suspensão, reativação, encerramento, revogação, revogação sem sucesso, leitura imediata e remoção de sites (#34); encerramento pelo 401 do feed (site.ended_by_feed, #5); rascunho salvo e publicação do termo de adesão (#82), sem o texto, só o tamanho ou a versão. A conexão e a reconexão registram a versão do termo aceita. Os identificadores ficam em AUDIT_ACTIONS (auth.*, account.*, site.*, terms.*), com o rótulo em português."
     - "Eventos sem conta (a conexão feita pelo corretor, o 401 do feed, as retentativas de revogação) entram com actor_kind system e sem IP."
     - "Falha de entrada entra com actor_kind anonymous, o IP e, quando a conta existe, o alvo account; details traz só a etapa (password | totp) e o motivo. O usuário digitado não é gravado (pode ser uma senha colada no campo errado)."
     - "A gravação acontece na mesma transação da ação, quando houver."

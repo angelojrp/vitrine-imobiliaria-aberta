@@ -588,3 +588,49 @@ export const auditLog = pgTable(
     check("audit_log_ip_check", sql`${t.actorKind} not in ('system', 'cli') or ${t.ip} is null`),
   ],
 );
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Termo de adesão (ADR-012; #82)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Tamanho máximo do texto do termo, em caracteres. */
+export const MAX_TERMS_LENGTH = 50_000;
+
+/**
+ * Versões publicadas do termo de adesão. Só recebe inserções: a linha diz o que cada
+ * conexão aceitou (`site_connections.terms_version` traz a `version`). Vale a de maior `id`.
+ */
+export const adhesionTerms = pgTable(
+  "adhesion_terms",
+  {
+    id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+    version: text("version").notNull(),
+    body: text("body").notNull(),
+    publishedAt: timestamp("published_at", { withTimezone: true }).notNull(),
+    publishedBy: uuid("published_by").references(() => accounts.id, { onDelete: "set null" }),
+  },
+  (t) => [
+    uniqueIndex("adhesion_terms_version_key").on(t.version),
+    check("adhesion_terms_version_check", sql`${t.version} ~ '^[0-9A-Za-z][0-9A-Za-z._-]{0,39}$'`),
+    check("adhesion_terms_body_check", sql`char_length(${t.body}) between 1 and 50000`),
+  ],
+);
+
+/**
+ * O rascunho do termo: uma linha só. `revision` muda a cada gravação, para ninguém salvar
+ * por cima do que não viu nem publicar um texto diferente do que revisou.
+ */
+export const adhesionTermDraft = pgTable(
+  "adhesion_term_draft",
+  {
+    id: integer("id").primaryKey().default(1),
+    body: text("body").notNull(),
+    revision: uuid("revision").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),
+    updatedBy: uuid("updated_by").references(() => accounts.id, { onDelete: "set null" }),
+  },
+  (t) => [
+    check("adhesion_term_draft_single_check", sql`${t.id} = 1`),
+    check("adhesion_term_draft_body_check", sql`char_length(${t.body}) between 1 and 50000`),
+  ],
+);

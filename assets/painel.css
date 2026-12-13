@@ -576,6 +576,30 @@ textarea {
   min-height: 4.5rem;
 }
 
+/* Termo de adesão: o editor e o texto já formatado. */
+.terms-editor {
+  max-width: none;
+  min-height: 32rem;
+}
+
+.terms-text {
+  max-width: 48rem;
+  padding: var(--space);
+  border: 1px solid var(--panel-border);
+  background: var(--panel-surface);
+  overflow-wrap: anywhere;
+}
+
+.terms-text > :first-child {
+  margin-top: 0;
+}
+
+.terms-text blockquote {
+  margin-inline: 0;
+  padding-left: var(--space);
+  border-left: 4px solid var(--panel-border);
+}
+
 .pre-line {
   white-space: pre-line;
 }

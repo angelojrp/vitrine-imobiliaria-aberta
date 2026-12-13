@@ -31,6 +31,8 @@ export const AUDIT_ACTIONS = {
   "site.revocation_failed": "Revogação da chave sem sucesso",
   "site.read_requested": "Leitura imediata pedida",
   "site.deleted": "Registro do site removido",
+  "terms.draft_saved": "Rascunho do termo de adesão salvo",
+  "terms.published": "Termo de adesão publicado",
 } as const;
 export type AuditAction = keyof typeof AUDIT_ACTIONS;
 

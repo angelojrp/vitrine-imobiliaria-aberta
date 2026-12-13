@@ -63,6 +63,11 @@ const NAV: { label: string | null; entries: NavEntry[] }[] = [
     label: "Administração",
     entries: [
       {
+        label: "Termo de adesão",
+        url: "/painel/termo",
+        allowed: (r) => hasPermission(r, "terms:manage"),
+      },
+      {
         label: "Contas",
         url: "/painel/contas",
         allowed: (r) => hasPermission(r, "accounts:manage"),
