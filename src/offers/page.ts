@@ -8,6 +8,7 @@ import {
   type PropertyType,
   siteConnections,
 } from "../db/schema.js";
+import { type CopiedPhoto, copiedPhotosColumn } from "../photos/gallery.js";
 import { shortIdFromSlug } from "./slug.js";
 import { type VisibilityRule, visibleOfferCondition } from "./visibility.js";
 
@@ -19,6 +20,8 @@ export interface OfferPageRow {
   sourceUpdatedAt: Date | null;
   siteBaseUrl: string;
   advertiser: unknown;
+  /** Fotos copiadas, na ordem da galeria. */
+  photos: CopiedPhoto[] | null;
   connectionStatus: ConnectionStatus;
   type: PropertyType;
   /** Município resolvido (tabela do IBGE), para a trilha da página; null sem ele. */
@@ -66,6 +69,7 @@ export async function findOfferBySlug(
       sourceUpdatedAt: offers.sourceUpdatedAt,
       siteBaseUrl: siteConnections.baseUrl,
       advertiser: siteConnections.advertiser,
+      photos: copiedPhotosColumn(),
       connectionStatus: siteConnections.status,
       cityName: municipalities.name,
       cityState: sql<string | null>`${municipalities.state}::text`,

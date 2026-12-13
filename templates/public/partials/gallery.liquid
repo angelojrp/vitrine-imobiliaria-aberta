@@ -2,11 +2,19 @@
 {%- assign shown = photos | slice: 0, 3 %}
 <section class="gallery" aria-label="Fotos do imóvel">
   <div class="gallery-mosaic gallery-mosaic-{{ shown.size }}">
+    {%- comment %}sizes: sozinha, a principal ocupa a largura toda; com mais, dois terços, e as menores, um terço. Abaixo de 40rem o mosaico não aparece.{% endcomment %}
     {%- for photo in shown %}
+    {%- if shown.size == 1 %}
+      {%- assign tile_sizes = "(min-width: 72rem) 70rem, calc(100vw - 2rem)" %}
+    {%- elsif forloop.first %}
+      {%- assign tile_sizes = "(min-width: 72rem) 47rem, 66vw" %}
+    {%- else %}
+      {%- assign tile_sizes = "(min-width: 72rem) 23rem, 33vw" %}
+    {%- endif %}
     <figure class="gallery-tile{% if forloop.first %} gallery-tile-main{% endif %}">
-      <img src="{{ photo.url }}" alt="{{ photo.alt }}"
+      <img src="{{ photo.url }}" srcset="{{ photo.srcset }}" sizes="{{ tile_sizes }}" alt="{{ photo.alt }}"
         {%- if photo.width and photo.height %} width="{{ photo.width }}" height="{{ photo.height }}"{% endif %}
-        loading="lazy" decoding="async" referrerpolicy="no-referrer">
+        loading="lazy" decoding="async">
     </figure>
     {%- endfor %}
     {%- if photos.size > 3 %}
@@ -16,12 +24,18 @@
   {%- comment %}No celular o mosaico some e todas as fotos viram uma faixa de rolagem horizontal com scroll-snap (sem script). Com até três fotos, a lista só aparece no celular.{% endcomment %}
   <div class="gallery-full{% if photos.size <= 3 %} gallery-full-short{% endif %}"{% if photos.size > 3 %} id="galeria-completa"{% endif %} tabindex="-1">
     <h2 class="visually-hidden">Todas as fotos ({{ photos.size }})</h2>
+    {%- comment %}sizes: no celular, a faixa de rolagem (88% da tela; a foto única, inteira); no computador, a grade.{% endcomment %}
+    {%- if photos.size == 1 %}
+      {%- assign list_sizes = "(min-width: 40rem) 50vw, calc(100vw - 2rem)" %}
+    {%- else %}
+      {%- assign list_sizes = "(min-width: 72rem) 17rem, (min-width: 60rem) 25vw, (min-width: 45rem) 33vw, (min-width: 40rem) 50vw, 88vw" %}
+    {%- endif %}
     <ul class="gallery-list">
       {%- for photo in photos %}
       <li>
-        <img src="{{ photo.url }}" alt="{{ photo.alt }}"
+        <img src="{{ photo.url }}" srcset="{{ photo.srcset }}" sizes="{{ list_sizes }}" alt="{{ photo.alt }}"
           {%- if photo.width and photo.height %} width="{{ photo.width }}" height="{{ photo.height }}"{% endif %}
-          loading="lazy" decoding="async" referrerpolicy="no-referrer">
+          loading="lazy" decoding="async">
       </li>
       {%- endfor %}
     </ul>

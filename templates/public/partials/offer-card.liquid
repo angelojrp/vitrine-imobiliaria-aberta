@@ -1,9 +1,11 @@
 <article class="offer-card">
   <div class="offer-card-media">
     {%- if offer.photo %}
-    <img class="offer-card-photo" src="{{ offer.photo.url }}" alt=""
+    {%- comment %}sizes: a largura do cartão na grade; quem usa o partial em outro lugar passa o próprio.{% endcomment %}
+    {%- assign photo_sizes = sizes | default: "(min-width: 72rem) 17rem, (min-width: 69rem) 25vw, (min-width: 52rem) 33vw, (min-width: 40rem) 50vw, calc(100vw - 2rem)" %}
+    <img class="offer-card-photo" src="{{ offer.photo.url }}" srcset="{{ offer.photo.srcset }}" sizes="{{ photo_sizes }}" alt=""
       {%- if offer.photo.width and offer.photo.height %} width="{{ offer.photo.width }}" height="{{ offer.photo.height }}"{% endif %}
-      loading="lazy" decoding="async" referrerpolicy="no-referrer">
+      loading="lazy" decoding="async">
     {%- else %}
     <div class="offer-card-nophoto">
       {%- case offer.type %}

@@ -29,11 +29,13 @@ import {
   type PageSeo,
   type PageView,
 } from "./page.js";
+import type { PhotoImageView } from "./photos.js";
 
 /**
  * Modelos de visão da busca (search.liquid) e do cartão de oferta (OfferCard), API do
  * tema 1.3 (ADR-006); a 1.4 acrescentou `activeFilters` e, no cartão, `type` e `purpose`
- * (#58), e `total`, `breadcrumbs` e `OfferCard.photoCount` (#61). O template nunca recebe linha do banco nem payload: o cartão traz
+ * (#58), e `total`, `breadcrumbs` e `OfferCard.photoCount` (#61); a 1.5 trouxe as versões
+ * das fotos copiadas (#80). O template nunca recebe linha do banco nem payload: o cartão traz
  * só o que a lista mostra, e a localização respeita a precisão informada no feed.
  */
 
@@ -53,8 +55,8 @@ export interface OfferCard {
   neighborhood: string | null;
   bedrooms: number | null;
   builtArea: number | null;
-  photo: { url: string; width: number | null; height: number | null; alt: string } | null;
-  /** Quantas fotos válidas (https) a oferta tem; 0 quando `photo` é null. */
+  photo: (PhotoImageView & { alt: string }) | null;
+  /** Quantas fotos copiadas a oferta tem; 0 quando `photo` é null. */
   photoCount: number;
   advertiserName: string;
   updatedAtLabel: string;
@@ -138,13 +140,13 @@ export function searchHeading(
 }
 
 /** Cartão da oferta; null se a linha não tem o mínimo (título e preço). */
-export function buildOfferCard(row: CardRow, localMode = false): OfferCard | null {
+export function buildOfferCard(row: CardRow): OfferCard | null {
   const property = obj(row.property) ?? {};
   const title = text(property.title);
   if (title === null || row.priceCents === null) return null;
   const location = buildLocation(row.location, row.cityName);
-  const photos = buildPhotos(row.photos, title, localMode);
-  const photo = photos[0] ?? null;
+  const photos = buildPhotos(row.photos, title);
+  const [first] = photos;
   const advertiser = obj(row.advertiser) ?? {};
   return {
     url: `/imovel/${encodeURIComponent(row.slug)}`,
@@ -161,8 +163,15 @@ export function buildOfferCard(row: CardRow, localMode = false): OfferCard | nul
     neighborhood: location.neighborhood,
     bedrooms: count(property.bedrooms),
     builtArea: count(property.builtArea),
-    photo: photo
-      ? { url: photo.url, width: photo.width, height: photo.height, alt: `${title}` }
+    photo: first
+      ? {
+          url: first.url,
+          width: first.width,
+          height: first.height,
+          variants: first.variants,
+          srcset: first.srcset,
+          alt: title,
+        }
       : null,
     photoCount: photos.length,
     advertiserName: text(advertiser.name) ?? "Anunciante",
@@ -170,8 +179,8 @@ export function buildOfferCard(row: CardRow, localMode = false): OfferCard | nul
   };
 }
 
-export function buildOfferCards(rows: CardRow[], localMode = false): OfferCard[] {
-  return rows.flatMap((row) => buildOfferCard(row, localMode) ?? []);
+export function buildOfferCards(rows: CardRow[]): OfferCard[] {
+  return rows.flatMap((row) => buildOfferCard(row) ?? []);
 }
 
 export interface SearchInput {
@@ -272,9 +281,9 @@ function buildSearchBreadcrumbs(input: SearchInput): BreadcrumbView[] {
   return crumbs;
 }
 
-export function buildSearchView(input: SearchInput, localMode = false): SearchView {
+export function buildSearchView(input: SearchInput): SearchView {
   const { criteria } = input;
-  const results = buildOfferCards(input.results, localMode);
+  const results = buildOfferCards(input.results);
   const sorts: SortKey[] = criteria.q
     ? ["relevance", "recent", "price_asc", "price_desc"]
     : ["recent", "price_asc", "price_desc"];
@@ -318,7 +327,7 @@ export function buildSearchView(input: SearchInput, localMode = false): SearchVi
     heading: input.heading,
     total: input.total,
     results,
-    suggestions: buildOfferCards(input.suggestions, localMode),
+    suggestions: buildOfferCards(input.suggestions),
     pagination: {
       prevUrl: input.prevUrl,
       nextUrl: input.nextUrl,
@@ -332,7 +341,7 @@ export function buildSearchView(input: SearchInput, localMode = false): SearchVi
 }
 
 export function buildSearchPage(context: PageContext, input: SearchInput): SearchTemplateData {
-  const search = buildSearchView(input, context.localMode);
+  const search = buildSearchView(input);
   const description = `${input.heading}. Ofertas de imóveis direto dos sites dos corretores.`;
   return { page: buildPageView(context, input.heading, description, input.seo ?? {}), search };
 }

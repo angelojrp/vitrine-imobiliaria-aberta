@@ -114,6 +114,7 @@ A vitrine roda em **contêineres Docker num servidor Linux com processo persiste
 - Leitura periódica das ofertas, com aviso de mudança enviado pelo site.
 - Busca por texto, município, tipo e preço, e página de cada oferta com o contato direto.
 - Metadados, sitemap e robots para os buscadores.
+- Cópia local das fotos: a vitrine serve as próprias cópias, em tamanhos para cada tela.
 - Painel com contas, papéis, verificação em duas etapas e auditoria.
 - Tema próprio, imagem para amd64 e arm64 e demonstração local.
 
@@ -122,7 +123,7 @@ A vitrine roda em **contêineres Docker num servidor Linux com processo persiste
 - Uma versão lançada.
 - O guia de instalação e operação ([#11](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/11)).
 - A validação do servidor mínimo e do volume ([#18](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/18)).
-- Cópia local das fotos: hoje o visitante as carrega do site de cada corretor ([#77](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/77)).
+- A conferência das fotos copiadas e o espaço que ocupam, no painel ([#81](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/81)).
 - Entrada no painel por OIDC, como Keycloak ou Google ([#32](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/32)).
 
 ### O que esperar de uma versão inicial
