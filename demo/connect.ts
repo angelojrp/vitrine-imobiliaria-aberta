@@ -1,5 +1,5 @@
 /**
- * Conecta as três imobiliárias à vitrine com chaves novas e lê as ofertas (#108). Roda na
+ * Conecta as três imobiliárias à vitrine com chaves novas, lê as ofertas e copia as fotos (#108). Roda na
  * construção da imagem, que falha se algo não conectar, e a cada início, para nenhuma chave
  * da imagem valer em duas execuções.
  *
@@ -15,6 +15,9 @@ import { createDatabase } from "../src/db/client.js";
 import { readSite } from "../src/feed/read.js";
 import { createLogger } from "../src/logger.js";
 import { createSafeFetch } from "../src/net/safe-fetch.js";
+import { createPhotoSpace } from "../src/photos/space.js";
+import { createDiskStorage, storageProblem } from "../src/photos/storage.js";
+import { createPhotoQueue } from "../src/queue/photo-queue.js";
 import { type DemoSite, OPERATOR_ID, SITE_OWNER_ID, SITES, siteUrl } from "./sites.ts";
 
 const config = loadConfig();
@@ -67,6 +70,7 @@ async function connect(site: DemoSite): Promise<void> {
       safeFetch,
       limits: config.feed,
       readIntervalMs: config.queue.readIntervalMs,
+      maxPhotosPerOffer: config.photos.maxPerOffer,
       localMode: config.feedAllowPrivate,
       log,
     },
@@ -90,9 +94,44 @@ async function saveOperator(): Promise<void> {
       password_hash = excluded.password_hash, totp_secret_ciphertext = excluded.totp_secret_ciphertext`;
 }
 
+/** Copia as fotos pela fila do worker: a demonstração só fica pronta com todas as ofertas no ar. */
+async function copyPhotos(): Promise<void> {
+  const problem = await storageProblem(config.photos.dir);
+  if (problem) throw new Error(`MEDIA_DIR: ${problem}`);
+  const queue = createPhotoQueue({
+    deps: {
+      db,
+      safeFetch,
+      storage: createDiskStorage(config.photos.dir),
+      space: createPhotoSpace({ db, dir: config.photos.dir, maxBytes: config.photos.maxBytes }),
+      log,
+    },
+  });
+  let left = 0;
+  // Uma foto que falha volta à fila sem a espera do worker, até três vezes.
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    await sql`update site_connections set photos_lease_until = null, photos_retry_at = null`;
+    await sql`update offer_photos set status = 'pending', attempts = 0, next_attempt_at = null where status <> 'copied'`;
+    await queue.fill();
+    await queue.idle();
+    const [row] = await sql<{ copied: number; left: number; hidden: number }[]>`
+      select count(*) filter (where status = 'copied')::int as copied,
+        count(*) filter (where status <> 'copied')::int as left,
+        (select count(*)::int from offers where status = 'active' and photos_ready_at is null) as hidden
+      from offer_photos where offer_id is not null`;
+    if (row && row.copied > 0 && row.left + row.hidden === 0) {
+      console.log(`${row.copied} fotos copiadas`);
+      return;
+    }
+    left = row?.left ?? 0;
+  }
+  throw new Error(`${left} fotos não copiadas`);
+}
+
 try {
   await saveOperator();
   await Promise.all(SITES.map(connect));
+  await copyPhotos();
 } finally {
   await close();
 }

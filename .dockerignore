@@ -6,6 +6,7 @@ coverage
 .env
 *.log
 theme
+media
 docs
 architecture
 demo

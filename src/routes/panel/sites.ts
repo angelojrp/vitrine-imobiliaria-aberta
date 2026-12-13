@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { LoadedSession } from "../../auth/sessions.js";
 import { hasPermission, type Permission } from "../../authz/permissions.js";
+import { listPhotoWarnings, sitePhotoSummary } from "../../photos/report.js";
 import {
   changeStatus,
   countByStatus,
@@ -18,6 +19,8 @@ import { listReads } from "../../sites/reads.js";
 import { type RevocationOutcome, revokeSiteKey } from "../../sites/revocation.js";
 import {
   noticeEntryView,
+  PHOTO_WARNINGS_SHOWN,
+  photosView,
   RECENT_NOTICES,
   RECENT_READS,
   readEntryView,
@@ -48,7 +51,8 @@ const ERROR_MESSAGES: Record<SiteErrorCode, string> = {
 };
 
 const NOTICES: Record<string, string> = {
-  aprovada: "Conexão aprovada. As ofertas aparecem na vitrine depois da próxima leitura.",
+  aprovada:
+    "Conexão aprovada. As ofertas aparecem na vitrine depois da próxima leitura e da cópia das fotos.",
   suspensa: "Conexão suspensa. As ofertas ficam guardadas, sem aparecer na vitrine.",
   reativada: "Conexão reativada. A leitura foi agendada para agora.",
   recusada: "Conexão recusada.",
@@ -100,11 +104,14 @@ export async function siteRoutes(app: FastifyInstance, ctx: PanelContext) {
     const view = siteDetail(site, now, ctx.siteStaleAfterMs);
     const reads = await listReads(ctx.db, site.id, RECENT_READS);
     const notices = await listNotices(ctx.db, site.id, RECENT_NOTICES);
+    const photos = await sitePhotoSummary(ctx.db, site.id);
+    const photoWarnings = await listPhotoWarnings(ctx.db, site.id, PHOTO_WARNINGS_SHOWN);
     return renderPanel(ctx, reply, status, "site", {
       shell: sessionLayout(ctx, request, view.host, SITES_PATH),
       site: view,
       reads: reads.map(readEntryView),
       notices: notices.map(noticeEntryView),
+      photos: photosView(photos, photoWarnings),
       actions: siteActions(site, role(request)),
       auditUrl: hasPermission(role(request), "audit:read")
         ? `/painel/auditoria?alvo_tipo=site&alvo=${site.id}`

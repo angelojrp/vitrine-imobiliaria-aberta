@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { isIP } from "node:net";
+import path from "node:path";
 import Type, { type Static } from "typebox";
 import Value from "typebox/value";
 import { CryptoError, type MasterKey, parseMasterKeys } from "./crypto/keyring.js";
@@ -50,6 +51,9 @@ const EnvSchema = Type.Object({
   TRUST_PROXY: Type.Optional(Type.String()),
   AUTH_MODE: Type.Optional(Type.String()),
   AUDIT_RETENTION_DAYS: Type.Optional(Type.Integer({ minimum: 1, maximum: 3650 })),
+  MEDIA_DIR: Type.Optional(Type.String()),
+  PHOTOS_MAX_PER_OFFER: Type.Optional(Type.Integer({ minimum: 1, maximum: 50 })),
+  PHOTOS_MAX_BYTES: Type.Optional(Type.String()),
 });
 
 type Env = Static<typeof EnvSchema>;
@@ -91,6 +95,17 @@ export interface Config {
   authMode: AuthMode;
   /** Dias de guarda da auditoria do painel (ADR-003). */
   auditRetentionDays: number;
+  /** Cópia local das fotos (ADR-011). */
+  photos: PhotosConfig;
+}
+
+export interface PhotosConfig {
+  /** Pasta das fotos, em caminho absoluto (MEDIA_DIR, padrão ./media; /media no Compose). */
+  dir: string;
+  /** Fotos copiadas por oferta, as primeiras da galeria (PHOTOS_MAX_PER_OFFER, padrão 20). */
+  maxPerOffer: number;
+  /** Total das fotos guardadas, em bytes (PHOTOS_MAX_BYTES, padrão 20GB). */
+  maxBytes: number;
 }
 
 export type AuthMode = "local";
@@ -260,11 +275,16 @@ export function parseDuration(raw: string): number | null {
   return Number(match[1]) * (DURATION_UNITS[match[2] as string] as number);
 }
 
-const SIZE_UNITS: Record<string, number> = { B: 1, KB: 1024, MB: 1024 * 1024 };
+const SIZE_UNITS: Record<string, number> = {
+  B: 1,
+  KB: 1024,
+  MB: 1024 * 1024,
+  GB: 1024 * 1024 * 1024,
+};
 
-/** Tamanho como `256KB`, `20MB` ou `1000B`, em bytes; null se inválido. */
+/** Tamanho como `256KB`, `20MB`, `20GB` ou `1000B`, em bytes; null se inválido. */
 export function parseSize(raw: string): number | null {
-  const match = /^([0-9]{1,9})(B|KB|MB)$/i.exec(raw.trim());
+  const match = /^([0-9]{1,9})(B|KB|MB|GB)$/i.exec(raw.trim());
   if (!match) return null;
   return Number(match[1]) * (SIZE_UNITS[(match[2] as string).toUpperCase()] as number);
 }
@@ -316,6 +336,25 @@ function readFeedLimits(env: Env, problems: string[]): FeedLimits {
         min: 1024,
         max: 16 * 1024 * 1024,
         hint: "use de 1KB a 16MB (ex.: 256KB)",
+      },
+      problems,
+    ),
+  };
+}
+
+function readPhotos(env: Env, problems: string[]): PhotosConfig {
+  return {
+    dir: path.resolve(env.MEDIA_DIR ?? "media"),
+    maxPerOffer: env.PHOTOS_MAX_PER_OFFER ?? 20,
+    maxBytes: readWithUnit(
+      "PHOTOS_MAX_BYTES",
+      env.PHOTOS_MAX_BYTES,
+      parseSize,
+      {
+        fallback: 20 * 1024 ** 3,
+        min: 1024 ** 2,
+        max: 100_000 * 1024 ** 3,
+        hint: "use de 1MB a 100000GB (ex.: 20GB)",
       },
       problems,
     ),
@@ -438,6 +477,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   } else if (authMode !== "local") {
     problems.push("AUTH_MODE: use local");
   }
+  const photos = readPhotos(parsed, problems);
   if (problems.length > 0 || publicUrl === null || masterKeys === null) {
     throw new ConfigError(problems);
   }
@@ -463,5 +503,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     trustProxy,
     authMode: "local",
     auditRetentionDays: parsed.AUDIT_RETENTION_DAYS ?? 365,
+    photos,
   };
 }

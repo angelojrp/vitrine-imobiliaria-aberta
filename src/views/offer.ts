@@ -1,22 +1,21 @@
 import type { PropertyType } from "../db/schema.js";
 import { parseSiteUrl } from "../net/site-url.js";
+import type { CopiedPhoto } from "../photos/gallery.js";
 import { typeSlug } from "../search/params.js";
 import { shortText } from "../seo/head.js";
 import { money } from "../theme/filters.js";
 import { type BreadcrumbView, buildPageView, type PageContext, type PageView } from "./page.js";
+import { buildCopiedPhotos, type CopiedPhotoView } from "./photos.js";
 
 /**
  * Modelos de visão da oferta (offer.liquid) e da oferta retirada (gone.liquid), API do
- * tema 1.2 (ADR-006). O template nunca recebe o payload cru: tudo o que ele vê passa
+ * tema 1.2 (ADR-006); na 1.5 as fotos passam a ser as cópias da vitrine (ADR-011). O
+ * template nunca recebe o payload cru: tudo o que ele vê passa
  * por aqui, já conferido, formatado e com `null` para o que faltou.
  */
 
-export interface OfferPhotoView {
-  url: string;
-  width: number | null;
-  height: number | null;
+export interface OfferPhotoView extends CopiedPhotoView {
   alt: string;
-  position: number;
 }
 
 export type LocationPrecision = "city" | "neighborhood" | "reference" | "point";
@@ -93,11 +92,13 @@ export interface OfferSource {
   /** Endereço cadastrado do site (reserva se o `advertiser.url` não servir). */
   siteBaseUrl: string;
   sourceUpdatedAt: Date | null;
+  /** Fotos copiadas da oferta (src/photos/gallery.ts); sem elas, a página sai sem fotos. */
+  photos?: readonly CopiedPhoto[] | null;
   /** Tipo da oferta (coluna `type`), para a trilha; sem ele, a trilha pula o tipo. */
   type?: PropertyType | null;
   /** Município resolvido (tabela do IBGE), para a trilha; null quando não foi resolvido. */
   city?: { name: string; state: string; slug: string } | null;
-  /** Modo local (FEED_ALLOW_PRIVATE): aceita links e fotos `http:` de hosts locais. */
+  /** Modo local (FEED_ALLOW_PRIVATE): aceita links `http:` de hosts locais. */
   localMode?: boolean;
 }
 
@@ -218,23 +219,14 @@ export function buildLocation(raw: unknown, cityFallback: string | null): OfferL
   };
 }
 
-export function buildPhotos(raw: unknown, title: string, localMode = false): OfferPhotoView[] {
-  if (!Array.isArray(raw)) return [];
-  const photos: OfferPhotoView[] = [];
-  for (const item of raw) {
-    const photo = obj(item);
-    const url = photo ? safeSiteUrl(photo.url, localMode) : null;
-    if (!photo || !url) continue;
-    const position = count(photo.position) ?? photos.length + 1;
-    photos.push({
-      url,
-      width: count(photo.width),
-      height: count(photo.height),
-      alt: `${title} (foto ${position})`,
-      position,
-    });
-  }
-  return photos.sort((a, b) => a.position - b.position);
+export function buildPhotos(
+  copied: readonly CopiedPhoto[] | null,
+  title: string,
+): OfferPhotoView[] {
+  return buildCopiedPhotos(copied).map((photo) => ({
+    ...photo,
+    alt: `${title} (foto ${photo.position})`,
+  }));
 }
 
 function buildAttributes(raw: unknown): OfferView["attributes"] {
@@ -347,7 +339,7 @@ export function buildOfferView(source: OfferSource): OfferView | null {
     },
     attributes: buildAttributes(payload.attributes),
     location: buildLocation(payload.location, null),
-    photos: buildPhotos(payload.photos, title, source.localMode),
+    photos: buildPhotos(source.photos ?? null, title),
     responsible: responsibleName
       ? { name: responsibleName, creci: text(responsibleRaw?.creci) }
       : null,
@@ -383,6 +375,7 @@ const SCHEMA_TYPES: Readonly<Record<string, string>> = {
 export function buildOfferJsonLd(
   offer: OfferView,
   isoDate: string | null,
+  imageUrls: string[] = [],
 ): Record<string, unknown> {
   const { location, features } = offer;
   const address: Record<string, unknown> = { "@type": "PostalAddress", addressCountry: "BR" };
@@ -424,7 +417,7 @@ export function buildOfferJsonLd(
     },
   };
   if (offer.description) data.description = offer.description;
-  if (offer.photos.length > 0) data.image = offer.photos.map((p) => p.url);
+  if (imageUrls.length > 0) data.image = imageUrls;
   if (isoDate) data.datePosted = isoDate;
   return data;
 }
@@ -437,11 +430,20 @@ export function buildOfferPage(
   // A canônica fica no site do corretor (ADR-004, item 1); a página da vitrine segue
   // indexável por esse sinal, com Open Graph e JSON-LD próprios.
   const iso = updatedAt && !Number.isNaN(updatedAt.getTime()) ? updatedAt.toISOString() : null;
+  // Open Graph e JSON-LD pedem endereço absoluto: a maior cópia de cada foto, na origem
+  // pública da vitrine. Sem PUBLIC_URL, a página sai sem imagem nos metadados.
+  const { publicUrl } = context;
+  const images = publicUrl
+    ? offer.photos.flatMap((photo) => {
+        const largest = photo.variants.at(-1);
+        return largest ? [`${publicUrl}${largest.url}`] : [];
+      })
+    : [];
   const page = buildPageView(context, offer.title, describe(offer), {
     canonicalUrl: offer.contact.listingUrl,
-    imageUrl: offer.photos[0]?.url ?? null,
+    imageUrl: images[0] ?? null,
     ogType: "article",
-    jsonLd: buildOfferJsonLd(offer, iso),
+    jsonLd: buildOfferJsonLd(offer, iso, images),
   });
   return { page, offer };
 }

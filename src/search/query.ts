@@ -8,6 +8,7 @@ import {
   siteConnections,
 } from "../db/schema.js";
 import { type VisibilityRule, visibleOfferCondition } from "../offers/visibility.js";
+import { type CopiedPhoto, copiedPhotosColumn, hasCopiedPhoto } from "../photos/gallery.js";
 import { type Cursor, encodeCursor, type SearchCriteria, type SortKey } from "./params.js";
 
 /**
@@ -55,7 +56,8 @@ export interface CardRow {
   /** Título, quartos e área construída do `property`. */
   property: Json;
   location: Json;
-  photos: Json;
+  /** Fotos copiadas, na ordem da galeria. */
+  photos: CopiedPhoto[] | null;
   advertiser: Json;
   /** ts_rank, só na ordenação por relevância. */
   rank: number | null;
@@ -85,7 +87,7 @@ function cardColumns(rank: SQL | null) {
         'builtArea', ${offers.payload} #> '{property,builtArea}')`,
     ),
     location: jsonColumn(sql`${offers.payload} -> 'location'`),
-    photos: jsonColumn(sql`${offers.payload} -> 'photos'`),
+    photos: copiedPhotosColumn(),
     advertiser: jsonColumn(sql`${siteConnections.advertiser}`),
     rank: (rank ? sql<number | null>`${rank}` : sql<number | null>`null`).mapWith((v: unknown) =>
       v === null || v === undefined ? null : Number(v),
@@ -392,19 +394,12 @@ export async function listRecentOffers(
 export const FEATURED_CANDIDATES = 5;
 
 /**
- * As ofertas visíveis mais recentes que trazem fotos. O modelo de visão escolhe a
- * primeira com uma foto válida (https), por isso vêm algumas candidatas.
+ * As ofertas visíveis mais recentes com foto copiada. O modelo de visão escolhe a primeira
+ * que vira cartão, por isso vêm algumas candidatas.
  */
 export async function listFeaturedCandidates(db: Db, rule: VisibilityRule): Promise<CardRow[]> {
   return (await offerBase(db, cardColumns(null))
-    .where(
-      and(
-        visibleOfferCondition(rule),
-        isNotNull(offers.sourceUpdatedAt),
-        sql`jsonb_typeof(${offers.payload} -> 'photos') = 'array'`,
-        sql`jsonb_array_length(${offers.payload} -> 'photos') > 0`,
-      ),
-    )
+    .where(and(visibleOfferCondition(rule), isNotNull(offers.sourceUpdatedAt), hasCopiedPhoto()))
     .orderBy(desc(offers.sourceUpdatedAt), desc(offers.id))
     .limit(FEATURED_CANDIDATES)) as CardRow[];
 }

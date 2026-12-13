@@ -70,10 +70,12 @@ async function checkOffers(): Promise<void> {
     );
     expect(site, `${offer}: anunciante desconhecido`);
     found.set(site.identity.name, (found.get(site.identity.name) ?? 0) + 1);
-    const photos = all(html, /<img[^>]+src="(http:[^"]+)"/g);
+    // As fotos são as cópias da vitrine (ADR-011): nenhuma vem do site do anunciante.
+    expect(!/<img[^>]+src="http:/.test(html), `${offer}: foto de fora da vitrine`);
+    const photos = all(html, /<img[^>]+src="(\/fotos\/[^"]+)"/g);
     expect(photos.length > 0, `${offer}: sem fotos`);
     for (const photo of photos) {
-      const { status, type } = await open(photo);
+      const { status, type } = await open(VITRINE_URL + photo);
       expect(status === 200 && type.startsWith("image/"), `${photo}: ${status} ${type}`);
     }
     const listing = all(html, /href="(http:\/\/localhost:300[123]\/[^"]+)"/g);

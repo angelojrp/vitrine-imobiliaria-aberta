@@ -38,7 +38,8 @@ export const STATUS_LABELS: Readonly<Record<ConnectionStatus, string>> = {
  */
 export const DEFAULT_STATUS_MESSAGES: Readonly<Record<ConnectionStatus, string>> = {
   pending: "Conexão recebida. As ofertas aparecem na vitrine depois da aprovação do operador.",
-  approved: "Conexão aprovada. As ofertas aparecem na vitrine depois de cada leitura do feed.",
+  approved:
+    "Conexão aprovada. As ofertas aparecem na vitrine depois da leitura do feed e da cópia das fotos.",
   suspended:
     "A exibição das ofertas está suspensa pelo operador da vitrine. A conexão continua valendo.",
   rejected: "A conexão foi recusada pelo operador da vitrine.",

@@ -35,6 +35,8 @@ export interface FeedReadDependencies {
   limits: FeedLimits;
   /** Intervalo entre leituras completas de cada site (FEED_READ_INTERVAL). */
   readIntervalMs: number;
+  /** Fotos copiadas por oferta (PHOTOS_MAX_PER_OFFER, ADR-011). */
+  maxPhotosPerOffer: number;
   /** Modo local (FEED_ALLOW_PRIVATE): aceita sites locais por `http:` (ADR-010). */
   localMode?: boolean;
   log: Pick<Logger, "info" | "warn">;
@@ -102,7 +104,7 @@ export function failureMessage(code: ReadFailureCode, httpStatus?: number): stri
     const message = `o feed respondeu HTTP ${httpStatus ?? "?"}`;
     // O endereço só muda na reconexão (ADR-009, item 2).
     return httpStatus === 404
-      ? `${message}: o endereço gravado não existe mais. O corretor precisa atualizar o site para a Imobiliária Aberta 0.10.0 ou superior, se for o caso, e conectá-lo de novo`
+      ? `${message}: o endereço gravado não existe mais. O corretor precisa atualizar o site para a Imobiliária Aberta 0.11.0 ou superior, se for o caso, e conectá-lo de novo`
       : message;
   }
   return FAILURE_MESSAGES[code];

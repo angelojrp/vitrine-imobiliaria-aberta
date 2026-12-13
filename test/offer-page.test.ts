@@ -6,6 +6,7 @@ import type { FeedLimits } from "../src/config.js";
 import { auditLog, offers, siteConnections } from "../src/db/schema.js";
 import { readSite } from "../src/feed/read.js";
 import { shortId } from "../src/offers/slug.js";
+import type { CopiedPhoto } from "../src/photos/gallery.js";
 import { changeStatus } from "../src/sites/moderation.js";
 import { createPublicEngine } from "../src/theme/engine.js";
 import { loadTheme } from "../src/theme/identity.js";
@@ -19,6 +20,7 @@ import {
 } from "../src/views/offer.js";
 import { resetTestDatabase } from "./helpers/db.js";
 import { feedFixture, mockFeed } from "./helpers/feed.js";
+import { copiedPhoto, markPhotosCopied } from "./helpers/photos.js";
 import {
   connectSite,
   type SitesTestContext,
@@ -60,11 +62,13 @@ async function readFeed(site: TestSite, body: unknown) {
       safeFetch: ctx.safeFetch,
       limits: LIMITS,
       readIntervalMs: 30 * 60_000,
+      maxPhotosPerOffer: 20,
       log: { info: () => {}, warn: () => {} } as never,
       now: ctx.clock.now,
     },
     site.id,
   );
+  await markPhotosCopied(ctx.database.db);
 }
 
 async function approvedSite() {
@@ -108,10 +112,11 @@ describe("GET /imovel/:slug", () => {
     expect(html).toContain('href="https://wa.me/5573999990000?text=');
     // sem formulário de proposta
     expect(html).not.toContain("<form");
-    // foto direta do site, preguiçosa e com dimensões
-    expect(html).toContain(`src="${site.origin}/fotos/0f9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c.jpg"`);
+    // foto servida pela vitrine, preguiçosa, com dimensões e as versões (ADR-011)
+    expect(html).toMatch(/src="\/fotos\/[0-9a-f-]{36}-800\.jpg" srcset="\/fotos\//);
+    expect(html).not.toContain(`${site.origin}/fotos/`);
     expect(html).toContain('loading="lazy"');
-    expect(html).toContain('width="2048" height="1365"');
+    expect(html).toContain('width="800" height="533"');
   });
 
   it("usa o WhatsApp e mostra o nome e o CRECI do responsável quando ele existe", async () => {
@@ -233,8 +238,13 @@ describe("modelo de visão da oferta", () => {
     property: { type: "house", title: "Casa simples" },
     location: { precision: "city", city: "Porto Seguro", state: null },
   };
-  const view = (payload: Record<string, unknown>, adv: unknown = advertiser) =>
+  const view = (
+    payload: Record<string, unknown>,
+    adv: unknown = advertiser,
+    photos: CopiedPhoto[] = [],
+  ) =>
     buildOfferView({
+      photos,
       payload: { ...base, ...payload },
       advertiser: adv,
       siteBaseUrl: "https://imobiliaria.example.com",
@@ -365,16 +375,10 @@ describe("modelo de visão da oferta", () => {
   });
 
   describe("página da oferta com mosaico, custo mensal e contato fixo (#59)", () => {
-    const photo = (n: number) => ({
-      url: `https://imobiliaria.example.com/fotos/${n}.jpg`,
-      width: 800,
-      height: 600,
-      position: n,
-    });
     /** HTML sem indentação entre tags e com o espaço do `money` comum, para conferir por texto. */
     const flat = (html: string) => html.replace(/>\s+</g, "><").replace(/\u00a0/g, " ");
-    const render = async (payload: Record<string, unknown>) => {
-      const offer = view(payload);
+    const render = async (payload: Record<string, unknown>, photos?: CopiedPhoto[]) => {
+      const offer = view(payload, undefined, photos);
       if (!offer) throw new Error("oferta sem modelo de visão");
       const presentation = buildPresentation(loadTheme(null));
       const context = {
@@ -387,7 +391,7 @@ describe("modelo de visão da oferta", () => {
     };
 
     it("mosaico com a principal e duas menores, e 'Ver N fotos' ancorado na galeria completa", async () => {
-      const html = await render({ photos: [1, 2, 3, 4, 5].map(photo) });
+      const html = await render({}, [1, 2, 3, 4, 5].map(copiedPhoto));
       expect(html).toContain("gallery-mosaic gallery-mosaic-3");
       expect(html).toContain('gallery-tile gallery-tile-main"');
       expect(html).toContain(
@@ -398,7 +402,7 @@ describe("modelo de visão da oferta", () => {
     });
 
     it("com até três fotos não há botão nem galeria completa", async () => {
-      const html = await render({ photos: [1, 2].map(photo) });
+      const html = await render({}, [1, 2].map(copiedPhoto));
       expect(html).toContain("gallery-mosaic-2");
       expect(html).not.toContain("galeria-completa");
       expect(html).not.toContain("Ver 2 fotos");
@@ -408,7 +412,7 @@ describe("modelo de visão da oferta", () => {
     });
 
     it("barra fixa do celular com preço, responsável e WhatsApp (#60)", async () => {
-      const html = await render({ photos: [1].map(photo) });
+      const html = await render({}, [1].map(copiedPhoto));
       const bar = /<div class="contact-bar"[\s\S]*?<\/div>/.exec(html)?.[0] ?? "";
       expect(bar).toContain('aria-label="Contato rápido"');
       expect(bar).toContain("contact-bar-price");

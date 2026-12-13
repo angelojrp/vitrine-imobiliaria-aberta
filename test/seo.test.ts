@@ -10,6 +10,7 @@ import { changeStatus } from "../src/sites/moderation.js";
 import { resetTestDatabase } from "./helpers/db.js";
 import { feedFixture, mockFeed } from "./helpers/feed.js";
 import { PUBLIC_URL } from "./helpers/panel-app.js";
+import { markPhotosCopied } from "./helpers/photos.js";
 import {
   connectSite,
   type SitesTestContext,
@@ -50,11 +51,13 @@ async function readFeed(site: TestSite, body: unknown) {
       safeFetch: ctx.safeFetch,
       limits: LIMITS,
       readIntervalMs: 30 * 60_000,
+      maxPhotosPerOffer: 20,
       log: { info: () => {}, warn: () => {} } as never,
       now: ctx.clock.now,
     },
     site.id,
   );
+  await markPhotosCopied(ctx.database.db);
 }
 
 async function approvedSite() {

@@ -4,7 +4,7 @@
  * demo/ da Imobiliária Aberta; aqui só se decide quem anuncia o quê.
  */
 
-/** Único endereço da vitrine na demonstração: os links e as fotos apontam para ele. */
+/** Único endereço da vitrine na demonstração: os links apontam para ele. */
 export const VITRINE_URL = "http://localhost:3000";
 
 /** Conta do operador, criada só nesta imagem, sem senha conhecida. */
