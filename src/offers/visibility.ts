@@ -55,14 +55,32 @@ export function visibleOfferCondition(rule: VisibilityRule = {}): SQL {
   ) as SQL;
 }
 
-/** Origem da `url` do anúncio, em minúsculas e sem a porta padrão do https. */
-const listingOrigin = sql`regexp_replace(lower(substring(${offers.payload} ->> 'url' from '^[^:/?#]+://[^/?#]+')), ':443$', '')`;
+/**
+ * A `url` como a resposta do contrato da busca a aceita: `https://` em minúsculas, sem nenhum
+ * espaço (os mesmos do `\s` do JSON Schema) e com até 2.000 caracteres. O feed é mais tolerante.
+ */
+const AGENT_URL_PATTERN =
+  "^https://[^\\s\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]+$";
+const AGENT_URL_MAX_LENGTH = 2000;
+
+/**
+ * O endereço do anúncio está na mesma origem do site (em minúsculas e sem a porta padrão do
+ * https) e cabe na resposta. A subconsulta com OFFSET 0 lê o payload uma vez só por oferta: é a
+ * parte cara da busca (#88).
+ */
+const listingAtSite = sql`(
+  select regexp_replace(lower(substring(listing.url from '^[^:/?#]+://[^/?#]+')), ':443$', '') = ${siteConnections.baseUrl}
+    and listing.url ~ ${AGENT_URL_PATTERN}
+    and char_length(listing.url) <= ${AGENT_URL_MAX_LENGTH}
+  from (select ${offers.payload} ->> 'url' as url offset 0) as listing)`;
 
 /**
  * Regra única das ofertas que podem ir a um agente de IA (ADR-012, item 4; blueprint de
  * backend, `agent_visibility`): a das páginas públicas, inteira, E a marca `shareWithAgents`
  * da última leitura E a leitura da oferta há no máximo 24 horas (`confirmed_at`, da página ou
- * da busca por ids) E o site em https com o anúncio na **mesma origem** dele.
+ * da busca por ids) E o site em https com o anúncio na **mesma origem** dele,
+ * num endereço que o schema da resposta aceita. Tudo isso fica na regra, e não na montagem da
+ * resposta, para `total` contar só o que pode sair.
  *
  * Todo caminho até um agente usa esta condição, sobre `offers` junto com `site_connections`;
  * nenhuma rota escreve o filtro à mão. Ela é mais estreita que a das páginas: a oferta que não
@@ -77,7 +95,7 @@ export function agentOfferCondition(rule: VisibilityRule = {}): SQL {
     eq(offers.shareWithAgents, true),
     readSince,
     like(siteConnections.baseUrl, "https://%"),
-    sql`${listingOrigin} = ${siteConnections.baseUrl}`,
+    listingAtSite,
   ) as SQL;
 }
 

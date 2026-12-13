@@ -1,0 +1,70 @@
+{
+  "status": "results",
+  "coverage": "complete",
+  "message": null,
+  "total": 2,
+  "offset": 0,
+  "offers": [
+    {
+      "site": "https://imobiliaria-exemplo.test",
+      "offerId": "6f1c2a7e-0000-4000-8000-000000000101",
+      "propertyId": "6f1c2a7e-0000-4000-8000-000000000001",
+      "url": "https://imobiliaria-exemplo.test/imoveis/6f1c2a7e-0000-4000-8000-000000000001?finalidade=sale",
+      "advertiser": {
+        "name": "Imobiliária Exemplo",
+        "creci": "J-00000"
+      },
+      "purpose": "sale",
+      "price": 680000,
+      "priceUnit": "total",
+      "condoFee": 650,
+      "iptu": {
+        "amount": 1800,
+        "period": "year"
+      },
+      "conditions": ["acceptsFinancing", "acceptsFgts", "documentsOk"],
+      "type": "apartment",
+      "title": "Apartamento de 3 quartos perto da praia",
+      "bedrooms": 3,
+      "bathrooms": 2,
+      "parkingSpaces": 2,
+      "builtArea": 92.5,
+      "landArea": null,
+      "city": "Porto Seguro",
+      "state": "BA",
+      "neighborhood": "Centro",
+      "photo": "https://imobiliaria-exemplo.test/fotos/0f9e8d7c-6b5a-4f3e-8d1c-0b9a8f7e6d5c-800.jpg",
+      "availabilityCheckedAt": "2026-12-01T12:00:00.000Z",
+      "readAt": "2026-12-11T14:30:00.000Z"
+    },
+    {
+      "site": "https://corretora-modelo.test",
+      "offerId": "6f1c2a7e-0000-4000-8000-000000000101",
+      "propertyId": "6f1c2a7e-0000-4000-8000-000000000001",
+      "url": "https://corretora-modelo.test/imoveis/6f1c2a7e-0000-4000-8000-000000000001?finalidade=sale",
+      "advertiser": {
+        "name": "Corretora Modelo",
+        "creci": null
+      },
+      "purpose": "sale",
+      "price": 545000,
+      "priceUnit": "total",
+      "condoFee": null,
+      "iptu": null,
+      "conditions": [],
+      "type": "apartment",
+      "title": "Apartamento de 2 quartos com varanda",
+      "bedrooms": 2,
+      "bathrooms": 1,
+      "parkingSpaces": null,
+      "builtArea": 64,
+      "landArea": null,
+      "city": "Porto Seguro",
+      "state": "BA",
+      "neighborhood": null,
+      "photo": null,
+      "availabilityCheckedAt": null,
+      "readAt": "2026-12-11T13:05:00.000Z"
+    }
+  ]
+}

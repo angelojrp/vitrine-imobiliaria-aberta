@@ -118,6 +118,15 @@ export class TokenRateLimiter {
     return current.count <= this.max;
   }
 
+  /** Segundos até a janela desta chave virar, para o Retry-After; nunca menos de 1. */
+  retryAfterSeconds(key: string, now = Date.now()): number {
+    const start = this.windows.get(key)?.start ?? now;
+    return Math.min(
+      Math.ceil(this.windowMs / 1000),
+      Math.max(1, Math.ceil((start + this.windowMs - now) / 1000)),
+    );
+  }
+
   private evict(now: number): void {
     for (const [key, window] of this.windows) {
       if (now - window.start >= this.windowMs) this.windows.delete(key);

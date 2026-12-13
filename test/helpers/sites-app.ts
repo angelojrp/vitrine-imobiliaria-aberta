@@ -10,6 +10,7 @@ import { createDatabase } from "../../src/db/client.js";
 import { createSafeFetch, type SafeFetch } from "../../src/net/safe-fetch.js";
 import { createDiskStorage } from "../../src/photos/storage.js";
 import type { RevocationDependencies } from "../../src/sites/revocation.js";
+import type { LoadedTheme } from "../../src/theme/identity.js";
 import { themeWithLegal } from "./connection-app.js";
 import { MockInstallation } from "./mock-installation.js";
 import { Clock, type PanelTestContext, PUBLIC_URL } from "./panel-app.js";
@@ -40,6 +41,10 @@ export async function sitesApp(
     photos?: { dir: string; maxBytes: number };
     /** AGENT_SEARCH_ENABLED (padrão: ausente, como desligada). */
     agentSearch?: boolean;
+    /** AGENT_SEARCH_HOURLY_LIMIT (padrão: 1200). */
+    agentSearchHourlyLimit?: number;
+    /** Tema (padrão: o embutido, com a política e o termo). */
+    theme?: LoadedTheme;
   } = {},
 ): Promise<SitesTestContext> {
   const agent = new MockAgent();
@@ -67,9 +72,12 @@ export async function sitesApp(
       searchTextEnabled: options.searchText ?? true,
       publicUrlIsHttps: true,
       ...(options.agentSearch !== undefined ? { agentSearchEnabled: options.agentSearch } : {}),
+      ...(options.agentSearchHourlyLimit !== undefined
+        ? { agentSearchHourlyLimit: options.agentSearchHourlyLimit }
+        : {}),
     },
     checkDatabase: async () => true,
-    theme: themeWithLegal(),
+    theme: options.theme ?? themeWithLegal(),
     ...(options.photos ? { photos: createDiskStorage(options.photos.dir) } : {}),
     logStream: { write: (line: string) => void logs.push(line) },
     connections: {

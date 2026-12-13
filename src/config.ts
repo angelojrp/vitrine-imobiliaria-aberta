@@ -7,6 +7,9 @@ import { CryptoError, type MasterKey, parseMasterKeys } from "./crypto/keyring.j
 import { isLocalPublicHost } from "./net/site-url.js";
 import { DEFAULT_AVAILABILITY_MAX_AGE_MS } from "./offers/visibility.js";
 
+/** Padrão de AGENT_SEARCH_HOURLY_LIMIT (ADR-012, item 6). */
+export const DEFAULT_AGENT_SEARCH_HOURLY_LIMIT = 1200;
+
 /**
  * Variáveis de ambiente lidas pela vitrine. A lista completa e planejada fica em
  * `config.variables` do blueprint de backend; cada issue acrescenta aqui as que
@@ -49,6 +52,7 @@ const EnvSchema = Type.Object({
   MARKETPLACE_REGION_CITIES: Type.Optional(Type.String()),
   ROBOTS_DISALLOW_ALL: Type.Optional(Type.Union([Type.Literal("true"), Type.Literal("false")])),
   AGENT_SEARCH_ENABLED: Type.Optional(Type.Union([Type.Literal("true"), Type.Literal("false")])),
+  AGENT_SEARCH_HOURLY_LIMIT: Type.Optional(Type.Integer({ minimum: 60, maximum: 100_000 })),
   TRUST_PROXY: Type.Optional(Type.String()),
   AUTH_MODE: Type.Optional(Type.String()),
   AUDIT_RETENTION_DAYS: Type.Optional(Type.Integer({ minimum: 1, maximum: 3650 })),
@@ -74,8 +78,10 @@ export interface Config {
   searchTextEnabled: boolean;
   /** ROBOTS_DISALLOW_ALL: o robots.txt bloqueia tudo (homologação, ADR-004). */
   robotsDisallowAll: boolean;
-  /** AGENT_SEARCH_ENABLED: declara agents.search no documento do cliente (ADR-012, item 1). */
+  /** AGENT_SEARCH_ENABLED: declara agents.search no documento do cliente e abre /mcp (ADR-012, item 1). */
   agentSearchEnabled: boolean;
+  /** AGENT_SEARCH_HOURLY_LIMIT: buscas de agentes por hora, de todos somados (ADR-012, item 6). */
+  agentSearchHourlyLimit: number;
   /** Chaves mestras de FEED_KEYS (ou FEED_KEYS_FILE) e a ativa (ADR-001, item 5). */
   masterKeys: MasterKey[];
   masterKeyActive: string;
@@ -495,6 +501,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     searchTextEnabled: (parsed.SEARCH_TEXT_ENABLED ?? "true") === "true",
     robotsDisallowAll: parsed.ROBOTS_DISALLOW_ALL === "true",
     agentSearchEnabled: parsed.AGENT_SEARCH_ENABLED === "true",
+    agentSearchHourlyLimit: parsed.AGENT_SEARCH_HOURLY_LIMIT ?? DEFAULT_AGENT_SEARCH_HOURLY_LIMIT,
     masterKeys: masterKeys.keys,
     masterKeyActive: masterKeys.active,
     feedAllowPrivate,
