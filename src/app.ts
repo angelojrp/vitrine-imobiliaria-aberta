@@ -1,9 +1,10 @@
 import cookie from "@fastify/cookie";
 import Fastify, { type FastifyInstance, LogController } from "fastify";
 import type { DestinationStream } from "pino";
+import { OidcClient } from "./auth/oidc-client.js";
 import { loadSession } from "./auth/sessions.js";
 import { registerPanelGuard } from "./authz/guard.js";
-import type { Config, ConnectionApproval, MarketplaceConfig } from "./config.js";
+import type { Config, ConnectionApproval, MarketplaceConfig, OidcConfig } from "./config.js";
 import {
   CONNECT_PATH,
   clientIdFor,
@@ -21,6 +22,7 @@ import {
 import type { PhotoStorage } from "./photos/storage.js";
 import { panelCookieNames } from "./routes/panel/context.js";
 import { panelRoutes } from "./routes/panel/index.js";
+import { OIDC_CALLBACK_PATH } from "./routes/panel/oidc.js";
 import { connectionNoticeRoutes } from "./routes/public/connection-notices.js";
 import { connectionStatusRoutes } from "./routes/public/connection-status.js";
 import { connectionRoutes } from "./routes/public/connections.js";
@@ -72,6 +74,11 @@ export interface PanelDependencies {
    * revogação fica pendente para o worker.
    */
   safeFetch?: SafeFetch;
+  /**
+   * Entrada pelo provedor de identidade (ADR-007); sem ela, o modo local. O cliente HTTP é
+   * outro, que aceita endereços privados: o emissor é configurado pelo operador.
+   */
+  oidc?: { config: OidcConfig; fetch: SafeFetch } | null;
   /** CONNECTION_APPROVAL, mostrado na lista de sites (padrão manual). */
   approval?: ConnectionApproval;
   /** SITE_STALE_AFTER, para o painel dizer que as ofertas de um site parado sumiram. */
@@ -396,7 +403,16 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     offers: homeOffers,
   });
   if (panel && csrf) {
+    const { oidc } = panel;
     await app.register(panelRoutes, {
+      oidc: oidc
+        ? new OidcClient(
+            oidc.config,
+            `${panel.publicUrl}${OIDC_CALLBACK_PATH}`,
+            oidc.fetch,
+            panelNow,
+          )
+        : null,
       db: panel.db,
       keyring: panel.keyring,
       csrf,

@@ -10,6 +10,9 @@
   <dt>Nome</dt><dd>{{ account.displayName }}</dd>
   <dt>Papel</dt><dd>{{ account.roleLabel }}</dd>
   <dt>Estado</dt><dd>{{ account.statusLabel }}</dd>
+  {%- if access != "local" %}
+  <dt>Provedor</dt><dd>{% if account.linked %}Vinculada{% else %}Não vinculada: a conta não entra{% endif %}</dd>
+  {%- endif %}
   <dt>Criada em</dt><dd>{{ account.createdAt }}</dd>
   <dt>Última entrada</dt><dd>{% if account.lastLoginAt %}{{ account.lastLoginAt }}{% else %}—{% endif %}</dd>
 </dl>
@@ -33,7 +36,7 @@
   <form action="{{ actions.resetUrl }}" method="post" class="inline-form">
     <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
     <button type="submit">Redefinir o acesso</button>
-    <span class="hint">Apaga a senha e o código e gera um link de ativação novo.</span>
+    <span class="hint">{% if access == "oidc_claim" %}Apaga o código e encerra as sessões. A pessoa cadastra o código de novo na próxima entrada.{% elsif access == "oidc_link" %}Desfaz o vínculo com o provedor, apaga o código e gera um link de ativação novo.{% else %}Apaga a senha e o código e gera um link de ativação novo.{% endif %}</span>
   </form>
   {%- endif %}
   {%- if actions.blockUrl %}
