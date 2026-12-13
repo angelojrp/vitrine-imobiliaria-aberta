@@ -198,6 +198,7 @@ database:
         - "status (CHECK active | removed), removed_at, first_seen_at, updated_at"
         - "confirmed_at (última vez que o feed trouxe a oferta válida, mesmo sem mudança; null no marcador; sem índice, ADR-009, item 4)"
         - "city_code (FK municipalities; null quando não resolvido), state, type (CHECK house | apartment | land | commercial | rural), purpose (CHECK sale | rent), price_cents bigint (null no marcador)"
+        - "bedrooms integer (#86, drizzle/0014_quartos_da_oferta.sql, que preenche o já gravado): quartos do feed, limitados a 32767; null quando não informados e no marcador"
         - "published_at, availability_checked_at, source_updated_at (null no marcador)"
         - "payload_hash (SHA-256 da versão e do payload), feed_version, payload jsonb (null no marcador)"
         - "search_vector tsvector, search_terms text (null no marcador)"
@@ -570,7 +571,8 @@ search:
   module: src/search/
   routes: "GET /busca e GET /<uf>/<municipio>[/<tipo>] (ADR-004)"
   rules:
-    - "Filtros: município (city_code), tipo, finalidade, faixa de preço e texto livre; todos na URL (q, municipio, tipo, finalidade, preco_min, preco_max, ordem, apos), validados por schema TypeBox. Valor inválido é descartado sem erro; o preço vem em reais inteiros e é guardado em centavos."
+    - "Filtros: município (city_code), tipo, finalidade, faixa de preço, mínimo de quartos e texto livre; todos na URL (q, municipio, tipo, finalidade, preco_min, preco_max, quartos_min, ordem, apos), validados por schema TypeBox. Valor inválido é descartado sem erro; o preço vem em reais inteiros e é guardado em centavos. quartos_min vai de 1 a 100, e a oferta sem quartos informados fica fora quando ele é usado (#86)."
+    - "(#86) Quartos filtram pela coluna offers.bedrooms, sem índice próprio. Medido com 50 mil ofertas: lendo o payload, contagem e página passavam de 250 ms (contra 37 ms sem filtro); pela coluna, ficam entre 20 e 35 ms, como o filtro de preço, e em 5 ms com município, tipo e finalidade."
     - "Nas páginas por município o caminho vale mais que a query: município e tipo vêm da URL e saem das ligações de paginação. Município ou tipo sem oferta visível, UF fora de duas letras e tipo fora da lista fixa respondem 404."
     - "Ordenação por atualização (padrão), por preço (menor e maior) e, com texto, por relevância (ts_rank, padrão com texto); sem texto, relevância vale como atualização. No formulário, a opção da ordem padrão vai com valor vazio: quem digita um texto numa página sem texto recebe a relevância, não a ordem por atualização que estava selecionada. Paginação por chave (keyset) com 24 ofertas por página, nunca OFFSET: o cursor opaco (apos) leva o sentido, o valor das colunas da ordenação e o id, e permite ir e voltar. Cursor inválido ou de outra ordenação é ignorado (primeira página), inclusive data fora do calendário ou do ano 0000, que o cast para timestamptz recusaria."
     - "Texto: websearch_to_tsquery('vitrine_pt', q) sobre search_vector; sem resultado na primeira página, sugestão por similaridade (pg_trgm, word_similarity >= 0.5) em search_terms, respeitando a visibilidade e os outros filtros, no máximo 6."

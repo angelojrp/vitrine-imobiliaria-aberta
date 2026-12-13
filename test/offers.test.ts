@@ -229,6 +229,7 @@ describe("gravação das ofertas", () => {
       payload: null,
       payloadHash: null,
       priceCents: null,
+      bedrooms: null,
       searchVector: null,
       searchTerms: null,
       feedVersion: null,

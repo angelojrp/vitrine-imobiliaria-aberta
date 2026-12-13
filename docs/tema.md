@@ -62,7 +62,7 @@ docker compose restart web
 
 | Campo | O que é | Regras |
 | --- | --- | --- |
-| `themeApi` | Versão da API do tema para a qual o tema foi feito | Obrigatório. Hoje, `"1.7"` (um tema `"1.0"` a `"1.6"` continua valendo) |
+| `themeApi` | Versão da API do tema para a qual o tema foi feito | Obrigatório. Hoje, `"1.8"` (um tema `"1.0"` a `"1.7"` continua valendo) |
 | `name` | Nome da vitrine, no cabeçalho, no título das páginas e no `alt` do logo | Até 60 caracteres |
 | `tagline` | Chamada da vitrine, usada na descrição das páginas e na faixa do topo do tema padrão | Até 160 |
 | `colors` | `primary` (links e botões), `primaryContrast` (texto dos botões), `accent` (indicador de foco), `background` e `text` | `#rrggbb`. Pode informar só algumas |

@@ -24,6 +24,7 @@ description: >
   para 1.5: as fotos passam a ser as cópias da vitrine, com variants e srcset
   (ADR-011). A #53 subiu para 1.6: os contatos da oferta abrem numa nova aba.
   A #129 subiu para 1.7: a faixa de fotos da oferta recebe o foco do teclado.
+  A #86 subiu para 1.8: a busca filtra por mínimo de quartos.
   O catálogo só muda pelas regras de versão.
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -31,9 +32,9 @@ description: >
 # ─────────────────────────────────────────────────────────────────────────────
 
 theme_api:
-  status: implemented # #9; 1.1 na #33; 1.2 na #7; 1.3 na #6; 1.4 aberta na #57 e completada na #61 (épico #55); 1.5 na #80 (épico #77); 1.6 na #53; 1.7 na #129
+  status: implemented # #9; 1.1 na #33; 1.2 na #7; 1.3 na #6; 1.4 aberta na #57 e completada na #61 (épico #55); 1.5 na #80 (épico #77); 1.6 na #53; 1.7 na #129; 1.8 na #86
   module: src/theme/api.ts
-  version: "1.7"
+  version: "1.8"
   rules:
     - "Acrescentar template, campo ou filtro: sobe o MINOR."
     - "Remover, renomear, mudar tipo ou sentido de campo, template ou filtro: sobe o MAJOR e exige versão maior da vitrine."
@@ -116,7 +117,7 @@ templates:
   partials:
     partials/header.liquid: "cabeçalho; recebe page (via render). (1.4, #60) o menu fica num <details class=nav-menu> (botão Menu, sem script) no celular; a partir de 52rem o CSS mostra a lista direto. (1.4, #57) faixa com page.site.tagline, marca e menu (Início, Buscar imóveis) com aria-current no item da página e o link 'Anuncie seu imóvel' quando page.nav.connectUrl existe"
     partials/footer.liquid: "rodapé, contatos do operador, links legais e selo; recebe page. (1.4, #57) links agrupados em operador (contatos e footer.links), corretores (/conectar e termo de adesão) e legal; grupo vazio não aparece"
-    partials/search-form.liquid: "formulário de busca; respeita page.search.textEnabled; recebe page e, na página de busca (1.3), search, o que mostra também os filtros de município, tipo, finalidade, preço e ordenação. (1.4, #58) com sortOutside verdadeiro, a ordenação sai do partial: o search.liquid embutido a mostra acima da grade, ligada ao formulário filtros-busca pelo atributo form, e só passa sortOutside quando há resultados (sem ele, o partial continua com a ordenação, como na 1.3). (1.4, #57) com home (no início), o formulário do destaque: texto (se ligado), finalidade (Todos/Comprar/Alugar), tipo, município (home.cities, se houver) e preço até, com os mesmos nomes de campo da busca"
+    partials/search-form.liquid: "formulário de busca; respeita page.search.textEnabled; recebe page e, na página de busca (1.3), search, o que mostra também os filtros de município, tipo, finalidade, preço e ordenação. (1.8, #86) e o select quartos_min ('Qualquer' e search.options.bedrooms), depois dos preços; o formulário do início não o tem. (1.4, #58) com sortOutside verdadeiro, a ordenação sai do partial: o search.liquid embutido a mostra acima da grade, ligada ao formulário filtros-busca pelo atributo form, e só passa sortOutside quando há resultados (sem ele, o partial continua com a ordenação, como na 1.3). (1.4, #57) com home (no início), o formulário do destaque: texto (se ligado), finalidade (Todos/Comprar/Alugar), tipo, município (home.cities, se houver) e preço até, com os mesmos nomes de campo da busca"
     partials/offer-card.liquid: "(1.3, #6) cartão de oferta na lista; recebe offer (um OfferCard, via render). (1.5, #80) a foto usa srcset e sizes; o render aceita sizes (a largura do cartão fora da grade) e, sem ele, vale a largura na grade. (1.4, #58) foto 4:3 (ou o estado sem foto: fundo neutro, ícone SVG do tipo e o texto 'sem foto'), selo da finalidade, preço em destaque (com '/mês' no aluguel), título, bairro e município, e as características numa linha com borda fina; sem anunciante nem data de atualização. (1.4, #61) selo 'N fotos' no canto da foto quando photoCount passa de 1"
     partials/breadcrumbs.liquid: "(1.4, #61) trilha de navegação; recebe breadcrumbs (via render). nav com aria-label e lista ordenada; o item com url é link, o sem url (a página atual) leva aria-current=page; com um item só, nada é renderizado"
     partials/pagination.liquid: "(1.3, #6) anterior e próxima (keyset); recebe pagination (via render). (1.4, #58) botões Anterior e Próxima com pagination.label no centro"
@@ -154,18 +155,19 @@ view_models:
       - "(1.4, #61) types, recentOffers e featured só consideram ofertas visíveis (visibleOfferCondition: conexão approved, site lido há pouco e disponibilidade recente) e vêm da mesma memória de validade curta da lista de municípios."
       - "(1.4, #61) featured pode estar também em recentOffers: o home.liquid embutido não repete o destaque na lista."
   search:
-    filters: "city{code, name, state} | null, type | null, purpose | null, priceMin | null, priceMax | null, q | null, sort"
-    options: "cities[{code, name, state, selected}], types[{value, label, selected}], purposes[{value, label, selected}], sorts[{value, label, selected}]"
+    filters: "city{code, name, state} | null, type | null, purpose | null, priceMin | null, priceMax | null, bedroomsMin | null, q | null, sort"
+    options: "cities[{code, name, state, selected}], types[{value, label, selected}], purposes[{value, label, selected}], bedrooms[{value, label, selected}], sorts[{value, label, selected}]"
     heading: "título da página (ex.: 'Apartamentos em Campinas - SP')"
     total: "número de ofertas que atendem aos filtros e ao texto, em todas as páginas (1.4, #61)"
     breadcrumbs: "[{name, url | null}] trilha Início › município › tipo (1.4, #61); url null na página atual"
     results: "[OfferCard]"
     suggestions: "[OfferCard] da busca por similaridade, quando results está vazio"
-    activeFilters: "[{key, label, removeUrl}] filtros ativos (1.4, #58), na ordem q, city, type, purpose, priceMin e priceMax"
+    activeFilters: "[{key, label, removeUrl}] filtros ativos (1.4, #58), na ordem q, city, type, purpose, priceMin, priceMax e bedroomsMin (1.8, #86)"
     pagination: "prevUrl | null, nextUrl | null, label"
     isEmpty: "boolean"
     rules:
       - "type, purpose e sort trazem o valor da URL (casas, apartamentos, terrenos, comerciais, rurais; venda, aluguel; recentes, menor-preco, maior-preco, relevancia); priceMin e priceMax são reais inteiros."
+      - "(1.8, #86) bedroomsMin é o mínimo de quartos da URL (quartos_min, inteiro de 1 a 100; outro valor é descartado); oferta sem quartos informados fica fora. options.bedrooms vai de 1 a 5, com value o número e label '1 quarto ou mais' ou 'N ou mais quartos', e inclui o mínimo da URL quando ele é outro."
       - "options.cities traz só municípios com oferta visível; options.sorts só traz relevancia quando há texto, e a primeira opção (a ordem padrão: relevância com texto, recentes sem) vem com value vazio, para um texto novo cair na relevância; sem busca textual (page.search.textEnabled falso), q é sempre null."
       - "prevUrl e nextUrl já vêm prontos e com os filtros; o cursor é opaco. (1.4, #58) label é o texto do centro da paginação ('12 imóveis nesta página'): sem número de página, porque o cursor é opaco."
       - "(1.4, #58) Cada activeFilters[].removeUrl é a mesma busca sem aquele filtro, com os outros mantidos e sem cursor. Nas páginas por município, um filtro fixado pelo caminho (município ou tipo) sai para /busca; os demais continuam na própria página. Remover q descarta a ordenação por relevância. O link 'Limpar filtros' do template é page.nav.searchUrl."
