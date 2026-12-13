@@ -32,6 +32,8 @@ export interface ConnectionTestOptions {
   marketplace?: Partial<MarketplaceConfig>;
   /** Cliente seguro próprio (ex.: Agent real com DNS simulado). */
   safeFetch?: SafeFetch;
+  /** AGENT_SEARCH_ENABLED (padrão: ausente, como desligada). */
+  agentSearch?: boolean;
 }
 
 export interface ConnectionTestContext {
@@ -61,6 +63,7 @@ export async function connectionApp(
       themeDir: null,
       searchTextEnabled: true,
       publicUrlIsHttps: true,
+      ...(options.agentSearch !== undefined ? { agentSearchEnabled: options.agentSearch } : {}),
     },
     checkDatabase: async () => true,
     theme: options.theme ?? themeWithLegal(),
