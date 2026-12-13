@@ -411,6 +411,16 @@ describe("modelo de visão da oferta", () => {
       expect(html.match(/<img /g)).toHaveLength(2 + 2);
     });
 
+    it("faixa de fotos alcançável pelo teclado e anunciada como lista (#129)", async () => {
+      const several = await render({}, [1, 2].map(copiedPhoto));
+      expect(several).toContain(
+        '<ul class="gallery-list" role="list" tabindex="0" aria-label="Todas as fotos">',
+      );
+      // Uma foto só não rola: sem parada de tabulação.
+      const single = await render({}, [copiedPhoto(1)]);
+      expect(single).toContain('<ul class="gallery-list" role="list">');
+    });
+
     it("barra fixa do celular com preço, responsável e WhatsApp (#60)", async () => {
       const html = await render({}, [1].map(copiedPhoto));
       const bar = /<div class="contact-bar"[\s\S]*?<\/div>/.exec(html)?.[0] ?? "";
