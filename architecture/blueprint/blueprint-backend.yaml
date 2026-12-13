@@ -17,6 +17,7 @@ decisions:
   - ../../docs/adr/adr-011-copia-local-das-fotos.md
   - ../../docs/adr/adr-012-termo-de-adesao-no-painel.md
   - ../../docs/adr/adr-013-publicacao-por-municipio.md
+  - ../../docs/adr/adr-014-api-de-leitura.md
 
 description: >
   Escopo backend: código em src/ dos três processos (web, worker e cli),
@@ -58,9 +59,11 @@ project_structure:
     - "src/connections/ — conexão pelo protocolo de marketplace v1 (ADR-008, #33): documents.ts (documento do cliente, descoberta e disponibilidade), site-origin.ts, installation.ts (metadados da instalação e recusas), oauth.ts (openid-client: autorização, troca do código e revogação), requests.ts (pedidos de conexão), store.ts (gravação e reconexão), flow.ts (início e retorno), messages.ts, status.ts (conexão pelo connection_token, status informado à instalação, #34, e limite por token) e change-notice.ts (#95): corpo do aviso de mudança no esquema change-notice-v1"
     - "src/sites/ — states.ts (estados lidos, fechados e que exibem ofertas; rótulos e textos padrão do status), moderation.ts (aprovar, recusar, suspender, reativar, encerrar, ler agora, remover e as consultas do painel) e revocation.ts (revogação na instalação e retentativas do worker) (#34); reads.ts (histórico de leituras site_reads, #5); lease.ts (#75): concessão de leitura do site (conferir, renovar e liberar); notices.ts (#94): gravações de change_notices (enqueueNotice, pendentes, resultado, falha e descarte)"
     - "src/auth/ — (#4) password.ts (scrypt), totp.ts (RFC 6238 e base32), qr.ts (QR em SVG), sessions.ts, throttle.ts (espera por conta), login.ts (entrada em duas etapas) e accounts.ts (contas, ativação, bloqueio, papel e redefinição); modo oidc (#32): oidc-client.ts (descoberta, pedido de autorização e conferência do ID token, com openid-client), oidc-transaction.ts (cookie assinado com state, nonce e PKCE) e oidc-login.ts (conta pelo emissor e sub, papel pelo claim, vínculo, sessão e cadastro do TOTP)"
-    - "src/authz/ — (#4) permissions.ts (mapa de papéis e permissões) e guard.ts (hook da raiz que nega por padrão, Origin e CSRF, e a lista de rotas do painel para o teste)"
+    - "src/authz/ — (#4) permissions.ts (mapa de papéis e permissões) e guard.ts (hook da raiz que nega por padrão, Origin e CSRF, e a lista de rotas do painel para o teste); api-guard.ts (#128): chave, escopo e limite por chave da API de leitura"
     - "src/terms/ — termo de adesão (ADR-012, #82): store.ts (rascunho, publicação, versões e CurrentTerms, o termo em vigor), markdown.ts (Markdown restrito para HTML escapado e campos por preencher) e model.ts (o modelo de docs/modelos/ como ponto de partida)"
-    - "src/cities/ — publication.ts (#131, ADR-013): modo de publicação, municípios liberados e limite de referência, com trava, auditoria e revisão na mesma transação; counts.ts (#132): a contagem por município e a comparação com o limite"
+    - "src/cities/ — publication.ts (#131, ADR-013): modo de publicação, municípios liberados e limite de referência, com trava, auditoria e revisão na mesma transação; counts.ts (#132): a contagem por município e a comparação com o limite; countBySite (#128), a mesma contagem aberta por site"
+    - "src/api/ — API de leitura (ADR-014, #128): keys.ts (criação, revogação e conferência das chaves), page.ts (versão do contrato, limit e cursor), cities.ts e connections.ts (os documentos das duas coleções)"
+    - "src/routes/api/index.ts — GET /api/v1/municipios e GET /api/v1/conexoes (#128); a tela das chaves é src/routes/panel/api-keys.ts"
     - "src/audit/ — (#4) log.ts: gravação na transação da ação, consulta paginada e limpeza"
     - "src/offers/ — page.ts (#7): busca da oferta pelo id curto do slug (faixa do uuid) e o veredito found, gone, hidden ou missing; store.ts (#44, #75): gravação e confirmação das ofertas de uma resposta do feed (storeOffers), fim da passada com a retirada por marcação (finishPass), marcadores e retirada de todas as ofertas; slug.ts (#44): slug e id curto; visibility.ts (#44, #5, #6): regra de visibilidade (oferta ativa, conexão approved, site não parado, disponibilidade confirmada há pouco, fotos prontas, #119, e município publicado, #131); cache.ts (#131): OfferCache, as listas em memória do web, com validade curta e conferência da revisão da publicação"
     - "src/search/ — params.ts (#6): parâmetros da URL validados por TypeBox, cursor opaco e montagem da query string; query.ts (#6): consulta (filtros, texto, ordenação e keyset nos dois sentidos), sugestões por trigramas, lista de municípios e existência por município e tipo"
@@ -84,7 +87,7 @@ project_structure:
 
 config:
   status: planned # #3 lê DATABASE_URL, PUBLIC_URL, PORT, LOG_LEVEL, THEME_DIR e SEARCH_TEXT_ENABLED; a #33, FEED_KEYS(_FILE), FEED_KEY_ACTIVE, FEED_ALLOW_PRIVATE, CONNECTION_APPROVAL, MARKETPLACE_* e TRUST_PROXY; a #4, AUTH_MODE e AUDIT_RETENTION_DAYS; a #32, OIDC_*; a #44, FEED_TIMEOUT, FEED_MAX_RESPONSE_BYTES e FEED_MAX_OFFER_BYTES; a #5, FEED_READ_INTERVAL, FEED_CONCURRENCY, SITE_STALE_AFTER, SITE_STALE_RETIRE_AFTER, TOMBSTONE_RETENTION_DAYS e READ_LOG_RETENTION_DAYS; a #6, AVAILABILITY_MAX_AGE; a #8, ROBOTS_DISALLOW_ALL; a #118, MEDIA_DIR, PHOTOS_MAX_PER_OFFER e PHOTOS_MAX_BYTES; as demais entram com cada issue
-  source: "Só variáveis de ambiente, validadas por um schema TypeBox em src/config.ts, e o THEME_DIR. Nada de configuração no banco: o painel gerencia só sites, contas, o termo de adesão, que é conteúdo com histórico (ADR-012), e a publicação por município, que é moderação com auditoria (ADR-013)."
+  source: "Só variáveis de ambiente, validadas por um schema TypeBox em src/config.ts, e o THEME_DIR. Nada de configuração no banco: o painel gerencia só sites, contas, o termo de adesão, que é conteúdo com histórico (ADR-012), e a publicação por município, que é moderação com auditoria (ADR-013), e as chaves da API de leitura, que são credenciais (ADR-014)."
   variables:
     DATABASE_URL: "obrigatória"
     PUBLIC_URL: "obrigatória; só a origem, com https:// (http:// só para localhost, 127.0.0.1 e .test) (canônicas, Origin do CSRF, links de ativação)"
@@ -137,7 +140,7 @@ config:
 # ─────────────────────────────────────────────────────────────────────────────
 
 database:
-  status: planned # #3 criou extensões, states, municipalities e worker_state; a #33, site_connections e connection_requests; a #4, accounts, sessions, activation_tokens e audit_log; a #44, offers e a configuração de busca vitrine_pt; a #5, site_reads (drizzle/0008_leituras.sql); a #75, offers.confirmed_at e kind e pages de site_reads (drizzle/0009_feed_v2_passadas.sql); a #94, change_notices, site_connections.retry_at e site_reads.lookups (drizzle/0010_avisos_de_mudanca.sql); a #118, offer_photos e offers.photos_ready_at (drizzle/0011_fotos_das_ofertas.sql); a #119, offers.photos_settled e as colunas photos_ de site_connections (drizzle/0012_copia_das_fotos.sql); a #81, worker_state.last_photo_check_at (drizzle/0013_conferencia_das_fotos.sql); a #82, adhesion_terms e adhesion_term_draft (drizzle/0014_termo_de_adesao.sql)
+  status: planned # #3 criou extensões, states, municipalities e worker_state; a #33, site_connections e connection_requests; a #4, accounts, sessions, activation_tokens e audit_log; a #44, offers e a configuração de busca vitrine_pt; a #5, site_reads (drizzle/0008_leituras.sql); a #75, offers.confirmed_at e kind e pages de site_reads (drizzle/0009_feed_v2_passadas.sql); a #94, change_notices, site_connections.retry_at e site_reads.lookups (drizzle/0010_avisos_de_mudanca.sql); a #118, offer_photos e offers.photos_ready_at (drizzle/0011_fotos_das_ofertas.sql); a #119, offers.photos_settled e as colunas photos_ de site_connections (drizzle/0012_copia_das_fotos.sql); a #81, worker_state.last_photo_check_at (drizzle/0013_conferencia_das_fotos.sql); a #82, adhesion_terms e adhesion_term_draft (drizzle/0014_termo_de_adesao.sql); a #128, api_keys (drizzle/0017_chaves_da_api.sql)
   engine: "PostgreSQL >= 17, drizzle-orm com postgres.js; extensões unaccent e pg_trgm na primeira migração"
   migrations:
     - "SQL gerado pelo drizzle-kit, revisado no PR, em drizzle/."
@@ -178,6 +181,10 @@ database:
       purpose: "Municípios liberados (ADR-013). Fechar apaga a linha; o histórico é a auditoria"
       columns: ["city_code (PK, FK municipalities), released_at"]
       indexes: []
+    api_keys:
+      purpose: "Chaves da API de leitura em vigor (ADR-014, #128). Revogar apaga a linha; o histórico é a auditoria. Só src/api/keys.ts escreve"
+      columns: ["id uuid, name (1 a 80 caracteres, único), key_hash (SHA-256 em hexadecimal, único), scopes text[] (CHECK: ao menos um, entre cities:read e connections:read), created_at, created_by (FK accounts, set null), last_used_at (precisão de um minuto)"]
+      indexes: ["name única", "key_hash única"]
     connection_requests:
       purpose: "Pedidos de conexão em aberto, da sessão anônima de /conectar (ADR-008, item 2); expiram em 10 minutos e são limpos pelo worker"
       columns: ["id, session_hash (SHA-256 do cookie), state, code_verifier_ciphertext (formato v1, AAD connection_request:<id>), site_origin, installation_metadata jsonb (issuer e endpoints conferidos no início; a troca do código usa os mesmos), terms_version, terms_accepted_at, created_at, expires_at"]
@@ -396,13 +403,32 @@ city_publication:
     - "Liberar, fechar e mudar o modo sobem offer_publication.revision. A lista de municípios, o início e o sitemap (OfferCache, src/offers/cache.ts) leem a revisão antes de usar a lista em memória e antes de montar a nova: a mudança vale na requisição seguinte, em qualquer processo web. Mudar o limite não sobe a revisão."
     - "O limite de referência só orienta o operador; não libera nem esconde."
     - "MARKETPLACE_REGION_* só declaram a região no documento do cliente: não escondem ofertas nem limitam a lista."
-    - "countByCity (src/cities/counts.ts) é a única contagem por município, usada pelo painel e pela API de leitura (#128). Lê o modo, o limite e as contagens no mesmo instante (repeatable read), só de ofertas ativas, e o anunciante é o site. stored: tudo o que está guardado, de qualquer conexão, e quantas têm a disponibilidade confirmada no prazo; ready: o que aparece com o município publicado (offerReadyCondition); visible: o que as páginas mostram agora (visibleOfferCondition); hidden: o guardado que não aparece, por qualquer motivo. A lista traz os municípios com ofertas guardadas e os liberados sem oferta; as ofertas sem município resolvido vêm à parte (unresolved)."
+    - "countByCity (src/cities/counts.ts) é a única contagem por município, usada pelo painel e pela API de leitura (read_api). Lê o modo, o limite e as contagens no mesmo instante (repeatable read), só de ofertas ativas, e o anunciante é o site. stored: tudo o que está guardado, de qualquer conexão, e quantas têm a disponibilidade confirmada no prazo; ready: o que aparece com o município publicado (offerReadyCondition); visible: o que as páginas mostram agora (visibleOfferCondition); hidden: o guardado que não aparece, por qualquer motivo. A lista traz os municípios com ofertas guardadas e os liberados sem oferta; as ofertas sem município resolvido vêm à parte (unresolved)."
     - "O destaque compara ready com o limite, e não stored: oferta de site pendente, suspenso ou parado, vencida ou sem fotos não apareceria ao abrir o município. Atingiu (reached): anunciantes e ofertas iguais ou acima do limite. Perto (near): os dois em pelo menos 75% do limite, arredondado para baixo e nunca zero (nearThreshold). A tela mostra o destaque com texto."
     - "Testes em test/publication.test.ts: cada página e contador nos dois modos, os três caches ligados, a mudança durante a montagem da lista, a auditoria, a concorrência e o status da conexão. Os da tela, em test/panel-cities.test.ts: as contagens, o destaque, a permissão, a confirmação e a auditoria."
   panel_routes: "GET /painel/municipios; POST /painel/municipios/limite; GET/POST /painel/municipios/modo; GET/POST /painel/municipios/:code/{liberar,fechar}. Todas com cities:manage"
   panel_rules:
     - "Liberar, fechar e mudar o modo pedem confirmação: o GET mostra o efeito no modo em vigor, sem gravar, e só o POST muda. A confirmação da mudança de modo diz quantas ofertas aparecem antes e depois, e avisa quando a vitrine ficaria vazia (ADR-013). O limite é salvo sem confirmação, porque não muda o que aparece."
     - "Os municípios não liberados vêm primeiro (os que atingiram o limite, depois os que estão perto), com mais ofertas prontas na frente; os liberados, no fim."
+
+read_api:
+  status: implemented # #128
+  modules: [src/api/, src/authz/api-guard.ts, src/routes/api/index.ts]
+  routes: "GET /api/v1/municipios (cities:read) e GET /api/v1/conexoes (connections:read); qualquer outro caminho sob /api/v1/, 404 em JSON"
+  panel_routes: "GET/POST /painel/chaves-da-api e GET/POST /painel/chaves-da-api/:id/revogar, todas com api_keys:manage (src/routes/panel/api-keys.ts)"
+  contract: ../../docs/api/leitura-v1.openapi.json
+  rules:
+    - "Só leitura (ADR-014). O contrato é o OpenAPI de docs/api/: campo novo entra nele no mesmo PR e sobe o MINOR (API_VERSION e info.version); remover, renomear ou mudar o significado de um campo exige /api/v2."
+    - "Chave: vitrine_api_ e 32 bytes em base64url, só em Authorization: Bearer. O banco guarda o SHA-256, e a chave aparece uma vez, na resposta que a criou. Lida do banco a cada pedido, sem cache: a revogada não vale na requisição seguinte. Sem nenhuma chave, tudo responde 401."
+    - "Ordem de cada pedido: limite por IP (120 por minuto, as rotas juntas), formato da chave, limite por chave (60 por minuto, TokenRateLimiter pelo hash), busca pelo hash com comparação em tempo constante, escopo e, só então, os dados. 401 não distingue o motivo; 403 para a chave sem o escopo; 429 com Retry-After."
+    - "Toda rota da API declara config.apiScope (um escopo, ou any para qualquer chave em vigor); sem declaração, 403 e erro no log."
+    - "last_used_at é gravado na conferência, no máximo uma vez por minuto por chave. É a única escrita da API."
+    - "municipios usa countByCity e conexoes usa countBySite, com a regra de visibilidade da configuração: os números são os do painel (há teste)."
+    - "Os campos são escolhidos um a um. Do advertiser saem só name, url (conferida por parseSiteUrl, senão null), creci, whatsapp e email. Conexão rejected ou ended sai com advertiser null."
+    - "Nunca saem: credenciais (chave do feed, final dela, connection_token e hashes), endpoints da instalação, notes, status_message, last_error, contas, auditoria, dados de visitantes e conteúdo das ofertas (id, slug, título, preço, texto e fotos)."
+    - "limit de 1 a 200 (padrão 100) e cursor opaco, que leva a chave do último item (código do IBGE ou id da conexão); valor inválido, ou cursor da outra coleção, responde 400. Parâmetro desconhecido é ignorado."
+    - "Respostas e erros em JSON ({error}), com Cache-Control: no-store. Sem CORS: quem chama é um servidor."
+    - "Testes em test/read-api.test.ts; test/helpers/read-api-schemas.ts fecha os objetos do OpenAPI, e um campo a mais reprova."
 
 retention:
   status: implemented # #4, #5 e #94
@@ -576,8 +602,8 @@ authorization:
   module: src/authz/
   roles:
     operator: ["sites:read", "sites:approve", "sites:suspend", "sites:read_now", "sites:end", "cities:manage"]
-    admin: ["sites:read", "sites:approve", "sites:suspend", "sites:read_now", "sites:end", "sites:delete", "accounts:manage", "audit:read", "terms:manage", "cities:manage"]
-  panel_routes: "GET/POST /painel/contas, /painel/contas/:id e ações {bloquear,desbloquear,papel,redefinir}; GET /painel/auditoria; as do termo estão em adhesion_terms"
+    admin: ["sites:read", "sites:approve", "sites:suspend", "sites:read_now", "sites:end", "sites:delete", "accounts:manage", "audit:read", "terms:manage", "cities:manage", "api_keys:manage"]
+  panel_routes: "GET/POST /painel/contas, /painel/contas/:id e ações {bloquear,desbloquear,papel,redefinir}; GET /painel/auditoria; as do termo estão em adhesion_terms, e as das chaves da API, em read_api"
   rules:
     - "O mapa acima vive num único módulo do código, não no banco (ADR-002)."
     - "Toda rota sob /painel declara exatamente um acesso em config: permission (sessão e a permissão no papel), authenticated: true (só a sessão: início do painel e sair) ou public: true (entrar, código e ativar). Um hook onRequest na raiz da aplicação (src/authz/guard.ts) vale para toda rota sob /painel, de qualquer plugin, e nega com 403 a rota sem declaração ou com declaração inválida. As rotas de connections ficam fora de /painel e são públicas por desenho (ADR-008)."
@@ -592,7 +618,7 @@ audit:
   status: implemented # #4; as ações de moderação de sites com a #34; o encerramento pelo 401 do feed com a #5
   module: src/audit/
   rules:
-    - "Ações auditadas: entrada, falha de entrada, entrada recusada pela espera, saída, criação, ativação, bloqueio, desbloqueio, mudança de papel, redefinição e cadastro do código de contas (#32); conexão e reconexão (#4); aprovação, recusa, suspensão, reativação, encerramento, revogação, revogação sem sucesso, leitura imediata e remoção de sites (#34); encerramento pelo 401 do feed (site.ended_by_feed, #5); rascunho salvo e publicação do termo de adesão (#82), sem o texto, só o tamanho ou a versão; município liberado e fechado, modo e limite alterados (#131). A conexão e a reconexão registram a versão do termo aceita. Os identificadores ficam em AUDIT_ACTIONS (auth.*, account.*, site.*, terms.*, city.*, publication.*), com o rótulo em português."
+    - "Ações auditadas: entrada, falha de entrada, entrada recusada pela espera, saída, criação, ativação, bloqueio, desbloqueio, mudança de papel, redefinição e cadastro do código de contas (#32); conexão e reconexão (#4); aprovação, recusa, suspensão, reativação, encerramento, revogação, revogação sem sucesso, leitura imediata e remoção de sites (#34); encerramento pelo 401 do feed (site.ended_by_feed, #5); rascunho salvo e publicação do termo de adesão (#82), sem o texto, só o tamanho ou a versão; município liberado e fechado, modo e limite alterados (#131); chave da API criada e revogada, com o nome e os escopos (#128). A conexão e a reconexão registram a versão do termo aceita. Os identificadores ficam em AUDIT_ACTIONS (auth.*, account.*, site.*, terms.*, city.*, publication.*, api_key.*), com o rótulo em português."
     - "Eventos sem conta (a conexão feita pelo corretor, o 401 do feed, as retentativas de revogação) entram com actor_kind system e sem IP."
     - "Falha de entrada entra com actor_kind anonymous, o IP e, quando a conta existe, o alvo account; details traz a etapa (password | totp | oidc) e o motivo e, na etapa oidc, o emissor e o sub. A entrada pelo provedor também registra os dois (#32). O usuário digitado não é gravado (pode ser uma senha colada no campo errado)."
     - "A gravação acontece na mesma transação da ação, quando houver."

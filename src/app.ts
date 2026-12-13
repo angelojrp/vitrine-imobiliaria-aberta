@@ -20,6 +20,7 @@ import {
   DEFAULT_SITE_STALE_AFTER_MS,
 } from "./offers/visibility.js";
 import type { PhotoStorage } from "./photos/storage.js";
+import { API_PREFIX, apiRoutes } from "./routes/api/index.js";
 import { panelCookieNames } from "./routes/panel/context.js";
 import { panelRoutes } from "./routes/panel/index.js";
 import { OIDC_CALLBACK_PATH } from "./routes/panel/oidc.js";
@@ -370,6 +371,13 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     await app.register(connectionNoticeRoutes, {
       db: connections.db,
       ...(clock ? { now: clock } : {}),
+    });
+    await app.register(apiRoutes, {
+      prefix: API_PREFIX,
+      db: connections.db,
+      visibility,
+      localMode,
+      now: clock ?? (() => new Date()),
     });
   }
   let sitemap: Sitemap | null = null;

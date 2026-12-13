@@ -116,6 +116,7 @@ A vitrine roda em **contêineres Docker num servidor Linux com processo persiste
 - Metadados, sitemap e robots para os buscadores.
 - Cópia local das fotos: a vitrine serve as próprias cópias, em tamanhos para cada tela, apaga as que saíram e mostra no painel o espaço ocupado ([guia](docs/operacao/fotos.md)).
 - Painel com contas, papéis, verificação em duas etapas e auditoria. A entrada é por senha ou por um provedor OIDC, como Keycloak ou Google.
+- API de leitura opcional, protegida por chave, para levar os números por município e os sites conectados aos seus outros sistemas ([guia](docs/api/README.md)).
 - Tema próprio, imagem para amd64 e arm64 e demonstração local.
 
 ### O que falta

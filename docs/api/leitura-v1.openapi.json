@@ -1,0 +1,784 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "API de leitura da Vitrine Imobiliária Aberta",
+    "version": "1.0.0",
+    "license": {
+      "name": "Apache-2.0",
+      "identifier": "Apache-2.0"
+    },
+    "description": "Números por município e sites conectados, para os sistemas de quem opera a vitrine. Só leitura.\n\nO administrador cria a chave no painel, em **Chaves da API**. Acrescentar um campo, um parâmetro opcional ou um valor a uma lista não muda a versão do caminho: ignore o que não conhecer. A decisão está no ADR-014."
+  },
+  "servers": [
+    {
+      "url": "https://vitrine.example.com/api/v1"
+    }
+  ],
+  "paths": {
+    "/municipios": {
+      "get": {
+        "operationId": "listCities",
+        "summary": "Números por município",
+        "description": "Os municípios com ofertas guardadas e os liberados sem oferta, por código do IBGE. São os mesmos números da tela Municípios do painel.\n\nExige o escopo `cities:read`.",
+        "security": [
+          {
+            "apiKey": ["cities:read"]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/limit"
+          },
+          {
+            "$ref": "#/components/parameters/cursor"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Uma página.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CitiesPage"
+                },
+                "examples": {
+                  "page": {
+                    "value": {
+                      "version": "1.0",
+                      "generatedAt": "2026-12-13T12:00:00.000Z",
+                      "publicationMode": "released",
+                      "threshold": {
+                        "advertisers": 3,
+                        "offers": 20
+                      },
+                      "unresolved": {
+                        "stored": {
+                          "advertisers": 1,
+                          "offers": 2,
+                          "confirmed": 2
+                        },
+                        "ready": {
+                          "advertisers": 1,
+                          "offers": 2
+                        },
+                        "visible": {
+                          "advertisers": 0,
+                          "offers": 0
+                        },
+                        "hidden": {
+                          "advertisers": 1,
+                          "offers": 2
+                        }
+                      },
+                      "cities": [
+                        {
+                          "code": 2927408,
+                          "name": "Salvador",
+                          "state": "BA",
+                          "released": false,
+                          "stored": {
+                            "advertisers": 2,
+                            "offers": 9,
+                            "confirmed": 8
+                          },
+                          "ready": {
+                            "advertisers": 1,
+                            "offers": 6
+                          },
+                          "visible": {
+                            "advertisers": 0,
+                            "offers": 0
+                          },
+                          "hidden": {
+                            "advertisers": 2,
+                            "offers": 9
+                          }
+                        },
+                        {
+                          "code": 3509502,
+                          "name": "Campinas",
+                          "state": "SP",
+                          "released": true,
+                          "stored": {
+                            "advertisers": 4,
+                            "offers": 31,
+                            "confirmed": 29
+                          },
+                          "ready": {
+                            "advertisers": 3,
+                            "offers": 27
+                          },
+                          "visible": {
+                            "advertisers": 3,
+                            "offers": 27
+                          },
+                          "hidden": {
+                            "advertisers": 2,
+                            "offers": 4
+                          }
+                        }
+                      ],
+                      "nextCursor": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`limit` ou `cursor` inválido.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "invalid_request"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem chave, ou com uma chave mal formada, desconhecida ou revogada. A resposta não diz qual dos casos.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "invalid_key"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A chave vale, mas não tem o escopo da coleção.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "insufficient_scope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Acima do limite de pedidos. Espere os segundos de `Retry-After`.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "too_many_requests"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro inesperado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "internal_error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/conexoes": {
+      "get": {
+        "operationId": "listConnections",
+        "summary": "Sites conectados",
+        "description": "Todas as conexões, em qualquer estado, por identificador.\n\nExige o escopo `connections:read`.",
+        "security": [
+          {
+            "apiKey": ["connections:read"]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/limit"
+          },
+          {
+            "$ref": "#/components/parameters/cursor"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Uma página.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionsPage"
+                },
+                "examples": {
+                  "firstPage": {
+                    "value": {
+                      "version": "1.0",
+                      "generatedAt": "2026-12-13T12:00:00.000Z",
+                      "connections": [
+                        {
+                          "id": "1b6f0c52-0000-4000-8000-000000000001",
+                          "url": "https://imobiliaria.example.com",
+                          "status": "approved",
+                          "connectedAt": "2026-11-03T14:20:00.000Z",
+                          "reconnectedAt": null,
+                          "lastReadAt": "2026-12-13T10:15:00.000Z",
+                          "lastSuccessAt": "2026-12-13T10:15:00.000Z",
+                          "advertiser": {
+                            "name": "Imobiliária Exemplo",
+                            "url": "https://imobiliaria.example.com/",
+                            "creci": "00000-J",
+                            "whatsapp": "+55 19 90000-0000",
+                            "email": "contato@imobiliaria.example.com"
+                          },
+                          "cities": [
+                            {
+                              "code": 3509502,
+                              "name": "Campinas",
+                              "state": "SP",
+                              "offers": {
+                                "stored": 12,
+                                "visible": 10
+                              }
+                            }
+                          ],
+                          "unresolvedOffers": {
+                            "stored": 1,
+                            "visible": 0
+                          }
+                        }
+                      ],
+                      "nextCursor": "MWI2ZjBjNTItMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAx"
+                    }
+                  },
+                  "lastPage": {
+                    "value": {
+                      "version": "1.0",
+                      "generatedAt": "2026-12-13T12:00:01.000Z",
+                      "connections": [
+                        {
+                          "id": "7d20e9aa-0000-4000-8000-000000000002",
+                          "url": "https://corretor.example.com",
+                          "status": "ended",
+                          "connectedAt": "2026-10-01T09:00:00.000Z",
+                          "reconnectedAt": "2026-10-20T09:00:00.000Z",
+                          "lastReadAt": "2026-12-01T08:00:00.000Z",
+                          "lastSuccessAt": "2026-12-01T08:00:00.000Z",
+                          "advertiser": null,
+                          "cities": [],
+                          "unresolvedOffers": {
+                            "stored": 0,
+                            "visible": 0
+                          }
+                        }
+                      ],
+                      "nextCursor": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`limit` ou `cursor` inválido.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "invalid_request"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem chave, ou com uma chave mal formada, desconhecida ou revogada. A resposta não diz qual dos casos.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "invalid_key"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A chave vale, mas não tem o escopo da coleção.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "insufficient_scope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Acima do limite de pedidos. Espere os segundos de `Retry-After`.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "too_many_requests"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro inesperado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "internal_error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "apiKey": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "A chave criada no painel, só no cabeçalho `Authorization: Bearer <chave>`. Na URL ela não é aceita. Escopos: `cities:read` e `connections:read`."
+      }
+    },
+    "parameters": {
+      "limit": {
+        "name": "limit",
+        "in": "query",
+        "description": "Itens por página.",
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200,
+          "default": 100
+        }
+      },
+      "cursor": {
+        "name": "cursor",
+        "in": "query",
+        "description": "O `nextCursor` da página anterior, como veio. É opaco e só vale na mesma coleção.",
+        "schema": {
+          "type": "string",
+          "maxLength": 100
+        }
+      }
+    },
+    "schemas": {
+      "CitiesPage": {
+        "type": "object",
+        "required": [
+          "version",
+          "generatedAt",
+          "publicationMode",
+          "threshold",
+          "unresolved",
+          "cities",
+          "nextCursor"
+        ],
+        "properties": {
+          "version": {
+            "type": "string",
+            "pattern": "^1\\.[0-9]+$",
+            "description": "Versão MAJOR.MINOR do contrato."
+          },
+          "generatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Quando a página foi montada. Cada página mostra os dados do próprio instante."
+          },
+          "publicationMode": {
+            "type": "string",
+            "enum": ["all", "released"],
+            "description": "`all`: aparecem ofertas de qualquer município. `released`: só as dos municípios liberados."
+          },
+          "threshold": {
+            "type": "object",
+            "description": "Limite de referência: quantos anunciantes e quantas ofertas o operador quer antes de abrir um município. Não libera nada sozinho.",
+            "required": ["advertisers", "offers"],
+            "properties": {
+              "advertisers": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "offers": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          },
+          "unresolved": {
+            "$ref": "#/components/schemas/CityTally",
+            "description": "Ofertas cujo município não foi reconhecido na tabela do IBGE."
+          },
+          "cities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/City"
+            }
+          },
+          "nextCursor": {
+            "type": ["string", "null"],
+            "description": "Cursor da próxima página, ou null na última."
+          }
+        }
+      },
+      "City": {
+        "type": "object",
+        "required": ["code", "name", "state", "released", "stored", "ready", "visible", "hidden"],
+        "properties": {
+          "code": {
+            "type": "integer",
+            "minimum": 1000000,
+            "maximum": 9999999,
+            "description": "Código do IBGE."
+          },
+          "name": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}$",
+            "description": "Sigla da UF."
+          },
+          "released": {
+            "type": "boolean",
+            "description": "Se o operador liberou o município. No modo `all`, as ofertas aparecem mesmo sem isso."
+          },
+          "stored": {
+            "$ref": "#/components/schemas/StoredTally",
+            "description": "Tudo o que está guardado, de qualquer conexão."
+          },
+          "ready": {
+            "$ref": "#/components/schemas/Tally",
+            "description": "O que aparece com o município publicado: site aprovado e lido há pouco, disponibilidade confirmada e fotos copiadas. É o número a comparar com o limite de referência."
+          },
+          "visible": {
+            "$ref": "#/components/schemas/Tally",
+            "description": "O que as páginas públicas mostram agora."
+          },
+          "hidden": {
+            "$ref": "#/components/schemas/Tally",
+            "description": "O que está guardado sem aparecer, por qualquer motivo."
+          }
+        }
+      },
+      "CityTally": {
+        "type": "object",
+        "required": ["stored", "ready", "visible", "hidden"],
+        "properties": {
+          "stored": {
+            "$ref": "#/components/schemas/StoredTally",
+            "description": "Tudo o que está guardado, de qualquer conexão."
+          },
+          "ready": {
+            "$ref": "#/components/schemas/Tally",
+            "description": "O que aparece com o município publicado: site aprovado e lido há pouco, disponibilidade confirmada e fotos copiadas. É o número a comparar com o limite de referência."
+          },
+          "visible": {
+            "$ref": "#/components/schemas/Tally",
+            "description": "O que as páginas públicas mostram agora."
+          },
+          "hidden": {
+            "$ref": "#/components/schemas/Tally",
+            "description": "O que está guardado sem aparecer, por qualquer motivo."
+          }
+        }
+      },
+      "StoredTally": {
+        "type": "object",
+        "required": ["advertisers", "offers", "confirmed"],
+        "properties": {
+          "advertisers": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "offers": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "confirmed": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Ofertas com a disponibilidade confirmada dentro do prazo."
+          }
+        }
+      },
+      "Tally": {
+        "type": "object",
+        "required": ["advertisers", "offers"],
+        "properties": {
+          "advertisers": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Sites com ao menos uma oferta na contagem. O mesmo site pode entrar em `visible` e em `hidden`."
+          },
+          "offers": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "ConnectionsPage": {
+        "type": "object",
+        "required": ["version", "generatedAt", "connections", "nextCursor"],
+        "properties": {
+          "version": {
+            "type": "string",
+            "pattern": "^1\\.[0-9]+$",
+            "description": "Versão MAJOR.MINOR do contrato."
+          },
+          "generatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Quando a página foi montada. Cada página mostra os dados do próprio instante."
+          },
+          "connections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Connection"
+            }
+          },
+          "nextCursor": {
+            "type": ["string", "null"],
+            "description": "Cursor da próxima página, ou null na última."
+          }
+        }
+      },
+      "Connection": {
+        "type": "object",
+        "required": [
+          "id",
+          "url",
+          "status",
+          "connectedAt",
+          "reconnectedAt",
+          "lastReadAt",
+          "lastSuccessAt",
+          "advertiser",
+          "cities",
+          "unresolvedOffers"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Identificador estável. Reconectar o mesmo site o mantém."
+          },
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "description": "Origem do site conectado."
+          },
+          "status": {
+            "type": "string",
+            "enum": ["pending", "approved", "suspended", "rejected", "ended"],
+            "description": "Só `approved` mostra ofertas. Em `rejected` e `ended`, a autorização do corretor acabou: apague os dados dele que você guardou."
+          },
+          "connectedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Primeira autorização."
+          },
+          "reconnectedAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "Última reconexão."
+          },
+          "lastReadAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "Última leitura do site, com ou sem sucesso."
+          },
+          "lastSuccessAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "Última leitura completa com sucesso."
+          },
+          "advertiser": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Advertiser"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null antes da primeira leitura e em `rejected` e `ended`."
+          },
+          "cities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectionCity"
+            },
+            "description": "Municípios em que o site tem ofertas guardadas, por código."
+          },
+          "unresolvedOffers": {
+            "$ref": "#/components/schemas/OfferCounts",
+            "description": "Ofertas do site sem município reconhecido."
+          }
+        }
+      },
+      "Advertiser": {
+        "type": "object",
+        "description": "Dados públicos do anunciante, como vieram do feed do site.",
+        "required": ["name", "url", "creci", "whatsapp", "email"],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "url": {
+            "type": ["string", "null"],
+            "format": "uri",
+            "description": "null se o site mandou um endereço inválido."
+          },
+          "creci": {
+            "type": ["string", "null"]
+          },
+          "whatsapp": {
+            "type": ["string", "null"],
+            "description": "Como veio do site, sem normalizar."
+          },
+          "email": {
+            "type": ["string", "null"]
+          }
+        }
+      },
+      "ConnectionCity": {
+        "type": "object",
+        "required": ["code", "name", "state", "offers"],
+        "properties": {
+          "code": {
+            "type": "integer",
+            "minimum": 1000000,
+            "maximum": 9999999,
+            "description": "Código do IBGE."
+          },
+          "name": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}$",
+            "description": "Sigla da UF."
+          },
+          "offers": {
+            "$ref": "#/components/schemas/OfferCounts"
+          }
+        }
+      },
+      "OfferCounts": {
+        "type": "object",
+        "required": ["stored", "visible"],
+        "properties": {
+          "stored": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Ofertas guardadas."
+          },
+          "visible": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Das guardadas, as que aparecem na vitrine agora."
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "required": ["error"],
+        "properties": {
+          "error": {
+            "type": "string",
+            "enum": [
+              "invalid_request",
+              "invalid_key",
+              "insufficient_scope",
+              "not_found",
+              "too_many_requests",
+              "internal_error"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

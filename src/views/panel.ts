@@ -78,6 +78,11 @@ const NAV: { label: string | null; entries: NavEntry[] }[] = [
         allowed: (r) => hasPermission(r, "terms:manage"),
       },
       {
+        label: "Chaves da API",
+        url: "/painel/chaves-da-api",
+        allowed: (r) => hasPermission(r, "api_keys:manage"),
+      },
+      {
         label: "Contas",
         url: "/painel/contas",
         allowed: (r) => hasPermission(r, "accounts:manage"),
