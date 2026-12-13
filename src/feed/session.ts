@@ -102,7 +102,7 @@ export function failureMessage(code: ReadFailureCode, httpStatus?: number): stri
     const message = `o feed respondeu HTTP ${httpStatus ?? "?"}`;
     // O endereço só muda na reconexão (ADR-009, item 2).
     return httpStatus === 404
-      ? `${message}: o endereço gravado não existe mais. O corretor precisa atualizar o site para a Imobiliária Aberta 0.10.0 ou superior, se for o caso, e conectá-lo de novo`
+      ? `${message}: o endereço gravado não existe mais. O corretor precisa atualizar o site para a Imobiliária Aberta 0.11.0 ou superior, se for o caso, e conectá-lo de novo`
       : message;
   }
   return FAILURE_MESSAGES[code];

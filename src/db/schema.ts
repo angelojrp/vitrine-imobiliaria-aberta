@@ -222,6 +222,9 @@ export const offers = pgTable(
     payload: jsonb("payload").$type<Record<string, unknown>>(),
     searchVector: tsvector("search_vector"),
     searchTerms: text("search_terms"),
+    // Quando as fotos ficaram prontas para a oferta aparecer (ADR-011, item 5); null no
+    // marcador. Preenchida pela cópia das fotos (#119); a gravação do feed não a muda.
+    photosReadyAt: timestamp("photos_ready_at", { withTimezone: true }),
   },
   (t) => [
     uniqueIndex("offers_site_offer_key").on(t.siteId, t.offerId),
@@ -249,6 +252,50 @@ export const offers = pgTable(
       sql`(${t.status} = 'active' and ${t.removedAt} is null and ${t.payload} is not null and ${t.priceCents} is not null and ${t.payloadHash} is not null and ${t.searchVector} is not null and ${t.searchTerms} is not null)
         or (${t.status} = 'removed' and ${t.removedAt} is not null and ${t.payload} is null and ${t.priceCents} is null and ${t.payloadHash} is null and ${t.searchVector} is null and ${t.searchTerms} is null)`,
     ),
+  ],
+);
+
+/** Situação da cópia de uma foto (ADR-011): failed é a que desistiu por ora. */
+export const PHOTO_STATUSES = ["pending", "copied", "failed"] as const;
+export type PhotoStatus = (typeof PHOTO_STATUSES)[number];
+
+/** Uma versão copiada de uma foto: o arquivo é `<id da foto>-<width>.jpg`. */
+export interface PhotoFile {
+  width: number;
+  height: number;
+  bytes: number;
+}
+
+/**
+ * Estado da cópia das fotos (ADR-011, item 7), nunca os dados da foto: o endereço fica só
+ * no payload, e aqui só o SHA-256 dele (`source_hash`), que é a identidade da foto. `id` é
+ * um uuid v4 próprio, o nome dos arquivos. `offer_id` nulo marca a foto cujos arquivos o
+ * worker precisa apagar. `site_id` não tem chave estrangeira, para a remoção de um site
+ * não apagar as linhas antes dos arquivos.
+ */
+export const offerPhotos = pgTable(
+  "offer_photos",
+  {
+    id: uuid("id").primaryKey(),
+    siteId: uuid("site_id").notNull(),
+    offerId: uuid("offer_id").references(() => offers.id, { onDelete: "set null" }),
+    sourceHash: text("source_hash").notNull(),
+    position: integer("position").notNull(),
+    status: text("status").$type<PhotoStatus>().notNull(),
+    attempts: integer("attempts").notNull().default(0),
+    nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }),
+    // Só o código da falha, nunca o endereço.
+    lastError: text("last_error"),
+    files: jsonb("files").$type<PhotoFile[]>().notNull().default([]),
+    copiedAt: timestamp("copied_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("offer_photos_offer_source_key").on(t.offerId, t.sourceHash),
+    index("offer_photos_site_status_idx").on(t.siteId, t.status, t.nextAttemptAt),
+    index("offer_photos_orphan_idx").on(t.id).where(sql`${t.offerId} is null`),
+    check("offer_photos_status_check", sql`${t.status} in ('pending', 'copied', 'failed')`),
+    check("offer_photos_source_hash_check", sql`${t.sourceHash} ~ '^[0-9a-f]{64}$'`),
+    check("offer_photos_attempts_check", sql`${t.attempts} >= 0`),
   ],
 );
 

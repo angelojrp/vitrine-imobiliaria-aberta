@@ -166,6 +166,25 @@ describe("cada ponto recusa http fora do modo local e de host que não é local"
     expect(result).toMatchObject({ ok: true, offer: { discardedPhotos: 1 } });
   });
 
+  it.each(REFUSED)(`versões reduzidas das fotos: ${title}`, (origin, localMode) => {
+    const [offer] = feedFixture().offers;
+    const photo = (offer?.photos ?? [])[0] as Record<string, unknown>;
+    const [variant] = photo.variants as Record<string, unknown>[];
+    const result = checkFeedOffer(
+      {
+        ...offer,
+        photos: [{ ...photo, variants: [variant, { ...variant, url: `${origin}/foto.jpg` }] }],
+      },
+      {
+        siteBaseUrl: "https://imobiliaria.example.com",
+        maxOfferBytes: 256 * 1024,
+        version: "2.1",
+        localMode,
+      },
+    );
+    expect(result.ok && result.offer.payload.photos).toEqual([{ ...photo, variants: [variant] }]);
+  });
+
   it.each(REFUSED)(`página da oferta e cartão: ${title}`, (origin, localMode) => {
     const payload = {
       url: `${origin}/imoveis/1`,

@@ -104,7 +104,7 @@ components:
   connections:       { issue: 33, scopes: [backend, tema], sections: [connections, sites], note: "ADR-008; o status e a moderação vieram com a #34" }
   feed_reading:      { issue: 5,  scopes: [backend], sections: [feed_contract, worker_queue, offers_model, places, retention] }
   feed_v2:           { issue: 75, scopes: [backend], sections: [feed_contract, worker_queue, database, connections, sites], note: "ADR-009, épico #73; a busca por ids e a fila de avisos vieram com a #94; a rota do aviso e o painel, com a #95" }
-  local_photos:      { issue: 79, scopes: [backend, infra, tema], sections: [photos, media_storage, local_photos], note: "ADR-011, épico #77; planned: #118, #119, #80 e #81" }
+  local_photos:      { issue: 79, scopes: [backend, infra, tema], sections: [photo_storage, photos, media_storage, local_photos], note: "ADR-011, épico #77; a #118 trouxe o contrato 2.1, a tabela, o armazenamento e o volume; planned: #119, #80 e #81" }
   search:            { issue: 6,  scopes: [backend, tema], sections: [visibility, search] }
   offer_page:        { issue: 7,  scopes: [backend, tema], sections: [offer_page, visibility] }
   seo:               { issue: 8,  scopes: [backend, tema], sections: [seo] }

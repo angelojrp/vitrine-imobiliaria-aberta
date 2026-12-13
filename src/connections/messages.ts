@@ -63,13 +63,13 @@ export const START_MESSAGES: Record<StartFailure | "unavailable", FailureMessage
   no_metadata: {
     title: "Site sem conexão a marketplaces",
     message:
-      "Este site não usa a Imobiliária Aberta, ou usa uma versão antiga, que ainda não conecta a marketplaces. Peça ao responsável pelo site para atualizar para a versão 0.10.0 ou mais nova.",
+      "Este site não usa a Imobiliária Aberta, ou usa uma versão antiga, que ainda não conecta a marketplaces. Peça ao responsável pelo site para atualizar para a versão 0.11.0 ou mais nova.",
     hint: null,
   },
   outdated_feed: {
     title: "Site desatualizado",
     message:
-      "Este site usa uma versão da Imobiliária Aberta anterior à 0.10.0, com um formato de ofertas que a vitrine não lê. Peça ao responsável pelo site para atualizar e conecte de novo.",
+      "Este site usa uma versão da Imobiliária Aberta anterior à 0.10.0, com um formato de ofertas que a vitrine não lê. Peça ao responsável pelo site para atualizar para a versão 0.11.0 ou mais nova e conecte de novo.",
     hint: null,
   },
   incompatible_protocol: {

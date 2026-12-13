@@ -430,7 +430,7 @@ describe("passada interrompida", () => {
     mockFeed(ctx.agent, site.origin, { status: 404, raw: "" });
     await readSite(deps(), site.id);
     expect((await siteRow(site.id)).lastError).toBe(
-      "o feed respondeu HTTP 404: o endereço gravado não existe mais. O corretor precisa atualizar o site para a Imobiliária Aberta 0.10.0 ou superior, se for o caso, e conectá-lo de novo",
+      "o feed respondeu HTTP 404: o endereço gravado não existe mais. O corretor precisa atualizar o site para a Imobiliária Aberta 0.11.0 ou superior, se for o caso, e conectá-lo de novo",
     );
     // Sem nenhuma página lida, as contagens ficam nulas: não é um catálogo vazio.
     const [read] = await listReads(ctx.database.db, site.id);

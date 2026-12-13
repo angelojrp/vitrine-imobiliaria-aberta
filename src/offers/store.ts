@@ -85,6 +85,7 @@ function markerColumns(now: Date) {
     publishedAt: null,
     availabilityCheckedAt: null,
     sourceUpdatedAt: null,
+    photosReadyAt: null,
   };
 }
 
@@ -102,10 +103,14 @@ export async function retireAllSiteOffers(tx: Tx, siteId: string, now: Date): Pr
 /** Linhas inseridas de uma vez: bem abaixo do limite de parâmetros do PostgreSQL. */
 const INSERT_CHUNK = 200;
 
-/** Colunas atualizadas quando a oferta já existe: tudo menos o id e a primeira vez. */
+/**
+ * Colunas atualizadas quando a oferta já existe: tudo menos o id, a primeira vez e o
+ * estado das fotos, que é da cópia (ADR-011).
+ */
+const KEPT_ON_UPSERT = new Set(["id", "firstSeenAt", "photosReadyAt"]);
 const UPSERT_SET = Object.fromEntries(
   Object.entries(getTableColumns(offers))
-    .filter(([key]) => key !== "id" && key !== "firstSeenAt")
+    .filter(([key]) => !KEPT_ON_UPSERT.has(key))
     .map(([key, column]) => [key, sql.raw(`excluded."${column.name}"`)]),
 );
 

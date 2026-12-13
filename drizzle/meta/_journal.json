@@ -78,6 +78,13 @@
       "when": 1797084213484,
       "tag": "0010_avisos_de_mudanca",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797135497486,
+      "tag": "0011_fotos_das_ofertas",
+      "breakpoints": true
     }
   ]
 }

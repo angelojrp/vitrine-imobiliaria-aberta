@@ -27,7 +27,7 @@ help: ## Lista os alvos
 # ── Ambiente local ──────────────────────────────────────────────────────────────
 
 up: .env ## Sobe db, migrate, web e worker com a imagem do código local (http://localhost:3000)
-	mkdir -p theme
+	mkdir -p theme media
 	$(COMPOSE) up -d --build --wait db web worker
 
 down: ## Para o ambiente local (mantém o banco)
