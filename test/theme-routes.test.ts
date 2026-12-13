@@ -11,6 +11,7 @@ import { buildPresentation } from "../src/theme/presentation.js";
 import { buildConnectView, buildRedirectView, buildResultView } from "../src/views/connect.js";
 import { buildHomeView } from "../src/views/home.js";
 import { buildSearchPage, type SearchInput } from "../src/views/search.js";
+import { copiedPhoto } from "./helpers/photos.js";
 
 const config = {
   logLevel: "silent" as const,
@@ -407,9 +408,7 @@ function searchInput(overrides: Partial<SearchInput> = {}): SearchInput {
     offerState: "BA",
     property: { title: "Casa com piscina", bedrooms: 3, builtArea: 120 },
     location: { precision: "neighborhood", neighborhood: "Centro", city: "Porto Seguro" },
-    photos: [
-      { url: "https://imobiliaria.example.com/f.jpg", position: 1, width: 800, height: 600 },
-    ],
+    photos: [copiedPhoto(1)],
     advertiser: { name: "Imobiliária Exemplo" },
     rank: null,
   };
@@ -484,7 +483,10 @@ describe("template de busca", () => {
       await engine.renderFile("search", buildSearchPage(context(true), base))
     ).replaceAll("\u00a0", " ");
     expect(sale).toContain('class="offer-card-photo"');
-    expect(sale).toContain('width="800" height="600"');
+    expect(sale).toContain('width="800" height="533"');
+    expect(sale).toMatch(
+      /src="\/fotos\/[0-9a-f-]+-800\.jpg" srcset="[^"]+-480\.jpg 480w, [^"]+-800\.jpg 800w, [^"]+-1200\.jpg 1200w" sizes="\(min-width: 72rem\) 17rem, /,
+    );
     expect(sale).toContain('<span class="badge badge-primary offer-card-badge">Venda</span>');
     expect(sale).not.toContain("/mês");
     expect(sale).not.toContain("sem foto");

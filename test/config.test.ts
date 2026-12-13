@@ -51,7 +51,29 @@ describe("loadConfig", () => {
       trustProxy: [],
       authMode: "local",
       auditRetentionDays: 365,
+      photos: { dir: path.resolve("media"), maxPerOffer: 20, maxBytes: 20 * 1024 ** 3 },
     });
+  });
+
+  it("pasta e limites das fotos (ADR-011): a falta da pasta não impede a inicialização", () => {
+    expect(
+      loadConfig({
+        ...base,
+        MEDIA_DIR: "/pasta/que/nao/existe",
+        PHOTOS_MAX_PER_OFFER: "50",
+        PHOTOS_MAX_BYTES: "500MB",
+      }).photos,
+    ).toEqual({ dir: "/pasta/que/nao/existe", maxPerOffer: 50, maxBytes: 500 * 1024 ** 2 });
+    for (const value of ["0", "51", "muitas"]) {
+      expect(problemsOf({ ...base, PHOTOS_MAX_PER_OFFER: value })).toEqual([
+        "PHOTOS_MAX_PER_OFFER: valor inválido",
+      ]);
+    }
+    for (const value of ["20", "1000KB", "20TB", "100001GB"]) {
+      expect(problemsOf({ ...base, PHOTOS_MAX_BYTES: value })).toEqual([
+        "PHOTOS_MAX_BYTES: use de 1MB a 100000GB (ex.: 20GB)",
+      ]);
+    }
   });
 
   it("FEED_READ_INTERVAL vai de 1 minuto a 6 horas", () => {

@@ -2,7 +2,7 @@
 # No início do contêiner: datas de hoje, chaves novas e os serviços, vigiados até o fim.
 set -euo pipefail
 
-# Os links, as fotos e os painéis sem senha só servem nesta máquina.
+# Os links e os painéis sem senha só servem nesta máquina.
 if [ "${PUBLIC_URL:-http://localhost:3000}" != "http://localhost:3000" ]; then
   echo "A demonstração só funciona em http://localhost:3000 e não aceita outro PUBLIC_URL." >&2
   echo "Os painéis abrem sem senha: ela não pode ser publicada. Para uma vitrine de verdade," >&2

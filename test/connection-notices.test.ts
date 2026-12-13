@@ -78,6 +78,7 @@ function deps(): FeedReadDependencies {
     safeFetch: ctx.safeFetch,
     limits: LIMITS,
     readIntervalMs: 4 * HOUR,
+    maxPhotosPerOffer: 20,
     log: { info: () => {}, warn: () => {} } as FeedReadDependencies["log"],
     now: ctx.clock.now,
     sleep: async (ms) => void ctx.clock.advance(ms),

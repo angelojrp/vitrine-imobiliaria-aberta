@@ -31,7 +31,7 @@ Não precisa de conta nem de login. Na primeira vez, o Docker baixa a imagem. Es
 | <http://localhost:3002> | Litoral Modelo Imóveis, em Porto Modelo | <http://localhost:3002/demonstracao> |
 | <http://localhost:3003> | Serra Fictícia Imóveis, em Vila Fictícia | <http://localhost:3003/demonstracao> |
 
-Deixe o terminal aberto enquanto avalia. Use as portas 3000 a 3003, porque os links e as fotos apontam para elas.
+Deixe o terminal aberto enquanto avalia. Use as portas 3000 a 3003, porque os links apontam para elas.
 
 ## Roteiro
 

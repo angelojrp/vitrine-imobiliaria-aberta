@@ -1,7 +1,7 @@
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { FeedLimits } from "../src/config.js";
-import { auditLog, offers, siteConnections } from "../src/db/schema.js";
+import { auditLog, offerPhotos, offers, siteConnections } from "../src/db/schema.js";
 import { readSite } from "../src/feed/read.js";
 import { visibleOffers } from "../src/offers/visibility.js";
 import {
@@ -19,6 +19,7 @@ import { buildOfferCards } from "../src/views/search.js";
 import { resetTestDatabase } from "./helpers/db.js";
 import { type FixtureFeed, type FixtureOffer, feedFixture, mockFeed } from "./helpers/feed.js";
 import { activeAccount } from "./helpers/panel-app.js";
+import { feedPhoto, markPhotosCopied } from "./helpers/photos.js";
 import {
   connectSite,
   type SitesTestContext,
@@ -109,12 +110,9 @@ function makeOffer(origin: string, spec: Spec): FixtureOffer {
       neighborhood: spec.neighborhood === undefined ? "Centro" : spec.neighborhood,
     },
     attributes: [],
-    photos: Array.from({ length: spec.photos ?? 0 }, (_, i) => ({
-      url: `${origin}/fotos/${spec.n}-${i + 1}.jpg`,
-      position: i + 1,
-      width: 800,
-      height: 600,
-    })),
+    photos: Array.from({ length: spec.photos ?? 0 }, (_, i) =>
+      feedPhoto(origin, `${spec.n}-${i + 1}`, i + 1),
+    ),
     publishedAt: ago(spec.publishedDaysAgo ?? 40),
     availabilityCheckedAt:
       checked === null ? null : typeof checked === "string" ? checked : ago(checked),
@@ -135,11 +133,13 @@ async function load(site: TestSite, specs: Spec[]) {
       safeFetch: ctx.safeFetch,
       limits: LIMITS,
       readIntervalMs: 30 * 60_000,
+      maxPhotosPerOffer: 20,
       log: { info: () => {}, warn: () => {} } as never,
       now: ctx.clock.now,
     },
     site.id,
   );
+  await markPhotosCopied(ctx.database.db);
 }
 
 async function approvedSite(specs: Spec[]) {
@@ -928,8 +928,8 @@ describe("início, total e trilha (API do tema 1.4)", () => {
     expect(titles(section(body, "inicio-recentes"))).toHaveLength(5);
   });
 
-  it("as recentes respeitam o limite e o destaque ignora foto que não é https", async () => {
-    await approvedSite(CATALOG);
+  it("as recentes respeitam o limite e o destaque só considera foto copiada", async () => {
+    await approvedSite(CATALOG.map((spec) => (spec.n === 4 ? { ...spec, photos: 2 } : spec)));
     const rule = { now: ctx.clock.now() };
     const recent = await listRecentOffers(ctx.database.db, rule, 2);
     expect(buildOfferCards(recent).map((card) => card.title)).toEqual([
@@ -937,16 +937,12 @@ describe("início, total e trilha (API do tema 1.4)", () => {
       "Terreno plano",
     ]);
     expect(await listRecentOffers(ctx.database.db, rule, 0)).toEqual([]);
-    // Foto http é descartada pelo cartão: a candidata não vira destaque.
-    await ctx.database.db
-      .update(offers)
-      .set({
-        payload: sql`jsonb_set(${offers.payload}, '{photos}', '[{"url": "http://a.test/f.jpg"}]')`,
-      })
-      .where(eq(offers.offerId, uuid(4)));
-    const list = new HomeOfferList(ctx.database.db, () => rule, 6, 0);
-    const offersOfHome = await list.list();
-    expect(offersOfHome.featured).toHaveLength(1);
+    const list = () => new HomeOfferList(ctx.database.db, () => rule, 6, 0).list();
+    expect((await list()).featured).toHaveLength(1);
+    // A foto que ainda não foi copiada não conta: a oferta não vira destaque.
+    await ctx.database.db.update(offerPhotos).set({ status: "pending", files: [] });
+    const offersOfHome = await list();
+    expect(offersOfHome.featured).toEqual([]);
     const home = buildHomeView({
       currentPath: "/",
       searchTextEnabled: true,
@@ -955,7 +951,7 @@ describe("início, total e trilha (API do tema 1.4)", () => {
       offers: offersOfHome,
     }).home;
     expect(home.featured).toBeNull();
-    expect(home.recentOffers.find((c) => c.title === "Apartamento mobiliado")?.photoCount).toBe(0);
+    expect(home.recentOffers.every((c) => c.photo === null && c.photoCount === 0)).toBe(true);
   });
 
   it("o total conta as ofertas que atendem aos filtros e ao texto, só as visíveis", async () => {

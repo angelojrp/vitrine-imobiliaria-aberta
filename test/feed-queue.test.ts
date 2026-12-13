@@ -35,6 +35,7 @@ import { siteRow as siteRowView } from "../src/views/panel-sites.js";
 import { resetTestDatabase } from "./helpers/db.js";
 import { anyFeedPage, type FixtureFeed, feedFixture, mockFeed } from "./helpers/feed.js";
 import { activeAccount } from "./helpers/panel-app.js";
+import { markPhotosCopied } from "./helpers/photos.js";
 import {
   connectSite,
   getStatus,
@@ -92,6 +93,7 @@ function deps(overrides: Partial<FeedReadDependencies> = {}): FeedReadDependenci
     safeFetch: ctx.safeFetch,
     limits: LIMITS,
     readIntervalMs: INTERVAL,
+    maxPhotosPerOffer: 20,
     log: { info: push("info"), warn: push("warn") } as FeedReadDependencies["log"],
     now: ctx.clock.now,
     ...overrides,
@@ -138,7 +140,9 @@ async function offerRows(siteId: string) {
     .orderBy(asc(offers.offerId));
 }
 
+/** Ofertas no ar, com as fotos dadas por copiadas: a cópia tem os próprios testes. */
 async function visibleIds(staleAfterMs?: number): Promise<string[]> {
+  await markPhotosCopied(ctx.database.db);
   const rule = staleAfterMs ? { now: ctx.clock.now(), staleAfterMs } : { now: ctx.clock.now() };
   const rows = await visibleOffers(ctx.database.db, undefined, rule);
   return rows.map((row) => row.offerId).sort();
@@ -659,6 +663,7 @@ describe("site parado e limpeza (ADR-003)", () => {
         .update(siteConnections)
         .set({ lastSuccessAt: sql`now() - ${hoursAgo} * interval '1 hour'` })
         .where(eq(siteConnections.id, site.id));
+    await markPhotosCopied(db);
     await setLastSuccess(71);
     expect(await visibleOffers(db)).toHaveLength(3);
     await setLastSuccess(73);

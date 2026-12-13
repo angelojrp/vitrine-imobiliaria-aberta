@@ -50,9 +50,3 @@ export function parseSiteUrl(raw: string, localMode: boolean): URL | null {
   if (url.username || url.password || !url.hostname) return null;
   return url;
 }
-
-/** Fontes da CSP (img-src) que liberam as fotos dos sites locais, em qualquer porta. */
-export const LOCAL_IMAGE_SOURCES: readonly string[] = [
-  ...LOCAL_HOSTS.map((host) => `http://${host}:*`),
-  ...LOCAL_SUFFIXES.map((suffix) => `http://*${suffix}:*`),
-];

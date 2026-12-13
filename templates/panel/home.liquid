@@ -16,6 +16,11 @@
   <p><strong><a href="{{ links.pendingSites }}">{% if counters.pending == 1 %}1 conexão aguarda{% else %}{{ counters.pending }} conexões aguardam{% endif %} aprovação</a>.</strong> As ofertas só aparecem na vitrine depois da sua decisão.</p>
 </div>
 {%- endif %}
+{%- if photoSpace.warning %}
+<div class="notice notice-warning" role="status">
+  <p><strong>{% if photoSpace.stopped == "limit" %}A cópia das fotos parou: o limite foi atingido.{% elsif photoSpace.stopped == "disk" %}A cópia das fotos parou: o disco tem menos de 2 GB livres.{% else %}As fotos estão perto do limite.{% endif %}</strong> Elas ocupam {{ photoSpace.used }} de {{ photoSpace.max }} (<code>PHOTOS_MAX_BYTES</code>).{% if photoSpace.stopped %} O que está no ar continua, mas as ofertas novas com foto esperam.{% endif %}</p>
+</div>
+{%- endif %}
 <section class="worker-strip {% if worker.healthy %}worker-ok{% else %}worker-warn{% endif %}" aria-labelledby="worker-titulo">
   {%- if worker.healthy %}{% render "partials/icon", name: "ok" %}{% else %}{% render "partials/icon", name: "warn" %}{% endif %}
   <div>
@@ -36,6 +41,16 @@
     <li><a class="counter" href="{{ links.approvedSites }}"><span class="counter-value">{{ counters.approved }}</span><span class="counter-label">Sites aprovados</span></a></li>
     <li><div class="counter"><span class="counter-value">{{ counters.offers }}</span><span class="counter-label">Ofertas na vitrine</span></div></li>
   </ul>
+</section>
+{%- endif %}
+{%- if photoSpace %}
+<section aria-labelledby="fotos-titulo">
+  <h2 id="fotos-titulo">Fotos</h2>
+  <dl class="details">
+    <dt>Espaço ocupado</dt><dd>{{ photoSpace.used }} de {{ photoSpace.max }}</dd>
+    <dt>Última conferência</dt><dd>{% if photoSpace.lastCheck %}{% render "partials/time", value: photoSpace.lastCheck %}{% else %}ainda não executada{% endif %}</dd>
+  </dl>
+  <p class="hint">O espaço de cada site aparece na tela dele. A conferência apaga os arquivos sem oferta e refaz a cópia do que sumiu do disco.</p>
 </section>
 {%- endif %}
 {% endblock %}

@@ -78,6 +78,27 @@
       "when": 1797084213484,
       "tag": "0010_avisos_de_mudanca",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797135497486,
+      "tag": "0011_fotos_das_ofertas",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797136697986,
+      "tag": "0012_copia_das_fotos",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797138947314,
+      "tag": "0013_conferencia_das_fotos",
+      "breakpoints": true
     }
   ]
 }

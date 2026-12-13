@@ -20,11 +20,10 @@ import {
   acceptsSiteScheme,
   isLocalPublicHost,
   isLocalSiteHost,
-  LOCAL_IMAGE_SOURCES,
   parseSiteUrl,
 } from "../src/net/site-url.js";
 import type { CardRow } from "../src/search/query.js";
-import { LOCAL_PUBLIC_CSP, PANEL_CSP, PUBLIC_CSP } from "../src/security/headers.js";
+import { PANEL_CSP, PUBLIC_CSP } from "../src/security/headers.js";
 import { buildOfferView, safeSiteUrl } from "../src/views/offer.js";
 import { buildOfferCard } from "../src/views/search.js";
 import { refreshTarget, TERMS_VERSION, themeWithLegal } from "./helpers/connection-app.js";
@@ -32,6 +31,7 @@ import { resetTestDatabase } from "./helpers/db.js";
 import { FEED_PATH, feedFixture } from "./helpers/feed.js";
 import { MockInstallation } from "./helpers/mock-installation.js";
 import { activeAccount, Clock } from "./helpers/panel-app.js";
+import { markPhotosCopied } from "./helpers/photos.js";
 
 /**
  * Modo local (ADR-010): sites locais por http:, só com FEED_ALLOW_PRIVATE=true. Cada ponto
@@ -166,12 +166,30 @@ describe("cada ponto recusa http fora do modo local e de host que não é local"
     expect(result).toMatchObject({ ok: true, offer: { discardedPhotos: 1 } });
   });
 
+  it.each(REFUSED)(`versões reduzidas das fotos: ${title}`, (origin, localMode) => {
+    const [offer] = feedFixture().offers;
+    const photo = (offer?.photos ?? [])[0] as Record<string, unknown>;
+    const [variant] = photo.variants as Record<string, unknown>[];
+    const result = checkFeedOffer(
+      {
+        ...offer,
+        photos: [{ ...photo, variants: [variant, { ...variant, url: `${origin}/foto.jpg` }] }],
+      },
+      {
+        siteBaseUrl: "https://imobiliaria.example.com",
+        maxOfferBytes: 256 * 1024,
+        version: "2.1",
+        localMode,
+      },
+    );
+    expect(result.ok && result.offer.payload.photos).toEqual([{ ...photo, variants: [variant] }]);
+  });
+
   it.each(REFUSED)(`página da oferta e cartão: ${title}`, (origin, localMode) => {
     const payload = {
       url: `${origin}/imoveis/1`,
       priceCents: 100000,
       property: { type: "house", title: "Casa" },
-      photos: [{ url: `${origin}/foto.jpg`, width: 800, height: 600, position: 1 }],
     };
     expect(safeSiteUrl(payload.url, localMode)).toBeNull();
     const view = (siteBaseUrl: string) =>
@@ -187,18 +205,15 @@ describe("cada ponto recusa http fora do modo local e de host que não é local"
     expect(offer?.photos).toEqual([]);
     // Nem o endereço gravado do site escapa: sem link aceito, a oferta não aparece.
     expect(view(origin)).toBeNull();
-    const card = buildOfferCard(
-      {
-        slug: "casa-1",
-        type: "house",
-        purpose: "sale",
-        priceCents: 100000,
-        property: payload.property,
-        photos: payload.photos,
-        sourceUpdatedAt: null,
-      } as unknown as CardRow,
-      localMode,
-    );
+    const card = buildOfferCard({
+      slug: "casa-1",
+      type: "house",
+      purpose: "sale",
+      priceCents: 100000,
+      property: payload.property,
+      photos: null,
+      sourceUpdatedAt: null,
+    } as unknown as CardRow);
     expect(card).toMatchObject({ title: "Casa", photo: null, photoCount: 0 });
   });
 });
@@ -220,26 +235,13 @@ describe("CSP e aviso do painel", () => {
     return response.headers["content-security-policy"];
   };
 
-  it("fora do modo local, a CSP das páginas públicas não libera http", async () => {
-    expect(await cspOf(undefined)).toBe(PUBLIC_CSP);
-    expect(await cspOf(false)).toBe(PUBLIC_CSP);
-    expect(PUBLIC_CSP).not.toContain("http:");
+  it("a CSP das páginas públicas é a mesma nos dois modos, sem imagem de fora", async () => {
+    for (const localMode of [undefined, false, true]) {
+      expect(await cspOf(localMode)).toBe(PUBLIC_CSP);
+    }
+    expect(PUBLIC_CSP).toContain("img-src 'self' data:;");
+    expect(PUBLIC_CSP).not.toContain("http");
     expect(PANEL_CSP).not.toContain("http");
-  });
-
-  it("no modo local, acrescenta só as fotos dos hosts locais", async () => {
-    expect(await cspOf(true)).toBe(LOCAL_PUBLIC_CSP);
-    expect(LOCAL_IMAGE_SOURCES).toEqual([
-      "http://localhost:*",
-      "http://127.0.0.1:*",
-      "http://*.localhost:*",
-      "http://*.test:*",
-    ]);
-    const directives = (csp: string) => csp.split("; ").filter((d) => !d.startsWith("img-src"));
-    expect(directives(LOCAL_PUBLIC_CSP)).toEqual(directives(PUBLIC_CSP));
-    expect(LOCAL_PUBLIC_CSP).toContain(
-      `img-src 'self' https: data: ${LOCAL_IMAGE_SOURCES.join(" ")};`,
-    );
   });
 
   it("os estáticos mantêm a CSP isolada no modo local", async () => {
@@ -391,6 +393,7 @@ describe("site local por http, de ponta a ponta", () => {
         safeFetch: createSafeFetch({ allowPrivate: localMode }),
         limits: { timeoutMs: 5000, maxResponseBytes: 5 * 1024 * 1024, maxOfferBytes: 256 * 1024 },
         readIntervalMs: 3_600_000,
+        maxPhotosPerOffer: 20,
         localMode,
         log: { info: () => {}, warn: () => {} } as never,
         now: clock.now,
@@ -412,6 +415,7 @@ describe("site local por http, de ponta a ponta", () => {
       counts: { seen: 3, rejected: 0, active: 3 },
     });
     expect(site.feedKeys).toEqual([`Bearer ${site.installation.issuedKeys[0]}`]);
+    await markPhotosCopied(database.db);
 
     const rows = await database.db.select().from(offers);
     const sale = rows.find((row) => (row.payload?.photos as unknown[] | undefined)?.length);
@@ -423,11 +427,15 @@ describe("site local por http, de ponta a ponta", () => {
 
     const page = await app.inject({ method: "GET", url: `/imovel/${sale?.slug}` });
     expect(page.statusCode).toBe(200);
-    expect(page.body).toContain(`src="${photo}"`);
+    // Também no modo local as fotos são as cópias da vitrine (ADR-011).
+    expect(page.body).toContain('src="/fotos/');
+    expect(page.body).not.toContain(photo);
     expect(page.body).toContain(`href="${listing}"`);
-    expect(page.headers["content-security-policy"]).toBe(LOCAL_PUBLIC_CSP);
+    expect(page.headers["content-security-policy"]).toBe(PUBLIC_CSP);
     for (const url of ["/", "/busca"]) {
-      expect((await app.inject({ method: "GET", url })).body, url).toContain(`src="${photo}"`);
+      const { body } = await app.inject({ method: "GET", url });
+      expect(body, url).toContain('src="/fotos/');
+      expect(body, url).not.toContain(photo);
     }
 
     const key = site.installation.issuedKeys[0] as string;

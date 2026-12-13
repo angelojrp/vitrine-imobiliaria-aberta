@@ -186,6 +186,16 @@ export function timeView(date: Date | null, now: Date): TimeView | null {
     : null;
 }
 
+const SIZE_FORMAT = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
+
+/** Tamanho em MB ou GB, na base 1024, como nas variáveis de ambiente (ex.: "16,4 GB"). */
+export function formatBytes(bytes: number): string {
+  const gigabytes = bytes / 1024 ** 3;
+  return gigabytes >= 1
+    ? `${SIZE_FORMAT.format(gigabytes)} GB`
+    : `${SIZE_FORMAT.format(bytes / 1024 ** 2)} MB`;
+}
+
 /** Saudação pela hora em Brasília. */
 export function greeting(now: Date): string {
   const hour = Number(

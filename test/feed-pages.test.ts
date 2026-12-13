@@ -29,6 +29,7 @@ import {
   mockFeed,
 } from "./helpers/feed.js";
 import { activeAccount } from "./helpers/panel-app.js";
+import { markPhotosCopied } from "./helpers/photos.js";
 import {
   connectSite,
   type SitesTestContext,
@@ -90,6 +91,7 @@ function deps(overrides: Partial<FeedReadDependencies> = {}): FeedReadDependenci
     safeFetch: ctx.safeFetch,
     limits: LIMITS,
     readIntervalMs: 4 * HOUR,
+    maxPhotosPerOffer: 20,
     log: { info: push, warn: push } as FeedReadDependencies["log"],
     now: ctx.clock.now,
     sleep: async (ms) => {
@@ -122,7 +124,9 @@ async function activeIds(siteId: string): Promise<string[]> {
   return (await offerRows(siteId)).filter((r) => r.status === "active").map((r) => r.offerId);
 }
 
+/** Ofertas no ar, com as fotos dadas por copiadas: a cópia tem os próprios testes. */
 async function visibleIds(): Promise<string[]> {
+  await markPhotosCopied(ctx.database.db);
   const rows = await visibleOffers(ctx.database.db, undefined, { now: ctx.clock.now() });
   return rows.map((row) => row.offerId).sort();
 }
@@ -273,6 +277,7 @@ describe("passada completa", () => {
             now: ctx.clock.now(),
           }),
           now: ctx.clock.now(),
+          maxPhotosPerOffer: 20,
         });
         expect(stored).toMatchObject({ stored: true, inserted: 1, unchanged: 1 });
       },
@@ -430,7 +435,7 @@ describe("passada interrompida", () => {
     mockFeed(ctx.agent, site.origin, { status: 404, raw: "" });
     await readSite(deps(), site.id);
     expect((await siteRow(site.id)).lastError).toBe(
-      "o feed respondeu HTTP 404: o endereço gravado não existe mais. O corretor precisa atualizar o site para a Imobiliária Aberta 0.10.0 ou superior, se for o caso, e conectá-lo de novo",
+      "o feed respondeu HTTP 404: o endereço gravado não existe mais. O corretor precisa atualizar o site para a Imobiliária Aberta 0.11.0 ou superior, se for o caso, e conectá-lo de novo",
     );
     // Sem nenhuma página lida, as contagens ficam nulas: não é um catálogo vazio.
     const [read] = await listReads(ctx.database.db, site.id);

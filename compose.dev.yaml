@@ -13,6 +13,9 @@ services:
   migrate:
     <<: *dev-image
 
+  media-init:
+    <<: *dev-image
+
   web:
     <<: *dev-image
     build:

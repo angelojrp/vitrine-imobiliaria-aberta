@@ -8,6 +8,7 @@ import { saveConnection } from "../../src/connections/store.js";
 import { Keyring, randomToken } from "../../src/crypto/keyring.js";
 import { createDatabase } from "../../src/db/client.js";
 import { createSafeFetch, type SafeFetch } from "../../src/net/safe-fetch.js";
+import { createDiskStorage } from "../../src/photos/storage.js";
 import type { RevocationDependencies } from "../../src/sites/revocation.js";
 import { themeWithLegal } from "./connection-app.js";
 import { MockInstallation } from "./mock-installation.js";
@@ -35,6 +36,8 @@ export async function sitesApp(
     searchText?: boolean;
     /** AVAILABILITY_MAX_AGE em ms (padrão: 30 dias). */
     availabilityMaxAgeMs?: number;
+    /** MEDIA_DIR e PHOTOS_MAX_BYTES do painel e de /fotos (padrão: sem o aviso e sem a rota). */
+    photos?: { dir: string; maxBytes: number };
   } = {},
 ): Promise<SitesTestContext> {
   const agent = new MockAgent();
@@ -64,6 +67,7 @@ export async function sitesApp(
     },
     checkDatabase: async () => true,
     theme: themeWithLegal(),
+    ...(options.photos ? { photos: createDiskStorage(options.photos.dir) } : {}),
     logStream: { write: (line: string) => void logs.push(line) },
     connections: {
       db: database.db,
@@ -87,6 +91,7 @@ export async function sitesApp(
       ...(options.availabilityMaxAgeMs !== undefined
         ? { availabilityMaxAgeMs: options.availabilityMaxAgeMs }
         : {}),
+      ...(options.photos ? { photos: options.photos } : {}),
     },
   });
   return {

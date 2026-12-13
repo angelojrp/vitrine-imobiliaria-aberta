@@ -273,6 +273,7 @@ async function runPass(session: SiteSession): Promise<ReadResult> {
       advertiser: page.advertiser,
       checked,
       now,
+      maxPhotosPerOffer: deps.maxPhotosPerOffer,
       passStart: start,
       onStored: (tx) => settleByResponse(tx, answered, now),
     });

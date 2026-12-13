@@ -4,6 +4,7 @@ import { Keyring } from "./crypto/keyring.js";
 import { createDatabase, pingDatabase } from "./db/client.js";
 import { createLogger } from "./logger.js";
 import { createSafeFetch } from "./net/safe-fetch.js";
+import { createDiskStorage } from "./photos/storage.js";
 import { checkMarketplaceRegion } from "./places/region.js";
 
 /** Validade da lista de municípios e das ofertas do início em memória (o worker é outro processo; sem invalidação). */
@@ -24,6 +25,7 @@ async function main() {
   const app = await buildApp({
     config,
     checkDatabase: () => pingDatabase(database.sql),
+    photos: createDiskStorage(config.photos.dir),
     connections: {
       db: database.db,
       keyring,
@@ -43,6 +45,7 @@ async function main() {
       approval: config.connectionApproval,
       siteStaleAfterMs: config.retention.siteStaleAfterMs,
       availabilityMaxAgeMs: config.availabilityMaxAgeMs,
+      photos: config.photos,
     },
   });
   app.addHook("onClose", async () => database.close());

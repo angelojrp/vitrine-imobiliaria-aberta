@@ -57,6 +57,7 @@ export async function offerRoutes(app: FastifyInstance, options: OfferRouteOptio
     const offer = buildOfferView({
       payload: row.payload,
       advertiser: row.advertiser,
+      photos: row.photos,
       siteBaseUrl: row.siteBaseUrl,
       sourceUpdatedAt: row.sourceUpdatedAt,
       type: row.type,

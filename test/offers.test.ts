@@ -1,8 +1,9 @@
+import { randomUUID } from "node:crypto";
 import { asc, eq, sql } from "drizzle-orm";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { listAudit } from "../src/audit/log.js";
 import type { FeedLimits } from "../src/config.js";
-import { auditLog, offers, siteConnections } from "../src/db/schema.js";
+import { auditLog, offerPhotos, offers, siteConnections } from "../src/db/schema.js";
 import { checkFeedOffers, parseFeedPage } from "../src/feed/contract.js";
 import { type FeedReadDependencies, findSiteId, readSite } from "../src/feed/read.js";
 import { finishPass, storeOffers } from "../src/offers/store.js";
@@ -10,6 +11,7 @@ import { visibleOffers } from "../src/offers/visibility.js";
 import { changeStatus, deleteSite } from "../src/sites/moderation.js";
 import { resetTestDatabase } from "./helpers/db.js";
 import { anyFeedPage, type FixtureFeed, feedFixture, mockFeed } from "./helpers/feed.js";
+import { markPhotosCopied } from "./helpers/photos.js";
 import {
   connectSite,
   type SitesTestContext,
@@ -52,6 +54,7 @@ function deps(overrides: Partial<FeedReadDependencies> = {}): FeedReadDependenci
     safeFetch: ctx.safeFetch,
     limits: LIMITS,
     readIntervalMs: 30 * 60_000,
+    maxPhotosPerOffer: 20,
     log: { info: push("info"), warn: push("warn") } as FeedReadDependencies["log"],
     now: ctx.clock.now,
     ...overrides,
@@ -81,7 +84,9 @@ async function offerRows(siteId: string) {
     .orderBy(asc(offers.offerId));
 }
 
+/** Ofertas no ar, com as fotos dadas por copiadas: a cópia tem os próprios testes. */
 async function visibleIds(): Promise<string[]> {
+  await markPhotosCopied(ctx.database.db);
   const rows = await visibleOffers(ctx.database.db, undefined, { now: ctx.clock.now() });
   return rows.map((row) => row.offerId).sort();
 }
@@ -131,7 +136,7 @@ describe("gravação das ofertas", () => {
       type: "apartment",
       purpose: "sale",
       priceCents: 68000000,
-      feedVersion: "2.0",
+      feedVersion: "2.1",
       publishedAt: new Date("2026-11-20T13:00:00.000Z"),
       availabilityCheckedAt: new Date("2026-12-01T12:00:00.000Z"),
       sourceUpdatedAt: new Date("2026-12-01T12:00:00.000Z"),
@@ -356,6 +361,50 @@ describe("gravação das ofertas", () => {
   });
 });
 
+describe("tabela offer_photos (ADR-011)", () => {
+  function photoRow(siteId: string, offerId: string | null) {
+    return {
+      id: randomUUID(),
+      siteId,
+      offerId,
+      sourceHash: "a".repeat(64),
+      position: 1,
+      status: "pending" as const,
+    };
+  }
+
+  it("remover o site solta as fotos da oferta, sem apagar a linha", async () => {
+    const db = ctx.database.db;
+    await db.delete(offerPhotos);
+    const site = await connectSite(ctx);
+    await read(site, feedFor(site));
+    const [before] = await db.select().from(offerPhotos);
+    expect(before?.offerId).not.toBeNull();
+
+    await db.delete(siteConnections).where(eq(siteConnections.id, site.id));
+    expect(await db.select().from(offerPhotos)).toEqual([{ ...before, offerId: null }]);
+    await db.delete(offerPhotos);
+  });
+
+  it("uma foto por endereço em cada oferta; situação e hash fora do formato são recusados", async () => {
+    const site = await connectSite(ctx);
+    await read(site, feedFor(site));
+    const [sale] = await offerRows(site.id);
+    const db = ctx.database.db;
+    const offerId = sale?.id ?? null;
+    await db.insert(offerPhotos).values(photoRow(site.id, offerId));
+    await expect(db.insert(offerPhotos).values(photoRow(site.id, offerId))).rejects.toThrow();
+    // As soltas, à espera de o worker apagar os arquivos, podem repetir o endereço.
+    await db.insert(offerPhotos).values([photoRow(site.id, null), photoRow(site.id, null)]);
+    for (const invalid of [{ status: "outra" }, { sourceHash: "https://a.test/f.jpg" }]) {
+      await expect(
+        db.insert(offerPhotos).values({ ...photoRow(site.id, null), ...invalid } as never),
+      ).rejects.toThrow();
+    }
+    await db.delete(offerPhotos);
+  });
+});
+
 describe("valores que o PostgreSQL não grava", () => {
   it("cityCode fora da faixa, datas no futuro e descrição enorme não travam a gravação", async () => {
     const site = await connectSite(ctx);
@@ -487,6 +536,7 @@ describe("estado da conexão", () => {
         advertiser: { name: "Outro nome", url: site.origin },
         checked,
         now,
+        maxPhotosPerOffer: 20,
       });
       const end = await finishPass(ctx.database.db, {
         lease: held,
@@ -547,6 +597,7 @@ describe("estado da conexão", () => {
       checked,
       now,
       passStart: start,
+      maxPhotosPerOffer: 20,
     };
     const end = { passStart: start, now, nextReadAt: now, result: "ok", warning: null } as const;
     const stale = { siteId: site.id, keyVersion: 1, leaseUntil: mine };
@@ -616,7 +667,7 @@ describe("falhas da leitura", () => {
         reply: { status: 200, body: { ...feedFor(site), version: "1.1" } },
         code: "unsupported_version",
         error:
-          "versão do feed não suportada (a vitrine lê a v2). O corretor precisa atualizar o site para a Imobiliária Aberta 0.10.0 ou superior, se for o caso, e conectá-lo de novo",
+          "versão do feed não suportada (a vitrine lê a v2). O corretor precisa atualizar o site para a Imobiliária Aberta 0.11.0 ou superior, se for o caso, e conectá-lo de novo",
       },
     ] as const;
     let failures = 0;

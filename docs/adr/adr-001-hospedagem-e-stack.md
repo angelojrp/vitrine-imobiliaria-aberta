@@ -4,7 +4,7 @@
 - **Data:** 2026-12-09
 - **Deciders:** angelojrp (dono do produto)
 - **Escopo:** transversal
-- **Relacionado:** issue [#2](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/2), épico [#13](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/13), [guia do feed v1](https://github.com/angelojrp/imobiliaria-aberta/blob/develop/docs/api/README.md), [ADR-002 do Imobiliária Aberta](https://github.com/angelojrp/imobiliaria-aberta/blob/develop/docs/adr/adr-002-stack-da-aplicacao.md). A conexão dos sites segue o [ADR-008](adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md), que ajusta os itens 4, 5 e 6. A leitura passa a ser a do feed v2 pelo [ADR-009](adr-009-leitura-pelo-feed-v2.md), que ajusta os itens 3 e 4.
+- **Relacionado:** issue [#2](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/2), épico [#13](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/13), [guia do feed v1](https://github.com/angelojrp/imobiliaria-aberta/blob/develop/docs/api/README.md), [ADR-002 do Imobiliária Aberta](https://github.com/angelojrp/imobiliaria-aberta/blob/develop/docs/adr/adr-002-stack-da-aplicacao.md). A conexão dos sites segue o [ADR-008](adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md), que ajusta os itens 4, 5 e 6. A leitura passa a ser a do feed v2 pelo [ADR-009](adr-009-leitura-pelo-feed-v2.md), que ajusta os itens 3 e 4. O [ADR-011](adr-011-copia-local-das-fotos.md) substitui o item 8 (fotos) e ajusta os itens 1 e 9.
 
 ---
 
@@ -151,6 +151,8 @@ Node.js, TypeScript, Fastify, Drizzle, Vitest e Biome são a mesma base do Imobi
 - **Quando reavaliar:** um serviço de busca dedicado (Meilisearch ou Typesense) será discutido em novo ADR se a vitrine passar de 200 mil ofertas ativas, se as consultas de busca passarem de 300 ms no percentil 95 com os índices ajustados, ou se a relevância e a tolerância a erros do PostgreSQL não bastarem para os visitantes. A busca fica num módulo próprio do código, o que facilita a troca, mas sem uma camada de abstração para um motor que ainda não existe.
 
 ### 8. Fotos
+
+> **Substituído pelo [ADR-011](adr-011-copia-local-das-fotos.md):** a vitrine guarda a própria cópia das versões reduzidas das fotos.
 
 A primeira versão **não faz cache nem redimensionamento**: a página da oferta carrega as fotos direto da URL pública do site do corretor, com `loading="lazy"` e dimensões declaradas quando o feed informar. Assim a vitrine não guarda arquivos de terceiros nem precisa de armazenamento para eles, e uma foto removida no site some também da vitrine. A consequência para a privacidade do visitante (o navegador dele acessa o site do corretor) entra no modelo de política de privacidade (#10). Cache ou proxy de imagens fica para um ADR futuro, se o desempenho exigir.
 

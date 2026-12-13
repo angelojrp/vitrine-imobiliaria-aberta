@@ -106,6 +106,7 @@ function deps(overrides: Partial<FeedReadDependencies> = {}): FeedReadDependenci
     safeFetch: ctx.safeFetch,
     limits: LIMITS,
     readIntervalMs: 4 * HOUR,
+    maxPhotosPerOffer: 20,
     log: { info: push, warn: push } as FeedReadDependencies["log"],
     now: ctx.clock.now,
     sleep: async (ms) => {

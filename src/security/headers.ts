@@ -1,12 +1,14 @@
 import type { FastifyInstance } from "fastify";
-import { LOCAL_IMAGE_SOURCES } from "../net/site-url.js";
 
-/** CSP das páginas públicas (blueprint de backend, http_security). */
+/**
+ * CSP das páginas públicas (blueprint de backend, http_security). Nenhuma imagem de fora:
+ * as fotos são as cópias servidas pela própria vitrine (ADR-011, item 8).
+ */
 export const PUBLIC_CSP = [
   "default-src 'self'",
   "script-src 'self'",
   "style-src 'self'",
-  "img-src 'self' https: data:",
+  "img-src 'self' data:",
   "object-src 'none'",
   "base-uri 'none'",
   "form-action 'self'",
@@ -14,19 +16,10 @@ export const PUBLIC_CSP = [
 ].join("; ");
 
 /**
- * CSP das páginas públicas no modo local (ADR-010): acrescenta as fotos `http:` dos sites
- * locais, e só delas. O painel e os estáticos continuam com a CSP de sempre.
+ * CSP do painel: a mesma das páginas públicas (o `data:` é o QR code do TOTP). O painel não
+ * carrega nada do tema.
  */
-export const LOCAL_PUBLIC_CSP = PUBLIC_CSP.replace(
-  "img-src 'self' https: data:",
-  `img-src 'self' https: data: ${LOCAL_IMAGE_SOURCES.join(" ")}`,
-);
-
-/**
- * CSP do painel: a mesma das páginas públicas, com imagens só da vitrine e `data:` (o
- * QR code do TOTP). O painel não carrega nada do tema.
- */
-export const PANEL_CSP = PUBLIC_CSP.replace("img-src 'self' https: data:", "img-src 'self' data:");
+export const PANEL_CSP = PUBLIC_CSP;
 
 /**
  * CSP dos estáticos (/tema/* e /assets/*): isolados em sandbox, sem script
@@ -41,17 +34,14 @@ const PERMISSIONS_POLICY =
 export interface SecurityHeadersOptions {
   /** Liga o Strict-Transport-Security (PUBLIC_URL com https:). */
   hsts: boolean;
-  /** Modo local (FEED_ALLOW_PRIVATE): fotos dos sites locais por `http:`. */
-  localMode: boolean;
 }
 
 /** Cabeçalhos de segurança aplicados a toda resposta, por hook próprio (sem helmet). */
 export function registerSecurityHeaders(app: FastifyInstance, options: SecurityHeadersOptions) {
-  const publicCsp = options.localMode ? LOCAL_PUBLIC_CSP : PUBLIC_CSP;
   app.addHook("onSend", async (_request, reply, payload) => {
     // Uma rota pode definir uma CSP mais restrita (os estáticos usam STATIC_CSP).
     if (!reply.hasHeader("Content-Security-Policy")) {
-      reply.header("Content-Security-Policy", publicCsp);
+      reply.header("Content-Security-Policy", PUBLIC_CSP);
     }
     reply.header("X-Content-Type-Options", "nosniff");
     // O retorno da conexão usa no-referrer (ADR-008, item 2).

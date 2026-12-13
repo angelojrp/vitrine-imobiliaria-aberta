@@ -13,6 +13,7 @@ import {
   DEFAULT_AVAILABILITY_MAX_AGE_MS,
   DEFAULT_SITE_STALE_AFTER_MS,
 } from "./offers/visibility.js";
+import type { PhotoStorage } from "./photos/storage.js";
 import { panelCookieNames } from "./routes/panel/context.js";
 import { panelRoutes } from "./routes/panel/index.js";
 import { connectionNoticeRoutes } from "./routes/public/connection-notices.js";
@@ -22,6 +23,7 @@ import { healthRoutes } from "./routes/public/health.js";
 import { homeRoutes } from "./routes/public/home.js";
 import { legalRoutes } from "./routes/public/legal.js";
 import { offerRoutes } from "./routes/public/offer.js";
+import { photoRoutes } from "./routes/public/photos.js";
 import { searchRoutes } from "./routes/public/search.js";
 import { seoRoutes } from "./routes/public/seo.js";
 import { themeRoutes } from "./routes/public/theme.js";
@@ -68,6 +70,8 @@ export interface PanelDependencies {
   approval?: ConnectionApproval;
   /** SITE_STALE_AFTER, para o painel dizer que as ofertas de um site parado sumiram. */
   siteStaleAfterMs?: number;
+  /** MEDIA_DIR e PHOTOS_MAX_BYTES, para o aviso de espaço das fotos (ADR-011). */
+  photos?: Pick<Config["photos"], "dir" | "maxBytes">;
   /** AVAILABILITY_MAX_AGE, para o contador "ofertas na vitrine" usar a mesma regra das páginas públicas. */
   availabilityMaxAgeMs?: number;
   /** Relógio (testes). */
@@ -85,6 +89,8 @@ export interface AppDependencies {
   connections?: ConnectionDependencies;
   /** Painel do operador; sem ele, toda rota sob /painel é negada. */
   panel?: PanelDependencies;
+  /** Cópias das fotos, servidas em /fotos/ (ADR-011); sem o armazenamento, a rota não existe. */
+  photos?: PhotoStorage;
   /** Destino do log (testes conferem que segredos não aparecem). */
   logStream?: DestinationStream;
 }
@@ -239,7 +245,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     return reply.code(404).type("text/plain; charset=utf-8").send("Página não encontrada.");
   });
 
-  registerSecurityHeaders(app, { hsts: deps.config.publicUrlIsHttps, localMode });
+  registerSecurityHeaders(app, { hsts: deps.config.publicUrlIsHttps });
   await app.register(cookie);
 
   // Painel: o hook da raiz nega por padrão toda rota sob /painel sem declaração de
@@ -284,6 +290,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     themeStatic: theme.staticDir,
     builtinAssets: BUILTIN_ASSETS,
   });
+  if (deps.photos) await app.register(photoRoutes, { storage: deps.photos });
   await app.register(legalRoutes, { engine, pageContext, pages: theme.legalPages });
   if (connections && availability) {
     await app.register(connectionRoutes, {
@@ -380,6 +387,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
       approval: panel.approval ?? "manual",
       siteStaleAfterMs: panel.siteStaleAfterMs ?? DEFAULT_SITE_STALE_AFTER_MS,
       availabilityMaxAgeMs: panel.availabilityMaxAgeMs ?? DEFAULT_AVAILABILITY_MAX_AGE_MS,
+      photos: panel.photos ?? null,
       revocation: panel.safeFetch
         ? {
             db: panel.db,
