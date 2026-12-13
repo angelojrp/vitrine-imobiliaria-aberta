@@ -16,14 +16,14 @@
   </p>
   {%- endif %}
   <p class="contact-advertiser">
-    Anunciante: <a href="{{ offer.advertiser.url }}" rel="noopener">{{ offer.advertiser.name }}</a>
+    Anunciante: <a href="{{ offer.advertiser.url }}" target="_blank" rel="noopener">{{ offer.advertiser.name }}<span class="visually-hidden"> (abre numa nova aba)</span></a>
     {%- if offer.advertiser.creci %}<br>CRECI {{ offer.advertiser.creci }}{% endif %}
   </p>
   <p class="contact-actions">
     {%- if offer.contact.whatsappUrl %}
-    <a class="button" href="{{ offer.contact.whatsappUrl }}" rel="noopener">Chamar no WhatsApp</a>
+    <a class="button" href="{{ offer.contact.whatsappUrl }}" target="_blank" rel="noopener">Chamar no WhatsApp<span class="visually-hidden"> (abre numa nova aba)</span></a>
     {%- endif %}
-    <a class="button button-secondary" href="{{ offer.contact.listingUrl }}" rel="noopener">Ver no site do anunciante</a>
+    <a class="button button-secondary" href="{{ offer.contact.listingUrl }}" target="_blank" rel="noopener">Ver no site do anunciante<span class="visually-hidden"> (abre numa nova aba)</span></a>
   </p>
   <p class="contact-note">O contato é direto com o anunciante. A vitrine não intermedeia a negociação.</p>
 </aside>
@@ -35,8 +35,8 @@
     <span class="contact-bar-person">{% if offer.responsible %}{{ offer.responsible.name }}{% else %}{{ offer.advertiser.name }}{% endif %}</span>
   </p>
   {%- if offer.contact.whatsappUrl %}
-  <a class="button contact-bar-action" href="{{ offer.contact.whatsappUrl }}" rel="noopener">WhatsApp</a>
+  <a class="button contact-bar-action" href="{{ offer.contact.whatsappUrl }}" target="_blank" rel="noopener">WhatsApp<span class="visually-hidden"> (abre numa nova aba)</span></a>
   {%- else %}
-  <a class="button contact-bar-action" href="{{ offer.contact.listingUrl }}" rel="noopener">Ver anúncio</a>
+  <a class="button contact-bar-action" href="{{ offer.contact.listingUrl }}" target="_blank" rel="noopener">Ver anúncio<span class="visually-hidden"> (abre numa nova aba)</span></a>
   {%- endif %}
 </div>

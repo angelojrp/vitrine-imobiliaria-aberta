@@ -421,6 +421,32 @@ describe("modelo de visão da oferta", () => {
       expect(bar).not.toContain("<script");
     });
 
+    it("contatos abrem numa nova aba, com aviso para leitores de tela (#53)", async () => {
+      const html = await render({
+        responsible: { name: "Pessoa Exemplo", whatsapp: "73999990000" },
+      });
+      const links = [...html.matchAll(/<a\s([^>]*)>([\s\S]*?)<\/a>/g)]
+        .map(([, attributes = "", content = ""]) => ({ attributes, content }))
+        .filter(({ attributes }) => /href="https?:/.test(attributes));
+      // os três do cartão e o da barra fixa do celular
+      expect(links.map(({ content }) => content.replace(/<span[\s\S]*$/, "").trim())).toEqual([
+        advertiser.name,
+        "Chamar no WhatsApp",
+        "Ver no site do anunciante",
+        "WhatsApp",
+      ]);
+      // sem WhatsApp, a barra fixa leva "Ver anúncio"
+      expect(await render({})).toContain(
+        'target="_blank" rel="noopener">Ver anúncio<span class="visually-hidden">',
+      );
+      for (const { attributes, content } of links) {
+        expect(attributes).toContain('target="_blank"');
+        expect(attributes).toContain('rel="noopener"');
+        expect(attributes).not.toContain("noreferrer");
+        expect(content).toContain('<span class="visually-hidden"> (abre numa nova aba)</span>');
+      }
+    });
+
     it("faixa de fatos-chave só com o que existe", async () => {
       const html = await render({
         property: {
