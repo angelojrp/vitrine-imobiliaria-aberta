@@ -695,6 +695,25 @@ describe("filtros", () => {
     expect(await total("terreno plano")).toBe(0);
   });
 
+  it("bairro e referência além de location.precision não saem nem servem para achar a oferta", async () => {
+    const place = { city: "Ilhéus", state: "BA", neighborhood: "Pontal", reference: "Farol" };
+    const levels = ["city", "neighborhood", "reference", "point"];
+    await siteWith((_list, site) =>
+      levels.map((precision, i) => offerAt(site, 501 + i, { ...place, precision })),
+    );
+    const { offers: found } = await search({ locality: "Ilhéus" });
+    const neighborhoods = new Map(found.map((offer) => [offer.offerId, offer.neighborhood]));
+    const idAt = (i: number) => `6f1c2a7e-0000-4000-8000-000000000${501 + i}`;
+    expect(levels.map((_level, i) => neighborhoods.get(idAt(i)))).toEqual([
+      null,
+      "Pontal",
+      "Pontal",
+      "Pontal",
+    ]);
+    expect(ids(await search({ locality: "Pontal" })).sort()).toEqual([1, 2, 3].map(idAt));
+    expect(ids(await search({ locality: "Farol" })).sort()).toEqual([2, 3].map(idAt));
+  });
+
   it("município de mesmo nome em mais de uma UF pede a UF, só com as que têm ofertas liberadas", async () => {
     await siteWith((_list, site) => [
       offerAt(site, 401, { city: "Santa Luzia", state: "BA" }),

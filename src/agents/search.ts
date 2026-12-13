@@ -9,6 +9,7 @@ import {
 import { type CopiedPhoto, copiedPhotosColumn } from "../photos/gallery.js";
 import { nameKey } from "../places/normalize.js";
 import { jsonColumn } from "../search/query.js";
+import { buildLocation } from "../views/offer.js";
 import { buildCopiedPhotos } from "../views/photos.js";
 import {
   type AgentOffer,
@@ -88,12 +89,17 @@ function filterConditions(args: SearchArguments, locality: string | null): SQL[]
   if (args.acceptsPets) conditions.push(withCondition("rent", "acceptsPets"));
   if (locality !== null) {
     // strpos, e não LIKE: o texto é procurado como veio, e % e _ não são curingas. O
-    // jsonb_to_record lê o payload uma vez só, e a quebra de linha separa os três campos.
+    // jsonb_to_record lê o payload uma vez só, e a quebra de linha separa os três campos. O
+    // bairro e a referência só contam até location.precision: achar a oferta por um lugar que o
+    // anunciante não autorizou mostrar também o revelaria.
     conditions.push(sql`exists (
       select 1 from jsonb_to_record(${offers.payload} -> 'location')
-        as place(city text, neighborhood text, reference text)
+        as place(precision text, city text, neighborhood text, reference text)
       where strpos(
-        lower(public.unaccent(concat_ws(E'\\n', place.city, place.neighborhood, place.reference))),
+        lower(public.unaccent(concat_ws(E'\\n',
+          place.city,
+          case when place.precision in ('neighborhood', 'reference', 'point') then place.neighborhood end,
+          case when place.precision in ('reference', 'point') then place.reference end))),
         (select lower(public.unaccent(${locality}::text)))) > 0)`);
   }
   return conditions;
@@ -189,9 +195,7 @@ interface OfferData {
   parkingSpaces: number | null;
   builtArea: number | null;
   landArea: number | null;
-  city: string;
-  state: string | null;
-  neighborhood: string | null;
+  location: { precision: string; city: string; state: string | null; neighborhood: string | null };
   advertiserName: string;
   advertiserCreci: string | null;
 }
@@ -223,9 +227,11 @@ async function loadOffers(db: Db, ids: string[], publicUrl: string): Promise<Age
         'parkingSpaces', ${fromPayload("property,parkingSpaces")},
         'builtArea', ${fromPayload("property,builtArea")},
         'landArea', ${fromPayload("property,landArea")},
-        'city', ${fromPayload("location,city")},
-        'state', ${fromPayload("location,state")},
-        'neighborhood', ${fromPayload("location,neighborhood")},
+        'location', jsonb_build_object(
+          'precision', ${fromPayload("location,precision")},
+          'city', ${fromPayload("location,city")},
+          'state', ${fromPayload("location,state")},
+          'neighborhood', ${fromPayload("location,neighborhood")}),
         'advertiserName', ${siteConnections.advertiser} -> 'name',
         'advertiserCreci', ${siteConnections.advertiser} -> 'creci')`),
     })
@@ -283,9 +289,10 @@ function offerView(row: OfferColumns, data: OfferData, publicUrl: string): Agent
     parkingSpaces: data.parkingSpaces,
     builtArea: data.builtArea,
     landArea: data.landArea,
-    city: data.city,
-    state: data.state,
-    neighborhood: data.neighborhood,
+    city: data.location.city,
+    state: data.location.state,
+    // Até a precisão autorizada, pela mesma regra da página da oferta.
+    neighborhood: buildLocation(data.location, null).neighborhood,
     photo: photoUrl(row.photos, publicUrl),
     availabilityCheckedAt: row.availabilityCheckedAt?.toISOString() ?? null,
     readAt: (row.confirmedAt as Date).toISOString(),

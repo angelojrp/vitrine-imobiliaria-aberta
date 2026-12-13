@@ -394,7 +394,7 @@ AND o site é https e a url do anúncio está na origem dele (www. conta como ou
 AND a url cabe no schema da resposta (https:// em minúsculas, sem espaços, até 2.000 caracteres)
 ```
 
-3. **Responder:** monte cada campo à mão, a partir do `payload`. `site` é a `base_url` da conexão, `readAt` é o `confirmed_at` e `photo` é a cópia da vitrine.
+3. **Responder:** monte cada campo à mão, a partir do `payload`. `site` é a `base_url` da conexão, `readAt` é o `confirmed_at` e `photo` é a cópia da vitrine. O bairro nunca passa de `location.precision`, e o filtro de localidade segue a mesma regra.
 4. **Dizer o estado certo:** falha do banco é `unavailable`, nunca `empty`. Um site que autorizou agentes e está sem leitura completa há mais de 24 horas torna a resposta `partial`. Quem autorizou está em `site_connections.agents_authorized`.
 5. **Conferir:** as respostas passam nos schemas publicados, guardados em `test/fixtures/marketplace-v1/agent-search/` (`test/agent-search.test.ts`).
 
