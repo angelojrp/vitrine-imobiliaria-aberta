@@ -80,7 +80,7 @@ export function approvedMessage({ closedCity, unknownCity }: UnpublishedOffers):
  * MAX_STATUS_MESSAGE.
  */
 export const AGENT_AUTHORIZATION_HINT =
-  "Para aparecer também em agentes de IA, autorize a conexão de novo em /conectar. Se o aviso continuar, atualize a Imobiliária Aberta para a 0.12.0 ou superior.";
+  "Para aparecer também em agentes de IA, autorize a conexão de novo no /conectar da vitrine. Se continuar, atualize a Imobiliária Aberta para a 0.12.0 ou superior.";
 
 /** Tamanho máximo da mensagem do operador (especificação v1 e CHECK do banco). */
 export const MAX_STATUS_MESSAGE = 500;
