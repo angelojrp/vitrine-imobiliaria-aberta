@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import {
   buildClientMetadata,
   type MarketplaceSources,
@@ -12,11 +12,16 @@ import {
 import { normalizeSiteOrigin } from "../src/connections/site-origin.js";
 import { initialStatus, keyHint, statusAfterReconnect } from "../src/connections/store.js";
 import { connectionApp, PUBLIC_URL, themeWithLegal } from "./helpers/connection-app.js";
+import { resetTestDatabase } from "./helpers/db.js";
 import { schemaErrors } from "./helpers/marketplace-schemas.js";
 import { INSTALLATION_ORIGIN, MockInstallation } from "./helpers/mock-installation.js";
 
-// Os documentos não consultam o banco: a URL abaixo nunca é conectada.
-const databaseUrl = "postgres://vitrine:senha-ficticia@127.0.0.1:1/nenhum";
+// A disponibilidade depende do termo publicado no painel (ADR-012), que fica no banco.
+let databaseUrl: string;
+
+beforeAll(async () => {
+  databaseUrl = await resetTestDatabase();
+});
 
 async function getJson(url: string, options: Parameters<typeof connectionApp>[0]) {
   const ctx = await connectionApp(options);

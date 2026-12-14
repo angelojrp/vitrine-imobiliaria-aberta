@@ -243,6 +243,18 @@ label {
   font-weight: 600;
 }
 
+fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+legend {
+  padding: 0;
+  font-weight: 600;
+}
+
 input,
 select,
 button,
@@ -336,7 +348,9 @@ button.danger {
   color: var(--panel-warning-text);
 }
 
+/* position: o texto só para leitor de tela, absoluto, rola junto e não alarga a página. */
 .table-wrap {
+  position: relative;
   overflow-x: auto;
 }
 
@@ -488,6 +502,66 @@ th {
   color: #3f4752;
 }
 
+/* Municípios: publicação e situação diante do limite, sempre com texto. */
+.badge-released {
+  background: #e3f4e8;
+  color: #14532d;
+}
+
+.badge-closed {
+  background: #e8eaed;
+  color: #3f4752;
+}
+
+.badge-reached {
+  background: var(--panel-primary);
+  color: var(--panel-primary-text);
+}
+
+.badge-near {
+  background: #fff4d6;
+  color: #7a3b00;
+}
+
+.cities th[scope="row"] {
+  background: none;
+  font-size: 1rem;
+}
+
+.cities .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.cities .num .hint {
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
+.cities .city-reached th[scope="row"] {
+  box-shadow: inset 4px 0 0 var(--panel-primary);
+}
+
+.cities .city-near th[scope="row"] {
+  box-shadow: inset 4px 0 0 var(--panel-warning-border);
+}
+
+.panel-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
+  gap: var(--space);
+  margin: var(--space) 0;
+}
+
+.panel-columns .panel-card {
+  max-width: none;
+  margin: 0;
+}
+
+.panel-columns h2 {
+  margin-top: 0;
+}
+
 /* Início: faixa do worker e contadores. */
 .worker-strip {
   display: flex;
@@ -574,6 +648,30 @@ textarea {
   width: 100%;
   max-width: 40rem;
   min-height: 4.5rem;
+}
+
+/* Termo de adesão: o editor e o texto já formatado. */
+.terms-editor {
+  max-width: none;
+  min-height: 32rem;
+}
+
+.terms-text {
+  max-width: 48rem;
+  padding: var(--space);
+  border: 1px solid var(--panel-border);
+  background: var(--panel-surface);
+  overflow-wrap: anywhere;
+}
+
+.terms-text > :first-child {
+  margin-top: 0;
+}
+
+.terms-text blockquote {
+  margin-inline: 0;
+  padding-left: var(--space);
+  border-left: 4px solid var(--panel-border);
 }
 
 .pre-line {

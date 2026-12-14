@@ -39,6 +39,8 @@ COPY package.json ./
 COPY templates ./templates
 COPY assets ./assets
 COPY drizzle ./drizzle
+# Modelo do termo de adesão, o ponto de partida do rascunho no painel (ADR-012).
+COPY docs/modelos/termo-de-adesao.md ./docs/modelos/termo-de-adesao.md
 USER node
 EXPOSE 3000
 CMD ["node", "dist/web.js"]

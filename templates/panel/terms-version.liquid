@@ -1,0 +1,11 @@
+{% layout "layout" %}
+{% block content %}
+{%- if backUrl %}
+<p><a href="{{ backUrl }}">Termo de adesão</a></p>
+{%- endif %}
+<h1>Termo de adesão, versão {{ terms.version }}</h1>
+<p>{% if terms.current %}<span class="badge badge-approved">Em vigor</span> {% endif %}Publicada {% render "partials/time", value: terms.publishedAt %}{% if terms.publishedBy %} por {{ terms.publishedBy }}{% endif %}.</p>
+<div class="terms-text">
+{{ terms.contentHtml | raw }}
+</div>
+{% endblock %}

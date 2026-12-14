@@ -3,9 +3,11 @@ import type { FastifyInstance, LightMyRequestResponse } from "fastify";
 import { buildApp } from "../../src/app.js";
 import { createAccount } from "../../src/auth/accounts.js";
 import { base32Decode, totpAt } from "../../src/auth/totp.js";
+import type { OidcConfig } from "../../src/config.js";
 import { Keyring } from "../../src/crypto/keyring.js";
 import { createDatabase, type Database } from "../../src/db/client.js";
 import type { Role } from "../../src/db/schema.js";
+import type { SafeFetch } from "../../src/net/safe-fetch.js";
 
 export const PUBLIC_URL = "https://vitrine.test";
 
@@ -29,11 +31,17 @@ export interface PanelTestContext {
 
 export async function panelApp(
   databaseUrl: string,
-  options: { https?: boolean } = {},
+  options: {
+    https?: boolean;
+    /** Modo oidc (ADR-007), com o provedor simulado de mock-idp.ts. */
+    oidc?: { config: OidcConfig; fetch: SafeFetch };
+    /** A mesma instalação, noutro modo: mesma chave mestra e mesmo relógio. */
+    same?: Pick<PanelTestContext, "keyring" | "clock">;
+  } = {},
 ): Promise<PanelTestContext> {
   const database = createDatabase(databaseUrl, { max: 4 });
-  const keyring = new Keyring([{ id: "k1", key: randomBytes(32) }], "k1");
-  const clock = new Clock();
+  const keyring = options.same?.keyring ?? new Keyring([{ id: "k1", key: randomBytes(32) }], "k1");
+  const clock = options.same?.clock ?? new Clock();
   const logs: string[] = [];
   const app = await buildApp({
     config: {
@@ -44,7 +52,13 @@ export async function panelApp(
     },
     checkDatabase: async () => true,
     logStream: { write: (line: string) => void logs.push(line) },
-    panel: { db: database.db, keyring, publicUrl: PUBLIC_URL, now: clock.now },
+    panel: {
+      db: database.db,
+      keyring,
+      publicUrl: PUBLIC_URL,
+      now: clock.now,
+      oidc: options.oidc ?? null,
+    },
   });
   return {
     app,

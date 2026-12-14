@@ -4,7 +4,7 @@
 - **Data:** 2026-12-09
 - **Deciders:** angelojrp (dono do produto)
 - **Escopo:** backend
-- **Relacionado:** [ADR-001](adr-001-hospedagem-e-stack.md) (item 7), [ADR-003](adr-003-retencao-dos-dados-das-ofertas-e-dos-sites.md), [ADR-005](adr-005-municipios-pela-tabela-do-ibge.md), issue [#15](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/15), issues [#6](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/6), [#7](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/7) e [#8](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/8)
+- **Relacionado:** [ADR-001](adr-001-hospedagem-e-stack.md) (item 7), [ADR-003](adr-003-retencao-dos-dados-das-ofertas-e-dos-sites.md), [ADR-005](adr-005-municipios-pela-tabela-do-ibge.md), issue [#15](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/15), issues [#6](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/6), [#7](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/7) e [#8](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/8). O [ADR-013](adr-013-publicacao-por-municipio.md) ajusta os itens 2 e 4: no modo "só os liberados", o município não liberado responde `404` e fica fora do sitemap, como um município sem oferta visível
 
 ---
 

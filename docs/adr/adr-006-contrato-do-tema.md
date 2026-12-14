@@ -4,7 +4,7 @@
 - **Data:** 2026-12-09
 - **Deciders:** angelojrp (dono do produto)
 - **Escopo:** transversal
-- **Relacionado:** [ADR-001](adr-001-hospedagem-e-stack.md) (itens 2 e 9), [ADR-002](adr-002-autenticacao-e-papeis-do-painel.md), issue [#15](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/15), issue [#9](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/9)
+- **Relacionado:** [ADR-001](adr-001-hospedagem-e-stack.md) (itens 2 e 9), [ADR-002](adr-002-autenticacao-e-papeis-do-painel.md), issue [#15](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/15), issue [#9](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/9). O [ADR-012](adr-012-termo-de-adesao-no-painel.md) ajusta o item 2: o termo de adesão publicado no painel vale no lugar do que estiver no tema. A política de privacidade e os termos de uso continuam no tema
 
 ---
 

@@ -15,7 +15,7 @@ import type { Db } from "../../db/client.js";
 export interface ConnectionStatusRouteOptions {
   db: Db;
   /** Busca por agentes ligada e disponível: o status orienta quem não autorizou. */
-  agentSearch: boolean;
+  agentSearch: () => boolean;
 }
 
 /** Por IP: várias instalações podem sair do mesmo endereço. */
@@ -50,7 +50,7 @@ export async function connectionStatusRoutes(
         .send(JSON.stringify({ error: "too_many_requests" }));
     }
     const document = await connectionStatusFor(options.db, token, {
-      agentSearch: options.agentSearch,
+      agentSearch: options.agentSearch(),
     });
     if (document === null) return unauthorized(reply);
     return reply.type("application/json; charset=utf-8").send(JSON.stringify(document));

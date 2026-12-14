@@ -11,7 +11,7 @@ import {
 } from "../src/agents/contract.js";
 import { MESSAGES, searchForAgents } from "../src/agents/search.js";
 import type { FeedLimits } from "../src/config.js";
-import { offers, siteConnections } from "../src/db/schema.js";
+import { adhesionTerms, offers, siteConnections } from "../src/db/schema.js";
 import { type FeedReadDependencies, readSite } from "../src/feed/read.js";
 import { visibleOffers } from "../src/offers/visibility.js";
 import { changeStatus } from "../src/sites/moderation.js";
@@ -229,6 +229,25 @@ describe("ligar e desligar", () => {
   it("ligada sem a política e o termo no tema, continua em 404", async () => {
     await restart({ agentSearch: true, theme: themeWithLegal({ privacyUrl: null }) });
     expect((await modern("server/discover")).statusCode).toBe(404);
+  });
+
+  it("o termo publicado no painel abre a busca sem reiniciar", async () => {
+    const noTerms = themeWithLegal({ adhesionTermsUrl: null, adhesionTermsVersion: null });
+    await restart({ agentSearch: true, theme: noTerms });
+    const closed = await modern("server/discover");
+    expect(closed.statusCode).toBe(404);
+    expect(closed.body).not.toContain("jsonrpc");
+    try {
+      await ctx.database.db
+        .insert(adhesionTerms)
+        .values({ version: "2026-12-14", body: "Termo fictício.", publishedAt: new Date() });
+      // O documento que declara a capacidade lê o termo, e /mcp abre junto com ele.
+      const document = await ctx.app.inject({ method: "GET", url: "/oauth/client.json" });
+      expect(document.json().imobiliaria_aberta.capabilities).toContain("agents.search");
+      expect((await modern("server/discover")).statusCode).toBe(200);
+    } finally {
+      await ctx.database.db.delete(adhesionTerms);
+    }
   });
 });
 

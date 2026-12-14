@@ -462,12 +462,17 @@ export type Role = (typeof ROLES)[number];
 export const ACCOUNT_STATUSES = ["pending", "active", "blocked"] as const;
 export type AccountStatus = (typeof ACCOUNT_STATUSES)[number];
 
+/** De onde vem o papel da conta: do painel ou do claim do provedor (OIDC_ROLE_CLAIM). */
+export const ROLE_SOURCES = ["panel", "claim"] as const;
+export type RoleSource = (typeof ROLE_SOURCES)[number];
+
 /**
  * Contas do painel (ADR-002, item 4). A senha fica só como hash scrypt
  * (`scrypt$N$r$p$sal$hash`); o segredo do TOTP, cifrado no formato v1 com AAD
  * `account:<id>`. `totp_last_step` recusa a repetição de um código. `failed_attempts`
- * e `retry_after` são a espera crescente por conta (ADR-002, item 5). As colunas do
- * modo oidc (ADR-007) entram com a #32.
+ * e `retry_after` são a espera crescente por conta (ADR-002, item 5). No modo oidc
+ * (ADR-007), `oidc_issuer` e `oidc_subject` identificam a pessoa no provedor, nunca o
+ * e-mail, e `role_source` diz se o papel vem do painel ou do claim.
  */
 export const accounts = pgTable(
   "accounts",
@@ -480,6 +485,9 @@ export const accounts = pgTable(
     passwordHash: text("password_hash"),
     totpSecretCiphertext: text("totp_secret_ciphertext"),
     totpLastStep: bigint("totp_last_step", { mode: "number" }),
+    oidcIssuer: text("oidc_issuer"),
+    oidcSubject: text("oidc_subject"),
+    roleSource: text("role_source").$type<RoleSource>().notNull().default("panel"),
     activatedAt: timestamp("activated_at", { withTimezone: true }),
     failedAttempts: integer("failed_attempts").notNull().default(0),
     retryAfter: timestamp("retry_after", { withTimezone: true }),
@@ -489,25 +497,36 @@ export const accounts = pgTable(
   },
   (t) => [
     uniqueIndex("accounts_username_key").on(t.username),
+    uniqueIndex("accounts_oidc_identity_key").on(t.oidcIssuer, t.oidcSubject),
     check("accounts_role_check", sql`${t.role} in ('admin', 'operator')`),
     check("accounts_status_check", sql`${t.status} in ('pending', 'active', 'blocked')`),
     check("accounts_username_check", sql`${t.username} ~ '^[a-z0-9][a-z0-9._-]{2,63}$'`),
     check("accounts_display_name_check", sql`char_length(${t.displayName}) between 1 and 100`),
     check(
       "accounts_active_check",
-      sql`${t.status} <> 'active' or (${t.passwordHash} is not null and ${t.totpSecretCiphertext} is not null and ${t.activatedAt} is not null)`,
+      // No modo oidc não há senha, e o TOTP pode faltar (OIDC_MFA=idp, ou até o cadastro).
+      sql`${t.status} <> 'active' or (${t.activatedAt} is not null and (${t.oidcSubject} is not null or (${t.passwordHash} is not null and ${t.totpSecretCiphertext} is not null)))`,
+    ),
+    check("accounts_role_source_check", sql`${t.roleSource} in ('panel', 'claim')`),
+    check(
+      "accounts_oidc_identity_check",
+      sql`(${t.oidcIssuer} is null) = (${t.oidcSubject} is null) and (${t.oidcSubject} is null or char_length(${t.oidcSubject}) between 1 and 255)`,
     ),
   ],
 );
 
-/** Etapa da sessão: totp aguarda o código depois da senha; active é a sessão do painel. */
-export const SESSION_STAGES = ["totp", "active"] as const;
+/**
+ * Etapa da sessão: totp aguarda o código depois da senha ou do provedor; totp_setup, o
+ * cadastro do código no modo oidc; active é a sessão do painel.
+ */
+export const SESSION_STAGES = ["totp", "totp_setup", "active"] as const;
 export type SessionStage = (typeof SESSION_STAGES)[number];
 
 /**
  * Sessões do painel (ADR-002, item 2). O cookie leva 32 bytes aleatórios; o banco
- * guarda só o SHA-256. `expires_at` é o limite total (12 h, ou 5 min na etapa totp); o
- * limite sem uso (1 h) é conferido por `last_seen_at`.
+ * guarda só o SHA-256. `expires_at` é o limite total (12 h, 5 min na etapa totp ou 15 min
+ * na totp_setup); o limite sem uso (1 h) é conferido por `last_seen_at`. A etapa totp_setup
+ * guarda o segredo ainda não confirmado, cifrado com a AAD da conta.
  */
 export const sessions = pgTable(
   "sessions",
@@ -517,6 +536,7 @@ export const sessions = pgTable(
       .notNull()
       .references(() => accounts.id, { onDelete: "cascade" }),
     stage: text("stage").$type<SessionStage>().notNull(),
+    totpSecretCiphertext: text("totp_secret_ciphertext"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
     lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull(),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
@@ -524,7 +544,11 @@ export const sessions = pgTable(
   (t) => [
     index("sessions_account_id_idx").on(t.accountId),
     index("sessions_expires_at_idx").on(t.expiresAt),
-    check("sessions_stage_check", sql`${t.stage} in ('totp', 'active')`),
+    check("sessions_stage_check", sql`${t.stage} in ('totp', 'totp_setup', 'active')`),
+    check(
+      "sessions_totp_setup_check",
+      sql`(${t.stage} = 'totp_setup') = (${t.totpSecretCiphertext} is not null)`,
+    ),
     check("sessions_token_hash_check", sql`${t.tokenHash} ~ '^[0-9a-f]{64}$'`),
   ],
 );
@@ -594,5 +618,139 @@ export const auditLog = pgTable(
       sql`${t.actorKind} = 'account' or ${t.actorAccountId} is null`,
     ),
     check("audit_log_ip_check", sql`${t.actorKind} not in ('system', 'cli') or ${t.ip} is null`),
+  ],
+);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Termo de adesão (ADR-012; #82)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Tamanho máximo do texto do termo, em caracteres. */
+export const MAX_TERMS_LENGTH = 50_000;
+
+/**
+ * Versões publicadas do termo de adesão. Só recebe inserções: a linha diz o que cada
+ * conexão aceitou (`site_connections.terms_version` traz a `version`). Vale a de maior `id`.
+ */
+export const adhesionTerms = pgTable(
+  "adhesion_terms",
+  {
+    id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+    version: text("version").notNull(),
+    body: text("body").notNull(),
+    publishedAt: timestamp("published_at", { withTimezone: true }).notNull(),
+    publishedBy: uuid("published_by").references(() => accounts.id, { onDelete: "set null" }),
+  },
+  (t) => [
+    uniqueIndex("adhesion_terms_version_key").on(t.version),
+    check("adhesion_terms_version_check", sql`${t.version} ~ '^[0-9A-Za-z][0-9A-Za-z._-]{0,39}$'`),
+    check("adhesion_terms_body_check", sql`char_length(${t.body}) between 1 and 50000`),
+  ],
+);
+
+/**
+ * O rascunho do termo: uma linha só. `revision` muda a cada gravação, para ninguém salvar
+ * por cima do que não viu nem publicar um texto diferente do que revisou.
+ */
+export const adhesionTermDraft = pgTable(
+  "adhesion_term_draft",
+  {
+    id: integer("id").primaryKey().default(1),
+    body: text("body").notNull(),
+    revision: uuid("revision").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),
+    updatedBy: uuid("updated_by").references(() => accounts.id, { onDelete: "set null" }),
+  },
+  (t) => [
+    check("adhesion_term_draft_single_check", sql`${t.id} = 1`),
+    check("adhesion_term_draft_body_check", sql`char_length(${t.body}) between 1 and 50000`),
+  ],
+);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Publicação por município (ADR-013; #131)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** all: ofertas de qualquer município (padrão); released: só as dos municípios liberados. */
+export const PUBLICATION_MODES = ["all", "released"] as const;
+export type PublicationMode = (typeof PUBLICATION_MODES)[number];
+
+/** Tetos do limite de referência, só para recusar um valor digitado errado. */
+export const MAX_THRESHOLD_ADVERTISERS = 1_000;
+export const MAX_THRESHOLD_OFFERS = 100_000;
+
+/**
+ * Modo de publicação e limite de referência: uma linha só, criada pela migração. Sem ela,
+ * nenhuma oferta aparece. `revision` sobe a cada mudança no que é visível e descarta as
+ * listas em memória do web (src/offers/cache.ts). Só src/cities/ escreve aqui.
+ */
+export const offerPublication = pgTable(
+  "offer_publication",
+  {
+    id: integer("id").primaryKey().default(1),
+    mode: text("mode").$type<PublicationMode>().notNull().default("all"),
+    // Limite de referência: orienta o operador, não libera nada sozinho.
+    thresholdAdvertisers: integer("threshold_advertisers").notNull().default(3),
+    thresholdOffers: integer("threshold_offers").notNull().default(20),
+    revision: integer("revision").notNull().default(0),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check("offer_publication_single_check", sql`${t.id} = 1`),
+    check("offer_publication_mode_check", sql`${t.mode} in ('all', 'released')`),
+    check(
+      "offer_publication_threshold_check",
+      sql`${t.thresholdAdvertisers} between 1 and 1000 and ${t.thresholdOffers} between 1 and 100000`,
+    ),
+  ],
+);
+
+/**
+ * Municípios liberados. Só valem no modo `released`, mas a lista pode ser preparada antes e
+ * continua guardada ao voltar para `all`. Fechar apaga a linha; o histórico é a auditoria.
+ */
+export const releasedCities = pgTable("released_cities", {
+  cityCode: integer("city_code")
+    .primaryKey()
+    .references(() => municipalities.code),
+  releasedAt: timestamp("released_at", { withTimezone: true }).notNull(),
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// API de leitura (ADR-014; #128)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** O que uma chave da API pode ler. */
+export const API_SCOPES = ["cities:read", "connections:read"] as const;
+export type ApiScope = (typeof API_SCOPES)[number];
+
+/** Tamanho máximo do nome de uma chave da API. */
+export const MAX_API_KEY_NAME = 80;
+
+/**
+ * Chaves da API em vigor. Só o SHA-256 fica no banco: a chave aparece uma vez, na criação.
+ * Revogar apaga a linha; o histórico é a auditoria. Só src/api/keys.ts escreve aqui.
+ */
+export const apiKeys = pgTable(
+  "api_keys",
+  {
+    id: uuid("id").primaryKey(),
+    name: text("name").notNull(),
+    keyHash: text("key_hash").notNull(),
+    scopes: text("scopes").array().$type<ApiScope[]>().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+    createdBy: uuid("created_by").references(() => accounts.id, { onDelete: "set null" }),
+    // Com precisão de um minuto, para a leitura não gravar a cada pedido.
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("api_keys_name_key").on(t.name),
+    uniqueIndex("api_keys_key_hash_key").on(t.keyHash),
+    check("api_keys_name_check", sql`char_length(${t.name}) between 1 and 80`),
+    check("api_keys_key_hash_check", sql`${t.keyHash} ~ '^[0-9a-f]{64}$'`),
+    check(
+      "api_keys_scopes_check",
+      sql`cardinality(${t.scopes}) > 0 and ${t.scopes} <@ array['cities:read', 'connections:read']`,
+    ),
   ],
 );

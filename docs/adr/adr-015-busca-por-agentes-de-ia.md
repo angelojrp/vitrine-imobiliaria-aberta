@@ -30,7 +30,7 @@ As forças em jogo:
 - **`AGENT_SEARCH_ENABLED`**, `true` ou `false`, com padrão **`false`**.
 - **Desligada:** o documento do cliente não muda, `/mcp` responde `404` (a rota nem é registrada) e nenhuma tela fala de agentes.
 - **Ligada:** o documento do cliente passa a declarar `agents.search`, e `/mcp` responde. As duas coisas andam juntas, porque declarar a capacidade obriga a cumprir o contrato inteiro.
-- A busca só existe com a conexão de sites disponível, isto é, com a política de privacidade e o termo no tema ([ADR-008](adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md)). Sem eles não há documento do cliente: `/mcp` continua em `404`, e um aviso na inicialização diz o que falta.
+- A busca só existe com a conexão de sites disponível, isto é, com a política de privacidade no tema e o termo publicado no painel ou no tema ([ADR-008](adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md) e [ADR-012](adr-012-termo-de-adesao-no-painel.md)). Sem eles não há documento do cliente: `/mcp` continua em `404`, e um aviso na inicialização diz o que falta. Publicar o termo no painel abre a conexão e a busca na hora, sem reiniciar.
 - A marca do feed é gravada em toda leitura, com a busca ligada ou não.
 
 **Ligar não basta para as ofertas aparecerem.** A instalação só manda a marca à conexão autorizada **depois** que a vitrine declarou a capacidade. Cada corretor já conectado precisa autorizar de novo, e o site dele precisa da Imobiliária Aberta v0.12.0 ou superior. Quem não fizer isso continua na vitrine, fora da busca por agentes. A versão mínima para conectar não muda (v0.11.0).
@@ -74,7 +74,7 @@ Uma chave fixa também não funcionaria. Conferido na documentação vigente do 
 
 A oferta vai a um agente quando valem **todas** estas condições, numa só função em `src/offers/`, ao lado da regra das páginas e construída sobre ela:
 
-1. a regra de visibilidade das páginas públicas (`visibleOfferCondition`), inteira;
+1. a regra de visibilidade das páginas públicas (`visibleOfferCondition`), inteira, inclusive a publicação por município ([ADR-013](adr-013-publicacao-por-municipio.md));
 2. a marca `shareWithAgents` é `true` na última leitura da oferta. Ausente vale como `false`;
 3. a oferta foi lida há no máximo 24 horas, numa página ou numa busca por ids. É o `confirmed_at`, e é ele que sai em `readAt`;
 4. o site é `https`, e o endereço do anúncio está **na mesma origem** dele.
@@ -104,7 +104,7 @@ A vitrine guarda, por conexão, se a última leitura com ofertas trouxe a marca:
 | Não autorizou | Não muda | Não muda |
 
 - Conexão em análise, suspensa, recusada ou encerrada não entra na busca nem na cobertura, porque também não está nas páginas.
-- Oferta escondida por disponibilidade vencida ou foto pendente não torna a resposta parcial. É a regra das páginas, não falta de leitura.
+- Oferta escondida por disponibilidade vencida, foto pendente ou município não liberado não torna a resposta parcial. É a regra das páginas, não falta de leitura.
 - **Banco fora do ar, ou consulta que passa de 5 segundos,** responde `unavailable`. Nunca `empty`.
 - A `message` é um texto fixo da vitrine. Não diz qual site falta, nem o motivo, nem que existem ofertas escondidas.
 - Um site que falha por semanas mantém a resposta parcial. O painel já mostra o problema, e o operador suspende ou encerra a conexão.
@@ -139,7 +139,7 @@ A leitura completa que o contrato exige a cada 24 horas já está garantida: `FE
 - que a vitrine recebe só os filtros da busca, não a conversa, e não os guarda;
 - que a conversa é tratada pelo serviço do assistente, pela política dele.
 
-O termo de adesão ganha o primeiro ponto. Os modelos mudam na [#134](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/134), em trechos opcionais. Com texto novo no termo, a versão dele sobe, e o corretor a aceita ao autorizar de novo.
+O termo de adesão ganha o primeiro ponto. Os modelos mudam na [#134](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/134), em trechos opcionais. Com texto novo no termo, a versão dele muda, e o corretor a aceita ao autorizar de novo.
 
 ### 8. Conferência
 

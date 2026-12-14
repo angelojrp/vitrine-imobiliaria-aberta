@@ -12,7 +12,7 @@
     <input type="hidden" name="_csrf" value="{{ form.csrf }}">
     <label for="ativar-codigo">Código de 6 dígitos</label>
     <input id="ativar-codigo" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" required maxlength="7">
-    <button type="submit">Ativar a conta</button>
+    <button type="submit">{{ form.submitLabel }}</button>
   </form>
 </section>
 {% endblock %}

@@ -12,13 +12,21 @@ import {
 /**
  * Sessões do painel (ADR-002, item 2). O token tem 32 bytes aleatórios e só o SHA-256
  * fica no banco. A sessão expira depois de 1 hora sem uso ou 12 horas desde a entrada.
- * A etapa `totp` (senha conferida, código pendente) vale 5 minutos e não dá acesso.
+ * A etapa `totp` (senha ou provedor conferido, código pendente) vale 5 minutos e não dá
+ * acesso. A `totp_setup` (modo oidc, código por cadastrar) vale 15 e também não.
  * O papel e o estado da conta são lidos do banco a cada requisição, junto com a sessão.
  */
 
 export const SESSION_IDLE_MS = 60 * 60 * 1000;
 export const SESSION_MAX_MS = 12 * 60 * 60 * 1000;
 export const PENDING_TOTP_MS = 5 * 60 * 1000;
+/** Dá tempo de instalar o aplicativo autenticador. */
+export const TOTP_SETUP_MS = 15 * 60 * 1000;
+export const STAGE_LIFETIME_MS: Readonly<Record<SessionStage, number>> = {
+  totp: PENDING_TOTP_MS,
+  totp_setup: TOTP_SETUP_MS,
+  active: SESSION_MAX_MS,
+};
 /** last_seen_at só é regravado quando passou mais que isto (menos escrita por página). */
 const TOUCH_INTERVAL_MS = 60 * 1000;
 
@@ -45,16 +53,18 @@ export async function createSession(
   accountId: string,
   stage: SessionStage,
   now: Date,
+  /** Segredo por confirmar, já cifrado; só (e sempre) na etapa totp_setup. */
+  totpSecretCiphertext: string | null = null,
 ): Promise<string> {
   const token = randomToken(32);
-  const lifetime = stage === "totp" ? PENDING_TOTP_MS : SESSION_MAX_MS;
   await executor.insert(sessions).values({
     tokenHash: sha256Hex(token),
     accountId,
     stage,
+    totpSecretCiphertext,
     createdAt: now,
     lastSeenAt: now,
-    expiresAt: new Date(now.getTime() + lifetime),
+    expiresAt: new Date(now.getTime() + STAGE_LIFETIME_MS[stage]),
   });
   return token;
 }

@@ -2,11 +2,20 @@ import { readFileSync } from "node:fs";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { FeedLimits } from "../src/config.js";
-import { accounts, auditLog, offers, sessions, siteConnections } from "../src/db/schema.js";
+import { countUnpublished } from "../src/connections/status.js";
+import {
+  accounts,
+  auditLog,
+  offerPublication,
+  offers,
+  sessions,
+  siteConnections,
+} from "../src/db/schema.js";
 import { type FeedReadDependencies, readSite } from "../src/feed/read.js";
 import { changeStatus } from "../src/sites/moderation.js";
 import {
   AGENT_AUTHORIZATION_HINT,
+  approvedMessage,
   DEFAULT_STATUS_MESSAGES,
   MAX_STATUS_MESSAGE,
 } from "../src/sites/states.js";
@@ -132,6 +141,23 @@ describe("status da conexão", () => {
 
     await update(site, { status: "suspended", statusMessage: null });
     expect(await statusMessage(site)).toBe(DEFAULT_STATUS_MESSAGES.suspended);
+  });
+
+  it("soma a orientação às ofertas escondidas pelo município", async () => {
+    await start(true);
+    const site = await connectSite(ctx, { approval: "auto" });
+    await read(site);
+    const { db } = ctx.database;
+    await db.update(offerPublication).set({ mode: "released" });
+    try {
+      const { closedCity, unknownCity } = await countUnpublished(db, site.id);
+      expect(closedCity + unknownCity).toBeGreaterThan(0);
+      expect(await statusMessage(site)).toBe(
+        `${approvedMessage({ closedCity, unknownCity })} ${AGENT_AUTHORIZATION_HINT}`,
+      );
+    } finally {
+      await db.update(offerPublication).set({ mode: "all" });
+    }
   });
 
   it("não muda com a busca desligada", async () => {

@@ -103,15 +103,43 @@
     {
       "idx": 14,
       "version": "7",
-      "when": 1797192144340,
-      "tag": "0014_quartos_da_oferta",
+      "when": 1797191260520,
+      "tag": "0014_termo_de_adesao",
       "breakpoints": true
     },
     {
       "idx": 15,
       "version": "7",
-      "when": 1797192920038,
-      "tag": "0015_marca_para_agentes",
+      "when": 1797192235827,
+      "tag": "0015_publicacao_por_municipio",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797193026669,
+      "tag": "0016_entrada_por_oidc",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797195322727,
+      "tag": "0017_chaves_da_api",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797260081183,
+      "tag": "0018_quartos_da_oferta",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797260082494,
+      "tag": "0019_marca_para_agentes",
       "breakpoints": true
     }
   ]

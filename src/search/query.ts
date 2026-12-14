@@ -7,6 +7,7 @@ import {
   type Purpose,
   siteConnections,
 } from "../db/schema.js";
+import { OfferCache } from "../offers/cache.js";
 import { type VisibilityRule, visibleOfferCondition } from "../offers/visibility.js";
 import { type CopiedPhoto, copiedPhotosColumn, hasCopiedPhoto } from "../photos/gallery.js";
 import { type Cursor, encodeCursor, type SearchCriteria, type SortKey } from "./params.js";
@@ -339,27 +340,18 @@ export async function listVisibleCities(db: Db, rule: VisibilityRule): Promise<C
 }
 
 /**
- * Lista de municípios com validade curta em memória. O web e o worker são processos
- * separados, sem canal entre eles; a lista se renova sozinha a cada `ttlMs` (blueprint de
- * backend, `search`). Com `ttlMs` 0, não guarda nada.
+ * Lista de municípios com validade curta em memória (`OfferCache`; blueprint de backend,
+ * `search`). Com `ttlMs` 0, não guarda nada.
  */
 export class CityList {
-  private cached: { at: number; cities: CityCount[] } | null = null;
+  private readonly cache: OfferCache<CityCount[]>;
 
-  constructor(
-    private readonly db: Db,
-    private readonly rule: () => VisibilityRule,
-    private readonly ttlMs: number,
-  ) {}
+  constructor(db: Db, rule: () => VisibilityRule, ttlMs: number) {
+    this.cache = new OfferCache(db, () => listVisibleCities(db, rule()), ttlMs);
+  }
 
-  async list(): Promise<CityCount[]> {
-    const now = Date.now();
-    if (this.cached && this.ttlMs > 0 && now - this.cached.at < this.ttlMs) {
-      return this.cached.cities;
-    }
-    const cities = await listVisibleCities(this.db, this.rule());
-    this.cached = { at: now, cities };
-    return cities;
+  list(): Promise<CityCount[]> {
+    return this.cache.get();
   }
 }
 
@@ -419,29 +411,23 @@ export interface HomeOffers {
  * memória da lista de municípios (`CityList`). Com `ttlMs` 0, não guarda nada.
  */
 export class HomeOfferList {
-  private cached: { at: number; offers: HomeOffers } | null = null;
+  private readonly cache: OfferCache<HomeOffers>;
 
-  constructor(
-    private readonly db: Db,
-    private readonly rule: () => VisibilityRule,
-    private readonly recentLimit: number,
-    private readonly ttlMs: number,
-  ) {}
+  constructor(db: Db, rule: () => VisibilityRule, recentLimit: number, ttlMs: number) {
+    const load = async (): Promise<HomeOffers> => {
+      const current = rule();
+      const [types, recent, featured] = await Promise.all([
+        listVisibleTypes(db, current),
+        listRecentOffers(db, current, recentLimit),
+        listFeaturedCandidates(db, current),
+      ]);
+      return { types, recent, featured };
+    };
+    this.cache = new OfferCache(db, load, ttlMs);
+  }
 
-  async list(): Promise<HomeOffers> {
-    const now = Date.now();
-    if (this.cached && this.ttlMs > 0 && now - this.cached.at < this.ttlMs) {
-      return this.cached.offers;
-    }
-    const rule = this.rule();
-    const [types, recent, featured] = await Promise.all([
-      listVisibleTypes(this.db, rule),
-      listRecentOffers(this.db, rule, this.recentLimit),
-      listFeaturedCandidates(this.db, rule),
-    ]);
-    const offers = { types, recent, featured };
-    this.cached = { at: now, offers };
-    return offers;
+  list(): Promise<HomeOffers> {
+    return this.cache.get();
   }
 }
 

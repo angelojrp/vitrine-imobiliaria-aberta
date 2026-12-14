@@ -15,6 +15,9 @@ Cada ADR registra uma decisão com contexto, decisão, alternativas consideradas
 | [ADR-009](adr-009-leitura-pelo-feed-v2.md) | Leitura dos sites pelo feed v2 (ajusta os itens 3 e 4 do ADR-001, os itens 1 a 3 do ADR-003 e os itens 1 e 3 do ADR-008) | Aceito |
 | [ADR-010](adr-010-sites-locais-por-http.md) | Sites locais por http num ambiente de avaliação (ajusta o item 6 do ADR-001, o item 1 do ADR-004 e os itens 1 e 9 do ADR-008) | Aceito |
 | [ADR-011](adr-011-copia-local-das-fotos.md) | Cópia local das fotos das ofertas (substitui o item 8 do ADR-001 e ajusta os ADRs 003, 009 e 010) | Aceito |
+| [ADR-012](adr-012-termo-de-adesao-no-painel.md) | Termo de adesão editado e publicado no painel (ajusta o item 2 do ADR-006, o item 3 do ADR-002 e o item 2 do ADR-008) | Aceito |
+| [ADR-013](adr-013-publicacao-por-municipio.md) | Publicação das ofertas por município (ajusta os itens 3 e 6 do ADR-002, os itens 2 e 4 do ADR-004 e o item 7 do ADR-008) | Aceito |
+| [ADR-014](adr-014-api-de-leitura.md) | API de leitura para os sistemas do operador (ajusta os itens 3 e 6 do ADR-002) | Aceito |
 | [ADR-015](adr-015-busca-por-agentes-de-ia.md) | Busca de ofertas por agentes de IA (acrescenta uma capacidade opcional ao item 3 do ADR-008) | Aceito |
 | [ADR-016](adr-016-cards-das-ofertas-na-conversa.md) | Cards das ofertas na conversa (acrescenta métodos ao item 2 do ADR-015) | Aceito |
 

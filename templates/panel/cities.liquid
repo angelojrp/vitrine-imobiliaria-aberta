@@ -1,0 +1,80 @@
+{% layout "layout" %}
+{% block content %}
+<h1>Municípios</h1>
+{%- if notice %}
+<div class="notice notice-success" role="status"><p>{{ notice }}</p></div>
+{%- endif %}
+{% render "partials/error", message: error %}
+{%- if nothingReleased %}
+<div class="notice notice-warning" role="status">
+  <p><strong>Nenhum município está liberado.</strong> No modo atual, a vitrine não mostra nenhuma oferta.</p>
+</div>
+{%- endif %}
+<div class="panel-columns">
+  <section class="panel-card" aria-labelledby="modo-titulo">
+    <h2 id="modo-titulo">Modo de publicação: {{ modeLabel | downcase }}</h2>
+    {%- if released %}
+    <p>A vitrine mostra só as ofertas dos municípios liberados. As demais continuam lidas e guardadas.</p>
+    {%- else %}
+    <p>A vitrine mostra as ofertas de qualquer município. Você pode liberar municípios agora, para preparar a lista antes de mudar o modo.</p>
+    {%- endif %}
+    <p><a class="button" href="{{ changeModeUrl }}">Mudar para {{ changeModeLabel }}</a></p>
+  </section>
+  <section class="panel-card" aria-labelledby="limite-titulo">
+    <h2 id="limite-titulo">Limite de referência</h2>
+    <p class="hint">Quanto você quer antes de abrir um município. Só destaca a tabela: nada é liberado sozinho.</p>
+    <form action="{{ thresholdAction }}" method="post" class="panel-form">
+      <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+      <label for="limite-anunciantes">Anunciantes</label>
+      <input id="limite-anunciantes" name="advertisers" type="number" min="1" max="{{ maxAdvertisers }}" step="1" value="{{ form.advertisers }}" required>
+      <label for="limite-ofertas">Ofertas</label>
+      <input id="limite-ofertas" name="offers" type="number" min="1" max="{{ maxOffers }}" step="1" value="{{ form.offers }}" required>
+      <p><button type="submit">Salvar o limite</button></p>
+    </form>
+  </section>
+</div>
+<section aria-labelledby="sem-municipio-titulo">
+  <h2 id="sem-municipio-titulo">Ofertas sem município resolvido: {{ unresolved.total }}</h2>
+  {%- if unresolved.total > 0 %}
+  <p class="hint">O município informado pelo site não foi reconhecido na tabela do IBGE. {% if released %}No modo atual, elas não aparecem.{% else %}No modo atual, {{ unresolved.visible }} delas aparecem na vitrine; no modo só os liberados, nenhuma aparece.{% endif %}</p>
+  {%- endif %}
+</section>
+<section aria-labelledby="municipios-titulo">
+  <h2 id="municipios-titulo">Por município</h2>
+  {%- if cities.size == 0 %}
+  <p>Nenhum município com ofertas guardadas nem liberado.</p>
+  {%- else %}
+  <p class="hint">Atingiu o limite: pelo menos {{ threshold.advertisers }} anunciantes e {{ threshold.offers }} ofertas prontas. Perto do limite: pelo menos {{ near.advertisers }} e {{ near.offers }}. Pronta é a oferta que aparece com o município aberto: site aprovado e lido há pouco, disponibilidade confirmada e fotos copiadas.</p>
+  <div class="table-wrap" role="region" aria-labelledby="municipios-titulo" tabindex="0">
+  <table class="cities">
+    <thead>
+      <tr>
+        <th scope="col">Município</th>
+        <th scope="col">Publicação</th>
+        <th scope="col" class="num">Anunciantes</th>
+        <th scope="col" class="num">Ofertas disponíveis</th>
+        <th scope="col" class="num">Confirmadas no prazo</th>
+        <th scope="col" class="num">Prontas</th>
+        <th scope="col" class="num">Na vitrine</th>
+        <th scope="col">Ação</th>
+      </tr>
+    </thead>
+    <tbody>
+      {%- for city in cities %}
+      <tr{% if city.levelLabel %} class="city-{{ city.level }}"{% endif %}>
+        <th scope="row">{{ city.name }} ({{ city.state }}){% if city.levelLabel %}<br><span class="badge badge-{{ city.level }}">{{ city.levelLabel }}</span>{% endif %}</th>
+        <td>{% if city.released %}<span class="badge badge-released">Liberado</span>{% else %}<span class="badge badge-closed">Não liberado</span>{% endif %}</td>
+        <td class="num">{{ city.advertisers }}{% if city.readyAdvertisers != city.advertisers %}<br><span class="hint">{{ city.readyAdvertisers }} com ofertas prontas</span>{% endif %}</td>
+        <td class="num">{{ city.offers }}</td>
+        <td class="num">{{ city.confirmed }}</td>
+        <td class="num">{{ city.readyOffers }}</td>
+        <td class="num">{{ city.visibleOffers }}{% if city.hiddenOffers > 0 %}<br><span class="hint">{{ city.hiddenOffers }} sem aparecer</span>{% endif %}</td>
+        <td><a href="{{ city.action.url }}">{{ city.action.label }}<span class="visually-hidden"> {{ city.name }} ({{ city.state }})</span></a></td>
+      </tr>
+      {%- endfor %}
+    </tbody>
+  </table>
+  </div>
+  {%- endif %}
+</section>
+{% endblock %}

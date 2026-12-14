@@ -1,6 +1,6 @@
 {
-  "id": "22b8052d-b260-4ef1-97fa-0537450ca6a2",
-  "prevId": "82603cd1-d66b-423b-a003-95a906aad872",
+  "id": "38c89a38-e9be-4d9d-88d5-eb881072c1dd",
+  "prevId": "93063373-d06b-4c1f-8a87-4a68a801ff84",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -249,6 +249,166 @@
         "activation_tokens_token_hash_check": {
           "name": "activation_tokens_token_hash_check",
           "value": "\"activation_tokens\".\"token_hash\" ~ '^[0-9a-f]{64}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.adhesion_term_draft": {
+      "name": "adhesion_term_draft",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "default": 1
+        },
+        "body": {
+          "name": "body",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "revision": {
+          "name": "revision",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "adhesion_term_draft_updated_by_accounts_id_fk": {
+          "name": "adhesion_term_draft_updated_by_accounts_id_fk",
+          "tableFrom": "adhesion_term_draft",
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "updated_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "adhesion_term_draft_single_check": {
+          "name": "adhesion_term_draft_single_check",
+          "value": "\"adhesion_term_draft\".\"id\" = 1"
+        },
+        "adhesion_term_draft_body_check": {
+          "name": "adhesion_term_draft_body_check",
+          "value": "char_length(\"adhesion_term_draft\".\"body\") between 1 and 50000"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.adhesion_terms": {
+      "name": "adhesion_terms",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "adhesion_terms_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "2147483647",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "version": {
+          "name": "version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "body": {
+          "name": "body",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "published_at": {
+          "name": "published_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "published_by": {
+          "name": "published_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "adhesion_terms_version_key": {
+          "name": "adhesion_terms_version_key",
+          "columns": [
+            {
+              "expression": "version",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "adhesion_terms_published_by_accounts_id_fk": {
+          "name": "adhesion_terms_published_by_accounts_id_fk",
+          "tableFrom": "adhesion_terms",
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "published_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "adhesion_terms_version_check": {
+          "name": "adhesion_terms_version_check",
+          "value": "\"adhesion_terms\".\"version\" ~ '^[0-9A-Za-z][0-9A-Za-z._-]{0,39}$'"
+        },
+        "adhesion_terms_body_check": {
+          "name": "adhesion_terms_body_check",
+          "value": "char_length(\"adhesion_terms\".\"body\") between 1 and 50000"
         }
       },
       "isRLSEnabled": false
@@ -1007,6 +1167,74 @@
       },
       "isRLSEnabled": false
     },
+    "public.offer_publication": {
+      "name": "offer_publication",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "default": 1
+        },
+        "mode": {
+          "name": "mode",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'all'"
+        },
+        "threshold_advertisers": {
+          "name": "threshold_advertisers",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 3
+        },
+        "threshold_offers": {
+          "name": "threshold_offers",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 20
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "offer_publication_single_check": {
+          "name": "offer_publication_single_check",
+          "value": "\"offer_publication\".\"id\" = 1"
+        },
+        "offer_publication_mode_check": {
+          "name": "offer_publication_mode_check",
+          "value": "\"offer_publication\".\"mode\" in ('all', 'released')"
+        },
+        "offer_publication_threshold_check": {
+          "name": "offer_publication_threshold_check",
+          "value": "\"offer_publication\".\"threshold_advertisers\" between 1 and 1000 and \"offer_publication\".\"threshold_offers\" between 1 and 100000"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.offers": {
       "name": "offers",
       "schema": "",
@@ -1100,19 +1328,6 @@
           "type": "bigint",
           "primaryKey": false,
           "notNull": false
-        },
-        "bedrooms": {
-          "name": "bedrooms",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "share_with_agents": {
-          "name": "share_with_agents",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
         },
         "published_at": {
           "name": "published_at",
@@ -1404,6 +1619,45 @@
           "value": "(\"offers\".\"status\" = 'active' and \"offers\".\"removed_at\" is null and \"offers\".\"payload\" is not null and \"offers\".\"price_cents\" is not null and \"offers\".\"payload_hash\" is not null and \"offers\".\"search_vector\" is not null and \"offers\".\"search_terms\" is not null)\n        or (\"offers\".\"status\" = 'removed' and \"offers\".\"removed_at\" is not null and \"offers\".\"payload\" is null and \"offers\".\"price_cents\" is null and \"offers\".\"payload_hash\" is null and \"offers\".\"search_vector\" is null and \"offers\".\"search_terms\" is null)"
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.released_cities": {
+      "name": "released_cities",
+      "schema": "",
+      "columns": {
+        "city_code": {
+          "name": "city_code",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "released_at": {
+          "name": "released_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "released_cities_city_code_municipalities_code_fk": {
+          "name": "released_cities_city_code_municipalities_code_fk",
+          "tableFrom": "released_cities",
+          "tableTo": "municipalities",
+          "columnsFrom": [
+            "city_code"
+          ],
+          "columnsTo": [
+            "code"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.sessions": {
@@ -1710,12 +1964,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": 0
-        },
-        "agents_authorized": {
-          "name": "agents_authorized",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": false
         },
         "created_at": {
           "name": "created_at",

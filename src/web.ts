@@ -7,7 +7,10 @@ import { createSafeFetch } from "./net/safe-fetch.js";
 import { createDiskStorage } from "./photos/storage.js";
 import { checkMarketplaceRegion } from "./places/region.js";
 
-/** Validade da lista de municípios e das ofertas do início em memória (o worker é outro processo; sem invalidação). */
+/**
+ * Validade em memória da lista de municípios, das ofertas do início e do sitemap. O worker é
+ * outro processo, sem canal com este; a mudança na publicação vale antes (src/offers/cache.ts).
+ */
 const CITY_LIST_CACHE_MS = 60_000;
 
 /** Entrada do serviço web: carrega a config, monta a aplicação e escuta a porta. */
@@ -46,10 +49,18 @@ async function main() {
       siteStaleAfterMs: config.retention.siteStaleAfterMs,
       availabilityMaxAgeMs: config.availabilityMaxAgeMs,
       photos: config.photos,
+      oidc: config.oidc
+        ? { config: config.oidc, fetch: createSafeFetch({ allowPrivate: true }) }
+        : null,
     },
   });
   app.addHook("onClose", async () => database.close());
   app.log.info({ authMode: config.authMode }, "modo de entrada no painel");
+  if (config.oidc?.mfa === "idp") {
+    app.log.warn(
+      "OIDC_MFA=idp: o painel não pede o código da vitrine; use só com um provedor que exige o segundo fator de todos",
+    );
+  }
   if (config.feedAllowPrivate) {
     app.log.warn(
       "FEED_ALLOW_PRIVATE=true: endereços privados e sites locais por http liberados (só avaliação e desenvolvimento)",

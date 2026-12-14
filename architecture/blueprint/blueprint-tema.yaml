@@ -9,6 +9,7 @@ decisions:
   - ../../docs/adr/adr-006-contrato-do-tema.md
   - ../../docs/adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md
   - ../../docs/adr/adr-011-copia-local-das-fotos.md
+  - ../../docs/adr/adr-012-termo-de-adesao-no-painel.md
 
 description: >
   Escopo tema: o contrato entre a vitrine e um tema (API do tema), a estrutura
@@ -24,6 +25,7 @@ description: >
   para 1.5: as fotos passam a ser as cópias da vitrine, com variants e srcset
   (ADR-011). A #53 subiu para 1.6: os contatos da oferta abrem numa nova aba.
   A #129 subiu para 1.7: a faixa de fotos da oferta recebe o foco do teclado.
+  A #82 subiu para 1.8: a página do termo de adesão publicado no painel (ADR-012).
   O épico #84 subiu para 1.9: a busca filtra por mínimo de quartos (#86) e /conectar avisa sobre a
   busca por agentes de IA (#134).
   O catálogo só muda pelas regras de versão.
@@ -33,7 +35,7 @@ description: >
 # ─────────────────────────────────────────────────────────────────────────────
 
 theme_api:
-  status: implemented # #9; 1.1 na #33; 1.2 na #7; 1.3 na #6; 1.4 aberta na #57 e completada na #61 (épico #55); 1.5 na #80 (épico #77); 1.6 na #53; 1.7 na #129; 1.9 aberta na #86 e completada na #134 (épico #84)
+  status: implemented # #9; 1.1 na #33; 1.2 na #7; 1.3 na #6; 1.4 aberta na #57 e completada na #61 (épico #55); 1.5 na #80 (épico #77); 1.6 na #53; 1.7 na #129; 1.8 na #82; 1.9 aberta na #86 e completada na #134 (épico #84)
   module: src/theme/api.ts
   version: "1.9"
   rules:
@@ -46,6 +48,7 @@ theme_api:
     - "Campo de modelo de visão fora deste catálogo reprova os testes de renderização."
   changelog:
     "1.9": "#86: a busca filtra por mínimo de quartos: search.filters.bedroomsMin, search.options.bedrooms e o filtro ativo bedroomsMin. Embutido que mudou: partials/search-form.liquid (select quartos_min). Quem sobrescreveu o partial precisa incluir o campo, ou o filtro se perde ao reenviar o formulário. #134 (ADR-015): connect.agentSearch, verdadeiro com a busca por agentes de IA ligada; o connect.liquid embutido avisa que as ofertas liberadas podem aparecer em agentes de IA. Embutido que mudou: connect.liquid. Quem sobrescreveu o template precisa repetir o aviso se ligar a busca."
+    "1.8": "#82 (ADR-012): template adhesion-terms, com o modelo de visão terms, para o termo de adesão publicado no painel. Ele vale no lugar de legal/adhesion-terms, de legal.adhesionTermsUrl e de legal.adhesionTermsVersion, que continuam valendo enquanto nada for publicado; page.site.legal.adhesionTermsUrl passa a ser /termo-de-adesao. Nenhum embutido mudou."
     "1.7": "#129: com mais de uma foto, a lista de fotos da oferta recebe o foco do teclado, para a faixa do celular rolar com as setas, sem campo novo. Embutidos que mudaram: partials/gallery.liquid (tabindex, aria-label e role=list na gallery-list) e assets/base.css (anel de foco da faixa por dentro no celular). Quem sobrescreveu o partial precisa repetir os atributos."
     "1.6": "#53: os links de contato da oferta abrem numa nova aba, com aviso para leitores de tela, sem campo novo. Embutido que mudou: partials/contact.liquid."
     "1.5": "Épico #77, #80 (ADR-011, item 8): as fotos passam a ser as cópias servidas pela própria vitrine em /fotos/. OfferCard.photo e offer.photos[] ganham variants[{url, width, height}] e srcset; url, width e height continuam e passam a ser os da versão escolhida para 800 px (width e height nunca são null). photos e photoCount contam só as fotos copiadas. og:image e JSON-LD usam a maior cópia. Um tema da 1.4 continua funcionando, mas a CSP deixa de liberar imagem de outra origem: imagem do tema fica em static/. Embutidos que mudaram: home.liquid (sizes do destaque), partials/offer-card.liquid (srcset e sizes; aceita o parâmetro sizes no render), partials/gallery.liquid (srcset e sizes) e connect.liquid (só o texto: pede a versão 0.11.0). Sem referrerpolicy nas fotos."
@@ -94,7 +97,7 @@ theme_json:
     - "Cores que reprovam o contraste AA geram aviso: text/background, primary/background e primaryContrast/primary a 4,5:1; accent/background (foco) a 3:1."
     - "logo, favicon e stylesheet precisam existir em static/ com extensão aceita; senão, aviso e padrão. Sem favicon do tema, vale o embutido."
     - "Sem legal.privacyUrl ou legal.adhesionTermsUrl, a página legal do tema (templates/legal/) vale como a URL; uma URL que aponta para /privacidade ou /termo-de-adesao sem o template correspondente gera aviso."
-    - "A conexão dos sites (/conectar) só fica disponível com privacyUrl, adhesionTermsUrl e adhesionTermsVersion; sem eles, aviso no log e /conectar indisponível (ADR-008, item 3)."
+    - "A conexão dos sites (/conectar) só fica disponível com privacyUrl e um termo de adesão: o publicado no painel (ADR-012) ou adhesionTermsUrl e adhesionTermsVersion; sem eles, aviso no log e /conectar indisponível (ADR-008, item 3)."
 
 # ─────────────────────────────────────────────────────────────────────────────
 # CATÁLOGO DE TEMPLATES (sobrescrevíveis)
@@ -113,9 +116,10 @@ templates:
     connect.liquid: "(1.1) /conectar: formulário com o endereço do site e o aceite do termo, confirmação quando o endereço vem da instalação (?site=) e as recusas; recebe page e connect. (1.9, #134) com connect.agentSearch, avisa que as ofertas liberadas podem aparecer em agentes de IA"
     connect-redirect.liquid: "(1.1) página de passagem para a autorização na instalação (a vitrine manda o cabeçalho Refresh; o template traz o link); recebe page e redirect"
     connect-result.liquid: "(1.1) resultado de /conectar/retorno: conexão feita ou o motivo da falha e o que fazer; recebe page e result"
+    adhesion-terms.liquid: "(1.8, #82) /termo-de-adesao com o termo publicado no painel (ADR-012): versão, data e texto; recebe page e terms. Não confunda com legal/adhesion-terms, o termo escrito no tema"
   theme_only:
     legal/privacy.liquid: "(1.1) política de privacidade do operador, servida em /privacidade; recebe page. Sem versão embutida: sem o template, /privacidade responde 404. Modelo em docs/modelos/"
-    legal/adhesion-terms.liquid: "(1.1) termo de adesão do corretor, servido em /termo-de-adesao; recebe page. Sem versão embutida. Modelo em docs/modelos/"
+    legal/adhesion-terms.liquid: "(1.1) termo de adesão do corretor, servido em /termo-de-adesao enquanto nenhum termo for publicado no painel (ADR-012); recebe page. Sem versão embutida. Modelo em docs/modelos/"
   partials:
     partials/header.liquid: "cabeçalho; recebe page (via render). (1.4, #60) o menu fica num <details class=nav-menu> (botão Menu, sem script) no celular; a partir de 52rem o CSS mostra a lista direto. (1.4, #57) faixa com page.site.tagline, marca e menu (Início, Buscar imóveis) com aria-current no item da página e o link 'Anuncie seu imóvel' quando page.nav.connectUrl existe"
     partials/footer.liquid: "rodapé, contatos do operador, links legais e selo; recebe page. (1.4, #57) links agrupados em operador (contatos e footer.links), corretores (/conectar e termo de adesão) e legal; grupo vazio não aparece"
@@ -202,6 +206,11 @@ view_models:
       - "agentSearch (1.9, #134) é true com a busca por agentes de IA ligada: o template avisa que as ofertas liberadas podem aparecer em agentes. Desligada, a página é a mesma da 1.8."
       - "Sem script: o envio é um formulário POST comum; o campo terms é um checkbox com o valor de terms.version."
       - "Com confirmHost, o endereço vai num campo hidden e a página pergunta 'Conectar o site X à vitrine?'."
+  terms: # 1.8 (#82)
+    fields: "version, publishedAt, publishedAtLabel, contentHtml"
+    rules:
+      - "contentHtml é o texto do painel já convertido e escapado (src/terms/markdown.ts): imprima com raw, dentro de um elemento de bloco. Os títulos dele começam em h2."
+      - "Mostre sempre a versão: é ela que o corretor aceita em /conectar."
   redirect: # 1.1 (#33)
     fields: "url, host"
     rules:

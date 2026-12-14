@@ -1,0 +1,16 @@
+{% layout "layout" %}
+{% block content %}
+<p><a href="{{ backUrl }}">Municípios</a></p>
+<h1>{{ confirm.title }}</h1>
+<p>{{ confirm.summary }}</p>
+<div class="notice notice-warning" role="status">
+  {%- for effect in confirm.effects %}
+  <p>{{ effect }}</p>
+  {%- endfor %}
+</div>
+<form action="{{ confirm.url }}" method="post" class="inline-form">
+  <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+  <button type="submit"{% if confirm.danger %} class="danger"{% endif %}>{{ confirm.button }}</button>
+  <a href="{{ backUrl }}">Cancelar</a>
+</form>
+{% endblock %}

@@ -6,8 +6,8 @@ import { TokenRateLimiter } from "../../connections/status.js";
 
 /**
  * POST /mcp (ADR-015): o endereço da busca por agentes de IA. Público e só de leitura, sem login
- * nem chave. Só é registrado com AGENT_SEARCH_ENABLED e a conexão de sites disponível; sem isso,
- * responde 404 como qualquer endereço que não existe.
+ * nem chave. Só é registrado com AGENT_SEARCH_ENABLED. Sem a variável, ou enquanto a conexão de
+ * sites não está disponível, responde 404 como qualquer endereço que não existe.
  *
  * Toda recusa é um erro JSON-RPC sem detalhe. O log ganha o método do MCP, o estado, a cobertura
  * e a quantidade de ofertas: nunca os filtros, o corpo, o IP nem o `_meta`.
@@ -16,6 +16,8 @@ import { TokenRateLimiter } from "../../connections/status.js";
 export const MCP_PATH = "/mcp";
 
 export interface AgentRouteOptions extends Omit<AgentSearchDependencies, "onFailure"> {
+  /** A conexão de sites está disponível agora; o termo pode ser publicado com o processo no ar. */
+  available: () => boolean;
   /** Nome da vitrine, informado ao agente. */
   serverName: string;
   /** AGENT_SEARCH_HOURLY_LIMIT: chamadas da ferramenta por hora, de todos somados. */
@@ -55,6 +57,7 @@ export async function agentRoutes(app: FastifyInstance, options: AgentRouteOptio
 
   app.addHook("onRequest", async (_request, reply) => {
     reply.header("Cache-Control", "no-store");
+    if (!options.available()) return reply.callNotFound();
   });
 
   app.setErrorHandler(async (error, request, reply) => {

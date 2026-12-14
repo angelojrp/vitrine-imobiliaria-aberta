@@ -1,6 +1,7 @@
 import { eq, sql } from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import { municipalities, offers, siteConnections } from "../db/schema.js";
+import { OfferCache } from "../offers/cache.js";
 import { type VisibilityRule, visibleOfferCondition } from "../offers/visibility.js";
 import { typeSlug } from "../search/params.js";
 
@@ -80,41 +81,32 @@ export function renderSitemapIndex(origin: string, parts: number): string {
 }
 
 /**
- * Sitemap com validade curta em memória. O web e o worker são processos separados, sem
- * canal entre eles; o cache expira sozinho em `ttlMs`, bem abaixo do intervalo entre
- * leituras, e a lista se refaz depois de cada ciclo (ADR-004, item 4). Com `ttlMs` 0, não
- * guarda nada.
+ * Sitemap com validade curta em memória (`OfferCache`): ela fica bem abaixo do intervalo
+ * entre leituras, e a lista se refaz depois de cada ciclo (ADR-004, item 4). Com `ttlMs` 0,
+ * não guarda nada.
  */
 export class Sitemap {
-  private cached: { at: number; entries: SitemapEntry[] } | null = null;
+  private readonly cache: OfferCache<SitemapEntry[]>;
 
   constructor(
-    private readonly db: Db,
-    private readonly rule: () => VisibilityRule,
-    private readonly ttlMs: number,
+    db: Db,
+    rule: () => VisibilityRule,
+    ttlMs: number,
     private readonly maxUrls = SITEMAP_MAX_URLS,
-  ) {}
-
-  private async entries(): Promise<SitemapEntry[]> {
-    const now = Date.now();
-    if (this.cached && this.ttlMs > 0 && now - this.cached.at < this.ttlMs) {
-      return this.cached.entries;
-    }
-    const entries = await listSitemapEntries(this.db, this.rule());
-    this.cached = { at: now, entries };
-    return entries;
+  ) {
+    this.cache = new OfferCache(db, () => listSitemapEntries(db, rule()), ttlMs);
   }
 
   /** /sitemap.xml: o próprio arquivo, ou o índice quando passa do limite. */
   async root(origin: string): Promise<string> {
-    const entries = await this.entries();
+    const entries = await this.cache.get();
     if (entries.length <= this.maxUrls) return renderUrlset(origin, entries);
     return renderSitemapIndex(origin, Math.ceil(entries.length / this.maxUrls));
   }
 
   /** /sitemap-N.xml (N a partir de 1); null se a parte não existe. */
   async part(origin: string, page: number): Promise<string | null> {
-    const entries = await this.entries();
+    const entries = await this.cache.get();
     if (entries.length <= this.maxUrls) return null;
     const slice = entries.slice((page - 1) * this.maxUrls, page * this.maxUrls);
     return slice.length === 0 ? null : renderUrlset(origin, slice);

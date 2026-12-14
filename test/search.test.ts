@@ -621,7 +621,7 @@ describe("filtro de mínimo de quartos (#86)", () => {
     // acima do limite da coluna, vale o limite
     expect(stored.map((o) => o.bedrooms)).toEqual([1, 2, 3, 7, null, 0, 4, 32_767]);
     await ctx.database.db.update(offers).set({ bedrooms: null });
-    const migration = readFileSync("drizzle/0014_quartos_da_oferta.sql", "utf8");
+    const migration = readFileSync("drizzle/0018_quartos_da_oferta.sql", "utf8");
     await ctx.database.db.execute(sql.raw(migration.split("--> statement-breakpoint")[1] ?? ""));
     expect(await read()).toEqual(stored);
   });

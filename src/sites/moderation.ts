@@ -1,7 +1,7 @@
 import { asc, eq, inArray, sql } from "drizzle-orm";
 import { type Actor, type AuditAction, recordAudit } from "../audit/log.js";
 import type { Db } from "../db/client.js";
-import { type ConnectionStatus, siteConnections } from "../db/schema.js";
+import { adhesionTerms, type ConnectionStatus, siteConnections } from "../db/schema.js";
 import { retireAllSiteOffers } from "../offers/store.js";
 import { discardPendingNotices } from "./notices.js";
 import { CLOSED_STATUSES, isReadable, MAX_STATUS_MESSAGE } from "./states.js";
@@ -301,6 +301,8 @@ export interface SiteDetail extends SiteSummary {
   revocationFailedAt: Date | null;
   termsVersion: string;
   termsAcceptedAt: Date;
+  /** O texto da versão aceita está guardado (publicada no painel, ADR-012). */
+  termsStored: boolean;
   connectedAt: Date;
   reconnectedAt: Date | null;
   nextReadAt: Date | null;
@@ -323,6 +325,7 @@ export async function getSite(db: Db, id: string): Promise<SiteDetail | null> {
       revocationFailedAt: siteConnections.revocationFailedAt,
       termsVersion: siteConnections.termsVersion,
       termsAcceptedAt: siteConnections.termsAcceptedAt,
+      termsStored: sql<boolean>`exists (select 1 from ${adhesionTerms} where ${adhesionTerms.version} = ${siteConnections.termsVersion})`,
       connectedAt: siteConnections.connectedAt,
       reconnectedAt: siteConnections.reconnectedAt,
       nextReadAt: siteConnections.nextReadAt,

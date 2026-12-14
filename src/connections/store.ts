@@ -116,7 +116,7 @@ export async function saveConnection(
         actor: { kind: "system" },
         action: "site.connected",
         target: { type: "site", id },
-        details: { origin: grant.origin, status },
+        details: { origin: grant.origin, status, termsVersion: grant.termsVersion },
         at: now,
       });
       return { id, status, reconnected: false };
@@ -153,7 +153,12 @@ export async function saveConnection(
       actor: { kind: "system" },
       action: "site.reconnected",
       target: { type: "site", id: current.id },
-      details: { origin: grant.origin, previousStatus: current.status, status: next },
+      details: {
+        origin: grant.origin,
+        previousStatus: current.status,
+        status: next,
+        termsVersion: grant.termsVersion,
+      },
       at: now,
     });
     return { id: current.id, status: next, reconnected: true };

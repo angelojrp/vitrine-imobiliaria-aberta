@@ -13,7 +13,7 @@ import {
   PASSWORD_MIN_LENGTH,
 } from "../../auth/password.js";
 import { qrDataUri } from "../../auth/qr.js";
-import { loadSession, PENDING_TOTP_MS, SESSION_MAX_MS } from "../../auth/sessions.js";
+import { loadSession, STAGE_LIFETIME_MS } from "../../auth/sessions.js";
 import { formatSecret, otpauthUri } from "../../auth/totp.js";
 import { LOGIN_PATH } from "../../authz/guard.js";
 import { randomToken, sha256Hex } from "../../crypto/keyring.js";
@@ -24,6 +24,9 @@ import { bodyField, clientIp, cookieOptions, type PanelContext, renderPanel } fr
  * Entrada, código, sair e ativação (ADR-002, itens 1, 2, 4, 5 e 7). As rotas públicas
  * têm limite por IP e conferem o próprio vínculo de CSRF: o cookie da tela de entrada,
  * a sessão pendente ou o link de ativação. A mensagem de erro da entrada é uma só.
+ *
+ * `localAuthRoutes` só existe com AUTH_MODE=local; o código e o sair valem também no modo
+ * oidc (./oidc.ts).
  */
 
 /** 10 tentativas a cada 15 minutos por IP (ADR-002, item 5). */
@@ -31,12 +34,123 @@ export const ATTEMPT_RATE_LIMIT = { max: 10, timeWindow: 15 * 60 * 1000 };
 
 const LOGIN_ERROR =
   "Não foi possível entrar. Confira o usuário, a senha e o código e tente de novo.";
-const EXPIRED_ERROR = "A página expirou. Entre de novo.";
-const CODE_CONFIRM_PATH = "/painel/entrar/codigo";
+const CODE_ERROR = "Não foi possível entrar. Confira o código e tente de novo.";
+export const EXPIRED_ERROR = "A página expirou. Entre de novo.";
+export const CODE_PATH = "/painel/entrar/codigo";
 
 const LOGIN_COOKIE_FORMAT = /^[A-Za-z0-9_-]{43}$/;
 
-export async function authRoutes(app: FastifyInstance, ctx: PanelContext) {
+export const activationPath = (token: string) => `/painel/ativar/${token}`;
+
+/** O link de ativação não vai para outro site nem fica em cache. */
+export const activationHeaders = (reply: FastifyReply) =>
+  reply.header("Referrer-Policy", "same-origin");
+
+export const renderInvalidLink = (ctx: PanelContext, reply: FastifyReply) =>
+  renderPanel(ctx, reply, 404, "activation-invalid", {
+    shell: buildLayout(ctx.chrome, "Link inválido", LOGIN_PATH, null, null),
+  });
+
+/** Cadastro do TOTP: na ativação (modo local) ou na primeira entrada (modo oidc). */
+export const renderTotpSetup = (
+  ctx: PanelContext,
+  reply: FastifyReply,
+  status: number,
+  setup: {
+    username: string;
+    secret: string;
+    action: string;
+    submitLabel: string;
+    /** Vínculo do token de CSRF do formulário. */
+    binding: string;
+    error: string | null;
+  },
+) =>
+  renderPanel(ctx, reply, status, "activate-code", {
+    shell: buildLayout(ctx.chrome, "Cadastrar o código", LOGIN_PATH, null, null),
+    account: { username: setup.username },
+    totp: {
+      qrDataUri: qrDataUri(otpauthUri(ctx.chrome.siteName, setup.username, setup.secret)),
+      secret: formatSecret(setup.secret),
+    },
+    form: {
+      action: setup.action,
+      submitLabel: setup.submitLabel,
+      error: setup.error,
+      csrf: ctx.csrf.token(setup.binding),
+    },
+  });
+
+export const renderCode = (
+  ctx: PanelContext,
+  reply: FastifyReply,
+  status: number,
+  pendingHash: string,
+  error: string | null,
+) =>
+  renderPanel(ctx, reply, status, "login-code", {
+    shell: buildLayout(ctx.chrome, "Código de verificação", LOGIN_PATH, null, null),
+    form: { action: CODE_PATH, error, csrf: ctx.csrf.token(`session:${pendingHash}`) },
+  });
+
+/** Abre o painel: grava o cookie da sessão plena. */
+export function setSession(ctx: PanelContext, reply: FastifyReply, token: string): void {
+  reply.setCookie(
+    ctx.cookies.session,
+    token,
+    cookieOptions(ctx.cookies, STAGE_LIFETIME_MS.active / 1000),
+  );
+}
+
+/** Tela de entrada do modo em uso, para recomeçar com uma mensagem. */
+export type RenderLogin = (
+  request: FastifyRequest,
+  reply: FastifyReply,
+  status: number,
+  form: { error: string | null },
+) => Promise<FastifyReply>;
+
+/** POST do código: a segunda etapa depois da senha ou, no modo oidc, do provedor. */
+export function codeRoute(app: FastifyInstance, ctx: PanelContext, renderLogin: RenderLogin) {
+  const { cookies } = ctx;
+  app.post(
+    CODE_PATH,
+    { config: { public: true, rateLimit: ATTEMPT_RATE_LIMIT } },
+    async (request, reply) => {
+      const now = ctx.now();
+      const pending = await loadSession(ctx.db, request.cookies[cookies.session], "totp", now);
+      if (!pending) return renderLogin(request, reply, 400, { error: EXPIRED_ERROR });
+      if (!ctx.csrf.verify(`session:${pending.tokenHash}`, bodyField(request.body, "_csrf"))) {
+        return renderLogin(request, reply, 403, { error: EXPIRED_ERROR });
+      }
+      const oidc = ctx.oidc !== null;
+      const result = await attemptCode(
+        ctx.db,
+        ctx.keyring,
+        { pending, code: bodyField(request.body, "code"), ip: clientIp(request), oidc },
+        now,
+      );
+      if (!result.ok) {
+        return renderCode(ctx, reply, 400, pending.tokenHash, oidc ? CODE_ERROR : LOGIN_ERROR);
+      }
+      setSession(ctx, reply, result.sessionToken);
+      reply.clearCookie(cookies.login, cookieOptions(cookies));
+      return reply.code(303).header("Location", "/painel").send();
+    },
+  );
+}
+
+/** Sair encerra só a sessão da vitrine, também no modo oidc (ADR-007, item 4). */
+export async function logoutRoutes(app: FastifyInstance, ctx: PanelContext) {
+  app.post("/painel/sair", { config: { authenticated: true } }, async (request, reply) => {
+    const session = request.panelSession;
+    if (session) await logout(ctx.db, session, clientIp(request), ctx.now());
+    reply.clearCookie(ctx.cookies.session, cookieOptions(ctx.cookies));
+    return reply.code(303).header("Location", LOGIN_PATH).send();
+  });
+}
+
+export async function localAuthRoutes(app: FastifyInstance, ctx: PanelContext) {
   const { cookies } = ctx;
 
   /** Cookie que dá o vínculo do CSRF à tela de entrada; reaproveita o que já existe. */
@@ -65,21 +179,6 @@ export async function authRoutes(app: FastifyInstance, ctx: PanelContext) {
       },
     });
 
-  const renderCode = (
-    reply: FastifyReply,
-    status: number,
-    pendingHash: string,
-    error: string | null,
-  ) =>
-    renderPanel(ctx, reply, status, "login-code", {
-      shell: buildLayout(ctx.chrome, "Código de verificação", LOGIN_PATH, null, null),
-      form: {
-        action: CODE_CONFIRM_PATH,
-        error,
-        csrf: ctx.csrf.token(`session:${pendingHash}`),
-      },
-    });
-
   app.get(LOGIN_PATH, { config: { public: true } }, async (request, reply) => {
     const active = await loadSession(ctx.db, request.cookies[cookies.session], "active", ctx.now());
     if (active) return reply.code(303).header("Location", "/painel").send();
@@ -105,54 +204,15 @@ export async function authRoutes(app: FastifyInstance, ctx: PanelContext) {
       reply.setCookie(
         cookies.session,
         result.pendingToken,
-        cookieOptions(cookies, PENDING_TOTP_MS / 1000),
+        cookieOptions(cookies, STAGE_LIFETIME_MS.totp / 1000),
       );
-      return renderCode(reply, 200, sha256Hex(result.pendingToken), null);
+      return renderCode(ctx, reply, 200, sha256Hex(result.pendingToken), null);
     },
   );
 
-  app.post(
-    CODE_CONFIRM_PATH,
-    { config: { public: true, rateLimit: ATTEMPT_RATE_LIMIT } },
-    async (request, reply) => {
-      const now = ctx.now();
-      const pending = await loadSession(ctx.db, request.cookies[cookies.session], "totp", now);
-      if (!pending) return renderLogin(request, reply, 400, { error: EXPIRED_ERROR });
-      if (!ctx.csrf.verify(`session:${pending.tokenHash}`, bodyField(request.body, "_csrf"))) {
-        return renderLogin(request, reply, 403, { error: EXPIRED_ERROR });
-      }
-      const result = await attemptCode(
-        ctx.db,
-        ctx.keyring,
-        { pending, code: bodyField(request.body, "code"), ip: clientIp(request) },
-        now,
-      );
-      if (!result.ok) return renderCode(reply, 400, pending.tokenHash, LOGIN_ERROR);
-      reply.setCookie(
-        cookies.session,
-        result.sessionToken,
-        cookieOptions(cookies, SESSION_MAX_MS / 1000),
-      );
-      reply.clearCookie(cookies.login, cookieOptions(cookies));
-      return reply.code(303).header("Location", "/painel").send();
-    },
-  );
-
-  app.post("/painel/sair", { config: { authenticated: true } }, async (request, reply) => {
-    const session = request.panelSession;
-    if (session) await logout(ctx.db, session, clientIp(request), ctx.now());
-    reply.clearCookie(cookies.session, cookieOptions(cookies));
-    return reply.code(303).header("Location", LOGIN_PATH).send();
-  });
+  codeRoute(app, ctx, renderLogin);
 
   // ── Ativação ──────────────────────────────────────────────────────────────
-
-  const activationPath = (token: string) => `/painel/ativar/${token}`;
-
-  const renderInvalidLink = (reply: FastifyReply) =>
-    renderPanel(ctx, reply, 404, "activation-invalid", {
-      shell: buildLayout(ctx.chrome, "Link inválido", LOGIN_PATH, null, null),
-    });
 
   const renderPassword = (
     reply: FastifyReply,
@@ -173,7 +233,7 @@ export async function authRoutes(app: FastifyInstance, ctx: PanelContext) {
       },
     });
 
-  const renderTotpSetup = (
+  const renderSetup = (
     reply: FastifyReply,
     status: number,
     token: string,
@@ -181,22 +241,14 @@ export async function authRoutes(app: FastifyInstance, ctx: PanelContext) {
     secret: string,
     error: string | null,
   ) =>
-    renderPanel(ctx, reply, status, "activate-code", {
-      shell: buildLayout(ctx.chrome, "Cadastrar o código", LOGIN_PATH, null, null),
-      account: { username: activation.username, displayName: activation.displayName },
-      totp: {
-        qrDataUri: qrDataUri(otpauthUri(ctx.chrome.siteName, activation.username, secret)),
-        secret: formatSecret(secret),
-      },
-      form: {
-        action: `${activationPath(token)}/codigo`,
-        error,
-        csrf: ctx.csrf.token(`activation:${activation.tokenHash}`),
-      },
+    renderTotpSetup(ctx, reply, status, {
+      username: activation.username,
+      secret,
+      action: `${activationPath(token)}/codigo`,
+      submitLabel: "Ativar a conta",
+      binding: `activation:${activation.tokenHash}`,
+      error,
     });
-
-  /** O link de ativação não vai para outro site nem fica em cache. */
-  const activationHeaders = (reply: FastifyReply) => reply.header("Referrer-Policy", "same-origin");
 
   app.get<{ Params: { token: string } }>(
     "/painel/ativar/:token",
@@ -204,7 +256,7 @@ export async function authRoutes(app: FastifyInstance, ctx: PanelContext) {
     async (request, reply) => {
       activationHeaders(reply);
       const activation = await findActivation(ctx.db, request.params.token, ctx.now());
-      if (!activation) return renderInvalidLink(reply);
+      if (!activation) return renderInvalidLink(ctx, reply);
       return renderPassword(reply, 200, request.params.token, activation, null);
     },
   );
@@ -217,7 +269,7 @@ export async function authRoutes(app: FastifyInstance, ctx: PanelContext) {
       const { token } = request.params;
       const now = ctx.now();
       const activation = await findActivation(ctx.db, token, now);
-      if (!activation) return renderInvalidLink(reply);
+      if (!activation) return renderInvalidLink(ctx, reply);
       if (
         !ctx.csrf.verify(`activation:${activation.tokenHash}`, bodyField(request.body, "_csrf"))
       ) {
@@ -231,8 +283,8 @@ export async function authRoutes(app: FastifyInstance, ctx: PanelContext) {
         return renderPassword(reply, 400, token, activation, "As duas senhas não são iguais.");
       }
       const secret = await setActivationPassword(ctx.db, ctx.keyring, activation, password, now);
-      if (secret === null) return renderInvalidLink(reply);
-      return renderTotpSetup(reply, 200, token, activation, secret, null);
+      if (secret === null) return renderInvalidLink(ctx, reply);
+      return renderSetup(reply, 200, token, activation, secret, null);
     },
   );
 
@@ -244,13 +296,13 @@ export async function authRoutes(app: FastifyInstance, ctx: PanelContext) {
       const { token } = request.params;
       const now = ctx.now();
       const activation = await findActivation(ctx.db, token, now);
-      if (!activation) return renderInvalidLink(reply);
+      if (!activation) return renderInvalidLink(ctx, reply);
       const secret = activationSecret(ctx.keyring, activation);
       if (!secret) return renderPassword(reply, 400, token, activation, "Defina a senha primeiro.");
       if (
         !ctx.csrf.verify(`activation:${activation.tokenHash}`, bodyField(request.body, "_csrf"))
       ) {
-        return renderTotpSetup(
+        return renderSetup(
           reply,
           403,
           token,
@@ -268,7 +320,7 @@ export async function authRoutes(app: FastifyInstance, ctx: PanelContext) {
         now,
       );
       if (!ok) {
-        return renderTotpSetup(
+        return renderSetup(
           reply,
           400,
           token,

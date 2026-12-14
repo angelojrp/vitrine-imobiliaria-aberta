@@ -4,7 +4,7 @@ import path from "node:path";
 import Type, { type Static } from "typebox";
 import Value from "typebox/value";
 import { CryptoError, type MasterKey, parseMasterKeys } from "./crypto/keyring.js";
-import { isLocalPublicHost } from "./net/site-url.js";
+import { isLocalPublicHost, parseSiteUrl } from "./net/site-url.js";
 import { DEFAULT_AVAILABILITY_MAX_AGE_MS } from "./offers/visibility.js";
 
 /** Padrão de AGENT_SEARCH_HOURLY_LIMIT (ADR-015, item 6). */
@@ -57,6 +57,19 @@ const EnvSchema = Type.Object({
   OPENAI_APPS_CHALLENGE_TOKEN: Type.Optional(Type.String()),
   TRUST_PROXY: Type.Optional(Type.String()),
   AUTH_MODE: Type.Optional(Type.String()),
+  // Conferidas em readOidc, e só com AUTH_MODE=oidc: um IdP mal configurado não pode
+  // impedir a volta ao modo local (ADR-007, item 5).
+  OIDC_ISSUER: Type.Optional(Type.String()),
+  OIDC_CLIENT_ID: Type.Optional(Type.String()),
+  OIDC_CLIENT_SECRET: Type.Optional(Type.String()),
+  OIDC_CLIENT_SECRET_FILE: Type.Optional(Type.String()),
+  OIDC_SCOPES: Type.Optional(Type.String()),
+  OIDC_LABEL: Type.Optional(Type.String()),
+  OIDC_ROLE_CLAIM: Type.Optional(Type.String()),
+  OIDC_ROLE_ADMIN: Type.Optional(Type.String()),
+  OIDC_ROLE_OPERATOR: Type.Optional(Type.String()),
+  OIDC_ALLOWED_DOMAIN: Type.Optional(Type.String()),
+  OIDC_MFA: Type.Optional(Type.String()),
   AUDIT_RETENTION_DAYS: Type.Optional(Type.Integer({ minimum: 1, maximum: 3650 })),
   MEDIA_DIR: Type.Optional(Type.String()),
   PHOTOS_MAX_PER_OFFER: Type.Optional(Type.Integer({ minimum: 1, maximum: 50 })),
@@ -106,8 +119,10 @@ export interface Config {
   marketplace: MarketplaceConfig;
   /** Endereços ou faixas do proxy confiável; vazio desliga o X-Forwarded-For. */
   trustProxy: string[];
-  /** Modo de entrada no painel (ADR-007). Só `local` por enquanto; `oidc` entra na #32. */
+  /** Modo de entrada no painel, escolhido na instalação (ADR-007). */
   authMode: AuthMode;
+  /** Configuração do provedor de identidade; null no modo local. */
+  oidc: OidcConfig | null;
   /** Dias de guarda da auditoria do painel (ADR-003). */
   auditRetentionDays: number;
   /** Cópia local das fotos (ADR-011). */
@@ -123,7 +138,34 @@ export interface PhotosConfig {
   maxBytes: number;
 }
 
-export type AuthMode = "local";
+export type AuthMode = "local" | "oidc";
+
+/** Segundo fator no modo oidc: o TOTP da vitrine (padrão) ou só o do provedor. */
+export type OidcMfa = "totp" | "idp";
+
+/** Papéis entregues pelo provedor (OIDC_ROLE_CLAIM). */
+export interface OidcRoleMapping {
+  /** Nome ou caminho do claim (ex.: `groups`, `realm_access.roles`). */
+  claim: string;
+  /** Valor do claim que vira `admin`. */
+  admin: string;
+  /** Valor do claim que vira `operator`. */
+  operator: string;
+}
+
+export interface OidcConfig {
+  issuer: string;
+  clientId: string;
+  clientSecret: string;
+  scopes: string;
+  /** Texto do botão de entrada. */
+  label: string;
+  /** null quando o provedor só autentica: o papel é o do painel. */
+  roles: OidcRoleMapping | null;
+  /** Exige o claim `hd` com este domínio; null não confere. */
+  allowedDomain: string | null;
+  mfa: OidcMfa;
+}
 
 export interface FeedLimits {
   /** Prazo de cada pedido ao feed (conexão e resposta), em milissegundos (FEED_TIMEOUT, padrão 30s). */
@@ -463,6 +505,94 @@ function readChallengeToken(raw: string | undefined, problems: string[]): string
   return value;
 }
 
+/** `https:`, ou `http:` num host local quando a própria vitrine é local (ADR-007, riscos). */
+function checkIssuer(raw: string, publicUrl: URL | null, problems: string[]): void {
+  const local = publicUrl !== null && isLocalPublicHost(publicUrl.hostname);
+  const url = parseSiteUrl(raw, local);
+  if (url === null) {
+    problems.push(
+      "OIDC_ISSUER: use uma URL https:// (http:// só em host local, com PUBLIC_URL também local)",
+    );
+  } else if (url.search || url.hash || raw.includes("/.well-known/")) {
+    problems.push("OIDC_ISSUER: informe só o emissor, sem query, fragmento nem /.well-known/");
+  }
+}
+
+function readClientSecret(env: Env, problems: string[]): string {
+  if (env.OIDC_CLIENT_SECRET !== undefined && env.OIDC_CLIENT_SECRET_FILE !== undefined) {
+    problems.push("OIDC_CLIENT_SECRET: use OIDC_CLIENT_SECRET ou OIDC_CLIENT_SECRET_FILE");
+    return "";
+  }
+  if (env.OIDC_CLIENT_SECRET_FILE === undefined) {
+    if (env.OIDC_CLIENT_SECRET === undefined) {
+      problems.push(
+        "OIDC_CLIENT_SECRET_FILE: obrigatória com AUTH_MODE=oidc (ou OIDC_CLIENT_SECRET)",
+      );
+    }
+    return env.OIDC_CLIENT_SECRET ?? "";
+  }
+  try {
+    // Só a quebra de linha do fim do arquivo não faz parte do segredo.
+    const secret = readFileSync(env.OIDC_CLIENT_SECRET_FILE, "utf8").replace(/\r?\n$/, "");
+    if (secret === "") problems.push("OIDC_CLIENT_SECRET_FILE: o arquivo está vazio");
+    return secret;
+  } catch {
+    problems.push("OIDC_CLIENT_SECRET_FILE: não foi possível ler o arquivo");
+    return "";
+  }
+}
+
+function readOidcRoles(env: Env, problems: string[]): OidcRoleMapping | null {
+  const { OIDC_ROLE_CLAIM: claim, OIDC_ROLE_ADMIN: admin, OIDC_ROLE_OPERATOR: operator } = env;
+  if (claim === undefined) {
+    if (admin !== undefined || operator !== undefined) {
+      problems.push("OIDC_ROLE_CLAIM: obrigatória com OIDC_ROLE_ADMIN ou OIDC_ROLE_OPERATOR");
+    }
+    return null;
+  }
+  if (admin === undefined) problems.push("OIDC_ROLE_ADMIN: obrigatória com OIDC_ROLE_CLAIM");
+  if (operator === undefined) problems.push("OIDC_ROLE_OPERATOR: obrigatória com OIDC_ROLE_CLAIM");
+  if (admin === undefined || operator === undefined) return null;
+  if (admin === operator) {
+    problems.push("OIDC_ROLE_OPERATOR: use um valor diferente do de OIDC_ROLE_ADMIN");
+  }
+  return { claim, admin, operator };
+}
+
+/** Configuração do provedor de identidade (ADR-007, item 1), só com AUTH_MODE=oidc. */
+function readOidc(env: Env, publicUrl: URL | null, problems: string[]): OidcConfig {
+  if (env.OIDC_ISSUER === undefined) {
+    problems.push("OIDC_ISSUER: obrigatória com AUTH_MODE=oidc");
+  } else {
+    checkIssuer(env.OIDC_ISSUER, publicUrl, problems);
+  }
+  if (env.OIDC_CLIENT_ID === undefined) {
+    problems.push("OIDC_CLIENT_ID: obrigatória com AUTH_MODE=oidc");
+  }
+  const scopes = (env.OIDC_SCOPES ?? "openid email profile").trim().split(/\s+/);
+  if (!scopes.includes("openid")) problems.push("OIDC_SCOPES: inclua o escopo openid");
+  const label = (env.OIDC_LABEL ?? "Entrar com o provedor de identidade").trim();
+  if (label === "" || label.length > 80 || /\p{Cc}/u.test(label)) {
+    problems.push("OIDC_LABEL: use de 1 a 80 caracteres, sem caracteres de controle");
+  }
+  const allowedDomain = env.OIDC_ALLOWED_DOMAIN?.trim().toLowerCase() ?? null;
+  if (allowedDomain !== null && !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(allowedDomain)) {
+    problems.push("OIDC_ALLOWED_DOMAIN: use um domínio (ex.: example.com)");
+  }
+  const mfa = env.OIDC_MFA ?? "totp";
+  if (mfa !== "totp" && mfa !== "idp") problems.push("OIDC_MFA: use totp ou idp");
+  return {
+    issuer: env.OIDC_ISSUER ?? "",
+    clientId: env.OIDC_CLIENT_ID ?? "",
+    clientSecret: readClientSecret(env, problems),
+    scopes: scopes.join(" "),
+    label,
+    roles: readOidcRoles(env, problems),
+    allowedDomain,
+    mfa: mfa === "idp" ? "idp" : "totp",
+  };
+}
+
 /** Lê e valida a configuração a partir das variáveis de ambiente. */
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const picked: Record<string, unknown> = {};
@@ -517,11 +647,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     problems.push("TRUST_PROXY: use endereços IP ou faixas CIDR separados por vírgula");
   }
   const authMode = parsed.AUTH_MODE ?? "local";
-  if (authMode === "oidc") {
-    problems.push("AUTH_MODE: o modo oidc ainda não está disponível nesta versão; use local");
-  } else if (authMode !== "local") {
-    problems.push("AUTH_MODE: use local");
-  }
+  if (authMode !== "local" && authMode !== "oidc") problems.push("AUTH_MODE: use local ou oidc");
+  const oidc = authMode === "oidc" ? readOidc(parsed, publicUrl, problems) : null;
   const photos = readPhotos(parsed, problems);
   const agentSearchAssistantUri = readAssistantUri(parsed.AGENT_SEARCH_ASSISTANT_URI, problems);
   const openaiAppsChallengeToken = readChallengeToken(parsed.OPENAI_APPS_CHALLENGE_TOKEN, problems);
@@ -552,7 +679,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     connectionApproval: parsed.CONNECTION_APPROVAL ?? "manual",
     marketplace: { name: parsed.MARKETPLACE_NAME?.trim() || null, ...region },
     trustProxy,
-    authMode: "local",
+    authMode: oidc ? "oidc" : "local",
+    oidc,
     auditRetentionDays: parsed.AUDIT_RETENTION_DAYS ?? 365,
     photos,
   };
