@@ -95,6 +95,7 @@ export async function agentRoutes(app: FastifyInstance, options: AgentRouteOptio
         },
         {
           serverName: options.serverName,
+          publicUrl: options.publicUrl,
           countCall: () => {
             const at = now().getTime();
             return perHour.allow(EVERYONE, at) ? null : perHour.retryAfterSeconds(EVERYONE, at);

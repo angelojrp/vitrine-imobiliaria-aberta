@@ -75,6 +75,7 @@ Não vendemos nem cedemos dados a terceiros para outros fins. [Se houver transfe
 
 - **Ofertas entregues a agentes.** As ofertas que o corretor libera, com o nome e o CRECI do anunciante, podem ser entregues a agentes de IA, como o ChatGPT, que podem estar fora do Brasil. O corretor escolhe, no site dele, quais ofertas libera. A base legal é a mesma da exibição na vitrine (legítimo interesse e execução de contrato).
 - **O que a vitrine recebe.** Só os filtros da busca, como localidade, tipo e preço, e não a conversa da pessoa com o agente. A vitrine **não guarda** esses filtros.
+- **Fotos nos cards.** Quando o agente mostra as ofertas em cards, o aparelho da pessoa, ou o serviço do assistente, busca as fotos na vitrine, como numa visita às páginas.
 - **A conversa.** Ela é tratada pelo serviço do assistente, conforme a política de privacidade dele.
 
 ## 6. Seus direitos

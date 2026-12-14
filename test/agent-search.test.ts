@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { CARDS_MIME_TYPE, CARDS_TOOL_META, CARDS_URI } from "../src/agents/cards.js";
 import {
   CONTRACT_VERSION,
   INSTRUCTIONS,
@@ -243,7 +244,7 @@ describe("protocolo 2026-07-28", () => {
       result: {
         resultType: "complete",
         supportedVersions: [MODERN, "2025-11-25", "2025-06-18"],
-        capabilities: { tools: {} },
+        capabilities: { tools: {}, resources: {} },
         instructions: INSTRUCTIONS,
         ttlMs: 3_600_000,
         cacheScope: "public",
@@ -259,7 +260,11 @@ describe("protocolo 2026-07-28", () => {
 
   it("tools/list traz só a search_offers, e nenhum cursor vale", async () => {
     const { result } = (await modern("tools/list")).json();
-    expect(result.tools).toEqual([contractFile("tool-v1.json").tool]);
+    // A definição é a do contrato, mais o `_meta` que liga os cards (ADR-013).
+    const [{ _meta, ...tool }] = result.tools;
+    expect(result.tools).toHaveLength(1);
+    expect(tool).toEqual(contractFile("tool-v1.json").tool);
+    expect(_meta.ui.resourceUri).toBe(CARDS_URI);
     expect(result).toMatchObject({ resultType: "complete", cacheScope: "public" });
     expect((await modern("tools/list", { cursor: "x" })).json().error.code).toBe(-32602);
   });
@@ -311,7 +316,7 @@ describe("protocolo 2026-07-28", () => {
     expect(response.json().error.code).toBe(-32602);
   });
 
-  it.each(["ping", "initialize", "resources/list"])("%s não existe e responde 404", async (m) => {
+  it.each(["ping", "initialize", "prompts/list"])("%s não existe e responde 404", async (m) => {
     const response = await modern(m);
     expect(response.statusCode).toBe(404);
     expect(response.json()).toMatchObject({ id: 7, error: { code: -32601 } });
@@ -342,7 +347,7 @@ describe("protocolos que começam pelo initialize", () => {
       id: 0,
       result: {
         protocolVersion: agreed,
-        capabilities: { tools: {} },
+        capabilities: { tools: {}, resources: {} },
         serverInfo: { name: themeWithLegal().identity.name, version: "1.0.0" },
         instructions: INSTRUCTIONS,
       },
@@ -363,7 +368,7 @@ describe("protocolos que começam pelo initialize", () => {
       result: {},
     });
     expect((await legacy("tools/list", undefined, version)).json().result).toEqual({
-      tools: [contractFile("tool-v1.json").tool],
+      tools: [{ ...contractFile("tool-v1.json").tool, _meta: CARDS_TOOL_META }],
     });
     const call = { name: "search_offers", arguments: { purpose: "rent" } };
     const { result } = (await legacy("tools/call", call, version)).json();
@@ -380,13 +385,66 @@ describe("protocolos que começam pelo initialize", () => {
   });
 
   it("método que não existe, ou que é só da versão nova, recebe erro JSON-RPC", async () => {
-    for (const method of ["server/discover", "resources/list"]) {
+    for (const method of ["server/discover", "prompts/list"]) {
       const response = await legacy(method);
       expect(response.statusCode).toBe(200);
       expect(response.json()).toMatchObject({ id: "a", error: { code: -32601 } });
     }
     const response = await post({ jsonrpc: "2.0", id: 1, method: "initialize" });
     expect(response.json().error.code).toBe(-32602);
+  });
+});
+
+describe("cards (ADR-013)", () => {
+  const RESOURCE = { uri: CARDS_URI, mimeType: CARDS_MIME_TYPE };
+  const read = (uri: string) => modern("resources/read", { uri }, { headers: { "mcp-name": uri } });
+
+  it("a ferramenta aponta para o único recurso, um documento HTML de MCP Apps", async () => {
+    const [tool] = (await modern("tools/list")).json().result.tools;
+    const listed = (await modern("resources/list")).json().result;
+    expect(tool._meta.ui.resourceUri).toBe(CARDS_URI);
+    expect(listed.resources).toMatchObject([RESOURCE]);
+    expect(listed).toMatchObject({ resultType: "complete", ttlMs: 3_600_000 });
+    expect((await modern("resources/templates/list")).json().result.resourceTemplates).toEqual([]);
+  });
+
+  it("resources/read traz o componente e só libera as fotos da própria vitrine", async () => {
+    const response = await read(CARDS_URI);
+    expect(response.statusCode).toBe(200);
+    const [content] = response.json().result.contents;
+    expect(content).toMatchObject(RESOURCE);
+    expect(content.text).toMatch(/^<!doctype html>/);
+    expect(content._meta.ui).toEqual({
+      csp: { connectDomains: [], resourceDomains: [PUBLIC_URL] },
+      domain: PUBLIC_URL,
+      prefersBorder: false,
+    });
+  });
+
+  it.each(["2025-11-25", "2025-06-18"])("%s: lê o mesmo componente", async (version) => {
+    const listed = (await legacy("resources/list", undefined, version)).json().result;
+    expect(listed).toMatchObject({ resources: [RESOURCE] });
+    expect(listed).not.toHaveProperty("ttlMs");
+    const { result } = (await legacy("resources/read", { uri: CARDS_URI }, version)).json();
+    expect(result.contents).toMatchObject([RESOURCE]);
+  });
+
+  it("outro endereço não é recurso, e o erro não repete o que veio", async () => {
+    const uri = "ui://vitrine/../../.env";
+    for (const [response, code] of [
+      [await read(uri), -32602],
+      [await legacy("resources/read", { uri }), -32002],
+    ] as const) {
+      expect(response.json().error.code).toBe(code);
+      expect(response.body).not.toContain(".env");
+    }
+    const missing = await legacy("resources/read", {});
+    expect(missing.json().error.code).toBe(-32602);
+  });
+
+  it("na 2026-07-28, Mcp-Name precisa repetir o endereço do recurso", async () => {
+    const response = await modern("resources/read", { uri: CARDS_URI });
+    expect([response.statusCode, response.json().error.code]).toEqual([400, -32020]);
   });
 });
 

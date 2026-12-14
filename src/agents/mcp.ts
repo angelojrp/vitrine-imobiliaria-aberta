@@ -1,3 +1,4 @@
+import { CARDS_TOOL_META, CARDS_URI, listCards, readCards } from "./cards.js";
 import {
   CONTRACT_VERSION,
   checkArguments,
@@ -9,9 +10,9 @@ import {
 } from "./contract.js";
 
 /**
- * Servidor MCP sem sessão, só com o que a busca precisa (ADR-012, item 2): recebe o corpo e os
- * cabeçalhos de um POST e devolve o status e o JSON da resposta. O HTTP fica em
- * src/routes/public/agents.ts.
+ * Servidor MCP sem sessão, só com o que a busca e os cards precisam (ADR-012, item 2; ADR-013):
+ * recebe o corpo e os cabeçalhos de um POST e devolve o status e o JSON da resposta. O HTTP fica
+ * em src/routes/public/agents.ts.
  *
  * Atende duas gerações do protocolo no mesmo endereço:
  * - 2026-07-28: cada pedido traz a versão no `_meta` e repete versão, método e ferramenta em
@@ -45,6 +46,8 @@ export const ERROR = {
   refused: -32000,
   headerMismatch: -32020,
   unsupportedVersion: -32022,
+  /** Só nas versões anteriores; a 2026-07-28 usa invalidParams. */
+  resourceNotFound: -32002,
 } as const;
 
 type Json = Record<string, unknown>;
@@ -60,6 +63,8 @@ export interface McpRequest {
 export interface McpDependencies {
   /** Nome da vitrine (serverInfo). A versão informada é a do contrato, nunca a da instalação. */
   serverName: string;
+  /** PUBLIC_URL, a origem das fotos que o componente dos cards carrega. */
+  publicUrl: string;
   search: (args: SearchArguments) => Promise<SearchResult>;
   /** Conta uma chamada da ferramenta; devolve os segundos a esperar quando passou do limite. */
   countCall: () => number | null;
@@ -115,6 +120,9 @@ const KNOWN_METHODS = new Set([
   "server/discover",
   "tools/list",
   "tools/call",
+  "resources/list",
+  "resources/templates/list",
+  "resources/read",
   "notifications/initialized",
   "notifications/cancelled",
 ]);
@@ -171,7 +179,9 @@ function isModernRequest(method: string, params: Json, request: McpRequest): boo
     throw new McpError(400, ERROR.invalidParams, `Falta ${META_CAPABILITIES} em params._meta.`);
   }
   if (request.header("mcp-method") !== method) throw mismatch("Mcp-Method");
-  if (method === "tools/call" && decodeHeader(request.header("mcp-name")) !== params.name) {
+  // Mcp-Name repete o nome da ferramenta, ou o endereço do recurso.
+  const named = method === "tools/call" ? "name" : method === "resources/read" ? "uri" : undefined;
+  if (named && decodeHeader(request.header("mcp-name")) !== params[named]) {
     throw mismatch("Mcp-Name");
   }
   return true;
@@ -179,13 +189,26 @@ function isModernRequest(method: string, params: Json, request: McpRequest): boo
 
 // ── Métodos ──────────────────────────────────────────────────────────────────────
 
-/** Só uma página: um cursor nunca saiu daqui. */
-function listTools(params: Json): Json {
+/** As listas têm uma página só: um cursor nunca saiu daqui. */
+function onePage(params: Json, list: Json): Json {
   if (typeof params.cursor === "string") {
     throw new McpError(200, ERROR.invalidParams, "Cursor inválido.");
   }
-  return { tools: [SEARCH_TOOL] };
+  return list;
 }
+
+function readResource(params: Json, modern: boolean, publicUrl: string): Json {
+  if (typeof params.uri !== "string") {
+    throw new McpError(200, ERROR.invalidParams, "Falta uri em params.");
+  }
+  if (params.uri !== CARDS_URI) {
+    const code = modern ? ERROR.invalidParams : ERROR.resourceNotFound;
+    throw new McpError(200, code, "Recurso não encontrado.");
+  }
+  return { contents: [readCards(publicUrl)] };
+}
+
+const CAPABILITIES = { tools: {}, resources: {} };
 
 function initialize(params: Json, serverInfo: Json): Json {
   const requested = params.protocolVersion;
@@ -194,7 +217,7 @@ function initialize(params: Json, serverInfo: Json): Json {
   }
   return {
     protocolVersion: isLegacy(requested) ? requested : LEGACY_VERSIONS[0],
-    capabilities: { tools: {} },
+    capabilities: CAPABILITIES,
     serverInfo,
     instructions: INSTRUCTIONS,
   };
@@ -252,12 +275,20 @@ async function resultOf(
   const cacheable = (result: Json): Json =>
     complete(modern ? { ...result, ttlMs: DEFINITION_TTL_MS, cacheScope: "public" } : result);
 
-  if (method === "tools/list") return cacheable(listTools(params));
+  if (method === "tools/list") {
+    // A definição é a do contrato; o `_meta` dos cards é acréscimo da vitrine.
+    return cacheable(onePage(params, { tools: [{ ...SEARCH_TOOL, _meta: CARDS_TOOL_META }] }));
+  }
   if (method === "tools/call") return complete(await callTool(params, deps, log));
+  if (method === "resources/list") return cacheable(onePage(params, { resources: listCards() }));
+  if (method === "resources/templates/list") {
+    return cacheable(onePage(params, { resourceTemplates: [] }));
+  }
+  if (method === "resources/read") return cacheable(readResource(params, modern, deps.publicUrl));
   if (modern && method === "server/discover") {
     return cacheable({
       supportedVersions: SUPPORTED_VERSIONS,
-      capabilities: { tools: {} },
+      capabilities: CAPABILITIES,
       instructions: INSTRUCTIONS,
     });
   }

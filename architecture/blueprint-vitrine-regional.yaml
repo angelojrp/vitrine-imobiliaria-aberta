@@ -57,6 +57,7 @@ decisions:
   - ../docs/adr/adr-010-sites-locais-por-http.md
   - ../docs/adr/adr-011-copia-local-das-fotos.md
   - ../docs/adr/adr-012-busca-por-agentes-de-ia.md
+  - ../docs/adr/adr-013-cards-das-ofertas-na-conversa.md
 
 # ─────────────────────────────────────────────────────────────────────────────
 # DOCUMENTOS DE ESCOPO (fonte da verdade normativa)
