@@ -73,5 +73,14 @@ export function approvedMessage({ closedCity, unknownCity }: UnpublishedOffers):
   return parts.join(" ");
 }
 
+/**
+ * Orientação acrescentada ao texto padrão do status quando a busca por agentes está ligada e
+ * o site não autorizou (ADR-015, item 1). A mensagem do operador não a recebe: ela vale como
+ * foi escrita. Curta porque soma com `approvedMessage`, e o total não pode passar de
+ * MAX_STATUS_MESSAGE.
+ */
+export const AGENT_AUTHORIZATION_HINT =
+  "Para aparecer também em agentes de IA, autorize a conexão de novo no /conectar da vitrine. Se continuar, atualize a Imobiliária Aberta para a 0.12.0 ou superior.";
+
 /** Tamanho máximo da mensagem do operador (especificação v1 e CHECK do banco). */
 export const MAX_STATUS_MESSAGE = 500;

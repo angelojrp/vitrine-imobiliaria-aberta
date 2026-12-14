@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { recordAudit } from "../audit/log.js";
 import type { ConnectionApproval } from "../config.js";
 import { type Keyring, sha256Hex } from "../crypto/keyring.js";
 import type { Db } from "../db/client.js";
-import { type ConnectionStatus, siteConnections } from "../db/schema.js";
+import { type ConnectionStatus, offers, siteConnections } from "../db/schema.js";
 import { discardPendingNotices } from "../sites/notices.js";
 import type { InstallationMetadata } from "./installation.js";
 
@@ -86,6 +86,8 @@ export async function saveConnection(
     revocationFailedAt: null,
     termsVersion: grant.termsVersion,
     termsAcceptedAt: grant.termsAcceptedAt,
+    // Só o feed lido com a chave nova diz se esta autorização vale para agentes (ADR-015, item 5).
+    agentsAuthorized: null,
     // Primeira leitura logo depois da conexão (a leitura do feed é da #5).
     nextReadAt: now,
     retryAt: null,
@@ -145,6 +147,12 @@ export async function saveConnection(
         ...(changed ? { status: next, statusChangedAt: now, statusMessage: null } : {}),
       })
       .where(eq(siteConnections.id, current.id));
+    // A marca veio da autorização anterior: nada vai a agentes até a leitura com a chave nova
+    // (ADR-015, item 5). As páginas não mudam.
+    await tx
+      .update(offers)
+      .set({ shareWithAgents: false })
+      .where(and(eq(offers.siteId, current.id), eq(offers.shareWithAgents, true)));
     // Os avisos da chave anterior não valem mais, e a passada já foi agendada (ADR-009).
     await discardPendingNotices(tx, current.id, "reconnected", now);
     await recordAudit(tx, {

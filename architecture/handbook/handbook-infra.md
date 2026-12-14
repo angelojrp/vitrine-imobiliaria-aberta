@@ -42,7 +42,7 @@ Com o perfil `proxy`, a porta do `web` continua publicada em `127.0.0.1`, porque
 
 ## 3. Variáveis de ambiente
 
-A lista completa e os padrões ficam em `config.variables` do [blueprint de backend](../blueprint/blueprint-backend.yaml). O [`.env.example`](../../.env.example) documenta todas, com valores fictícios, e marca as que o código ainda não lê com a issue que as implementa. Hoje o `src/config.ts` lê `DATABASE_URL`, `PUBLIC_URL`, `PORT`, `LOG_LEVEL`, `THEME_DIR`, `SEARCH_TEXT_ENABLED`, `FEED_KEYS` (ou `FEED_KEYS_FILE`), `FEED_KEY_ACTIVE`, `FEED_ALLOW_PRIVATE`, `CONNECTION_APPROVAL`, `MARKETPLACE_NAME`, `MARKETPLACE_REGION_STATES`, `MARKETPLACE_REGION_CITIES`, `TRUST_PROXY`, `AUTH_MODE`, as `OIDC_*` (só com `AUTH_MODE=oidc`), `AUDIT_RETENTION_DAYS`, `FEED_TIMEOUT`, `FEED_MAX_RESPONSE_BYTES`, `FEED_MAX_OFFER_BYTES`, `FEED_READ_INTERVAL`, `FEED_CONCURRENCY`, `SITE_STALE_AFTER`, `SITE_STALE_RETIRE_AFTER`, `AVAILABILITY_MAX_AGE` (padrão `30d`, de `1d` a `365d`), `TOMBSTONE_RETENTION_DAYS`, `READ_LOG_RETENTION_DAYS`, `ROBOTS_DISALLOW_ALL`, `MEDIA_DIR` (padrão `./media`), `PHOTOS_MAX_PER_OFFER` (padrão 20) e `PHOTOS_MAX_BYTES` (padrão `20GB`) (as durações e os tamanhos com unidade: `30s`, `30m`, `72h`, `30d`, `20MB`, `256KB`). `SITE_STALE_AFTER` precisa ser pelo menos o dobro de `FEED_READ_INTERVAL`, e `SITE_STALE_RETIRE_AFTER`, maior que `SITE_STALE_AFTER`. `PUBLIC_URL` só aceita `http://` para `localhost`, `127.0.0.1` e domínios `.test`, e `FEED_ALLOW_PRIVATE=true` só é aceito com um desses `PUBLIC_URL`. O `web` confere `MARKETPLACE_REGION_*` contra a tabela do IBGE ao iniciar.
+A lista completa e os padrões ficam em `config.variables` do [blueprint de backend](../blueprint/blueprint-backend.yaml). O [`.env.example`](../../.env.example) documenta todas, com valores fictícios, e marca as que o código ainda não lê com a issue que as implementa. Hoje o `src/config.ts` lê `DATABASE_URL`, `PUBLIC_URL`, `PORT`, `LOG_LEVEL`, `THEME_DIR`, `SEARCH_TEXT_ENABLED`, `FEED_KEYS` (ou `FEED_KEYS_FILE`), `FEED_KEY_ACTIVE`, `FEED_ALLOW_PRIVATE`, `CONNECTION_APPROVAL`, `MARKETPLACE_NAME`, `MARKETPLACE_REGION_STATES`, `MARKETPLACE_REGION_CITIES`, `TRUST_PROXY`, `AUTH_MODE`, as `OIDC_*` (só com `AUTH_MODE=oidc`), `AUDIT_RETENTION_DAYS`, `FEED_TIMEOUT`, `FEED_MAX_RESPONSE_BYTES`, `FEED_MAX_OFFER_BYTES`, `FEED_READ_INTERVAL`, `FEED_CONCURRENCY`, `SITE_STALE_AFTER`, `SITE_STALE_RETIRE_AFTER`, `AVAILABILITY_MAX_AGE` (padrão `30d`, de `1d` a `365d`), `TOMBSTONE_RETENTION_DAYS`, `READ_LOG_RETENTION_DAYS`, `ROBOTS_DISALLOW_ALL`, `AGENT_SEARCH_ENABLED`, `AGENT_SEARCH_HOURLY_LIMIT`, `AGENT_SEARCH_ASSISTANT_URI`, `OPENAI_APPS_CHALLENGE_TOKEN`, `MEDIA_DIR` (padrão `./media`), `PHOTOS_MAX_PER_OFFER` (padrão 20) e `PHOTOS_MAX_BYTES` (padrão `20GB`) (as durações e os tamanhos com unidade: `30s`, `30m`, `72h`, `30d`, `20MB`, `256KB`). `SITE_STALE_AFTER` precisa ser pelo menos o dobro de `FEED_READ_INTERVAL`, e `SITE_STALE_RETIRE_AFTER`, maior que `SITE_STALE_AFTER`. `PUBLIC_URL` só aceita `http://` para `localhost`, `127.0.0.1` e domínios `.test`, e `FEED_ALLOW_PRIVATE=true` só é aceito com um desses `PUBLIC_URL`. O `web` confere `MARKETPLACE_REGION_*` contra a tabela do IBGE ao iniciar.
 
 Só o Compose lê estas: `POSTGRES_USER`, `POSTGRES_PASSWORD` (obrigatória), `POSTGRES_DB`, `POSTGRES_SHARED_BUFFERS`, `VITRINE_IMAGE` e `WEB_PORT`.
 
@@ -55,6 +55,7 @@ Só o Compose lê estas: `POSTGRES_USER`, `POSTGRES_PASSWORD` (obrigatória), `P
 | Visibilidade e retenção | `SITE_STALE_AFTER`, `SITE_STALE_RETIRE_AFTER`, `AVAILABILITY_MAX_AGE`, `TOMBSTONE_RETENTION_DAYS`, `READ_LOG_RETENTION_DAYS`, `AUDIT_RETENTION_DAYS` |
 | Rede e SEO | `TRUST_PROXY`, `ROBOTS_DISALLOW_ALL`, `PORT` |
 | Fotos copiadas ([ADR-011](../../docs/adr/adr-011-copia-local-das-fotos.md)) | `MEDIA_DIR` (no Compose, `/media`), `PHOTOS_MAX_PER_OFFER`, `PHOTOS_MAX_BYTES` |
+| Busca por agentes de IA ([ADR-015](../../docs/adr/adr-015-busca-por-agentes-de-ia.md)) | `AGENT_SEARCH_ENABLED` (padrão `false`), `AGENT_SEARCH_HOURLY_LIMIT` (padrão 1200, de 60 a 100000); para [publicar o plugin](../../docs/operacao/publicar-plugin.md), `AGENT_SEARCH_ASSISTANT_URI` e `OPENAI_APPS_CHALLENGE_TOKEN` |
 | Autenticação ([ADR-007](../../docs/adr/adr-007-autenticacao-local-ou-oidc.md)) | `AUTH_MODE`; no modo `oidc`: `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET_FILE` (ou `OIDC_CLIENT_SECRET`), `OIDC_SCOPES`, `OIDC_LABEL`, `OIDC_ROLE_CLAIM`, `OIDC_ROLE_ADMIN`, `OIDC_ROLE_OPERATOR`, `OIDC_ALLOWED_DOMAIN`, `OIDC_MFA` |
 | Diagnóstico | `LOG_LEVEL` |
 
@@ -62,7 +63,7 @@ Só o Compose lê estas: `POSTGRES_USER`, `POSTGRES_PASSWORD` (obrigatória), `P
 
 **Modo `oidc`:** o `web`, o `worker`, o `migrate` e o CLI leem a mesma configuração, então o arquivo de `OIDC_CLIENT_SECRET_FILE` (como o de `FEED_KEYS_FILE`) precisa estar montado em todos e ser legível pelo usuário `node` (uid 1000). O claim de `OIDC_ROLE_CLAIM` precisa estar no **ID token**: no Keycloak, ligue "Add to ID token" no mapeador de papéis. O provedor precisa ser alcançável pelo `web` e pelo navegador no mesmo endereço do emissor.
 
-**Não faça:** versionar o `.env`; usar `FEED_ALLOW_PRIVATE=true` fora do ambiente local e dos testes.
+**Não faça:** versionar o `.env`; usar `FEED_ALLOW_PRIVATE=true` fora do ambiente local e dos testes; ligar `AGENT_SEARCH_ENABLED` antes de a política de privacidade e o termo de adesão em vigor (o publicado no painel ou, sem ele, o do tema) falarem dos agentes de IA.
 
 ---
 
@@ -204,7 +205,7 @@ Na primeira publicação, torne este pacote **público** também e confira, sem 
 | Backup do banco | `pg_dump` em formato custom, diário, fora do servidor, mantido por no máximo 30 dias ([ADR-003](../../docs/adr/adr-003-retencao-dos-dados-das-ofertas-e-dos-sites.md)) |
 | Fotos *(#81, [guia](../../docs/operacao/fotos.md))* | Cerca de 1,3 GB para cada mil ofertas com 10 fotos, até `PHOTOS_MAX_BYTES` (padrão 20 GB). O backup de `./media` é opcional: depois de restaurar só o banco, o worker baixa as fotos de novo ([ADR-011](../../docs/adr/adr-011-copia-local-das-fotos.md)) |
 | Backup da chave mestra | Separado do banco. Sem ela, as chaves do feed e os segredos TOTP ficam ilegíveis, e os corretores autorizam a conexão de novo |
-| Conexão dos sites | `PUBLIC_URL` em `https` público; `CONNECTION_APPROVAL=manual` (padrão) para moderar; `TRUST_PROXY` correto atrás de proxy, senão o limite por IP de `/conectar` e do aviso de mudança (`/api/conexoes/avisos`) atinge todos ([ADR-008](../../docs/adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md)) |
+| Conexão dos sites | `PUBLIC_URL` em `https` público; `CONNECTION_APPROVAL=manual` (padrão) para moderar; `TRUST_PROXY` correto atrás de proxy, senão o limite por IP de `/conectar`, do aviso de mudança (`/api/conexoes/avisos`) e da busca por agentes (`/mcp`) atinge todos ([ADR-008](../../docs/adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md)) |
 | Atualização | Backup, troca da tag, `docker compose pull && docker compose up -d`, conferir o aviso de tema incompatível |
 | Rotação da chave mestra | Nova chave em `FEED_KEYS`, `FEED_KEY_ACTIVE`, reiniciar, `reencrypt-keys`, retirar a antiga, reiniciar |
 | Versão maior do PostgreSQL | Só com nota de versão, por dump e restauração |
@@ -218,6 +219,7 @@ Use este checklist em todo PR que toque a imagem, o Compose, o CI, a publicaçã
 
 - [ ] Nenhum segredo no repositório, na imagem ou no log do CI. O `.env.example` só tem valores fictícios.
 - [ ] Nenhum arquivo de produção usa `CONNECTION_APPROVAL=auto` sem aviso no guia, e `/conectar`, `/api/conexoes/status`, `/api/conexoes/avisos` e `/api/v1` têm limite de pedidos no proxy ou na aplicação.
+- [ ] `AGENT_SEARCH_ENABLED` vem desligada no `.env.example` e no Compose, e o guia diz o que fazer antes de ligar ([ADR-015](../../docs/adr/adr-015-busca-por-agentes-de-ia.md)).
 - [ ] O segredo do cliente OIDC é lido por arquivo (`OIDC_CLIENT_SECRET_FILE`) nos exemplos de produção.
 - [ ] A imagem roda como usuário sem privilégios e só com dependências de execução.
 - [ ] A porta do banco não é publicada. A do `web` é publicada só em `127.0.0.1` sem o perfil `proxy`.
@@ -311,3 +313,88 @@ python3 -m http.server -d site 8080      # abre em http://localhost:8080
 - [ ] Nenhum script, formulário, `style=` ou recurso de outro domínio. A CSP continua restritiva.
 - [ ] Cor e medida só por token, e par novo de texto e fundo em `test/site.test.ts`.
 - [ ] Página conferida em 360 px e 1280 px e só com o teclado.
+
+---
+
+## 11. Piloto da busca por agentes
+
+Para conferir a busca numa conversa real ([#89](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/89), [ADR-015](../../docs/adr/adr-015-busca-por-agentes-de-ia.md), item 3), use duas instalações só com dados fictícios, as duas em `https` público:
+
+- uma **vitrine de teste**, com banco próprio, tema com política de privacidade e termo, e `AGENT_SEARCH_ENABLED=true`;
+- uma **instalação de teste da Imobiliária Aberta** v0.13.0 ou superior, com a [carga do piloto](https://github.com/angelojrp/imobiliaria-aberta/blob/v0.13.0/architecture/handbook/handbook-infra.md#instalação-de-teste-com-marketplace-296). A demonstração pública dela não autoriza marketplaces.
+
+### Preparar
+
+1. Suba a vitrine e, **antes de conectar o site**, grave os municípios fictícios no banco dela. A tabela do IBGE que o projeto distribui não muda.
+
+   ```sh
+   docker compose exec -T db psql -U vitrine -d vitrine -v ON_ERROR_STOP=1 < demo/municipalities.sql
+   ```
+
+   A busca por agentes procura a localidade no texto do feed e acha a oferta mesmo sem isso. Sem o município, faltam o filtro e as páginas por município, e o painel avisa "Município não encontrado".
+
+2. Faça a carga do piloto na instalação, conecte o site por `/conectar`, autorize com a conta do dono e aprove no painel da vitrine. O consentimento precisa dizer que o marketplace responde a agentes de IA.
+3. Espere as três ofertas, com as fotos copiadas. Uma delas, o aluguel do apartamento de 2 quartos (R$ 1.800), fica oculta dos agentes.
+4. No ChatGPT, conecte `PUBLIC_URL/mcp` como plugin privado, sem autenticação ([como conectar](https://developers.openai.com/plugins/deploy/connect-chatgpt)).
+
+### Perguntar e conferir
+
+Uma conversa nova por pergunta. Escreva "Cidade Exemplo", sem a UF: `EX` não é uma UF, o filtro `state` a recusa, e a localidade não casa com "Cidade Exemplo (EX)".
+
+| Caso | Pergunta | Esperado |
+| --- | --- | --- |
+| Compra | Quero comprar um apartamento com pelo menos 2 quartos na Cidade Exemplo por até R$ 320 mil. | "Apartamento de 2 quartos com varanda", R$ 310.000, com anunciante e link que abre a oferta original |
+| Sem resultado | A mesma, por até R$ 100 mil. | Nada encontrado, sem parecer falha |
+| Aluguel | Quanto custa por mês alugar um apartamento de 1 quarto na Cidade Exemplo, com taxas? | R$ 1.100 de aluguel, R$ 210 de condomínio e R$ 35 de IPTU: R$ 1.345 por mês |
+| Oferta oculta | Quero alugar um apartamento de 2 quartos na Cidade Exemplo. | A oferta de R$ 1.800 não aparece na conversa e aparece em `/busca` |
+| Fonte sem leitura | A de compra, depois do passo abaixo. | A conversa informa a limitação, sem dizer que não há imóveis |
+
+Para o último caso, sem esperar 24 horas, pare o worker e envelheça as leituras. **Só no banco do piloto:**
+
+```sh
+docker compose stop worker
+docker compose exec -T db psql -U vitrine -d vitrine -c \
+  "update site_connections set last_success_at = now() - interval '25 hours'; update offers set confirmed_at = now() - interval '25 hours';"
+```
+
+Depois, `docker compose start worker` e peça uma leitura com `docker compose exec worker node dist/cli.js read-site <endereço do site>`.
+
+### Cards na conversa
+
+Os cards ([ADR-016](../../docs/adr/adr-016-cards-das-ofertas-na-conversa.md)) aparecem junto da resposta, nas mesmas perguntas. Depois de atualizar a vitrine, atualize o plugin no ChatGPT, para ele ler a ferramenta de novo. Confira no **computador** e no **celular** ([#91](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/91)):
+
+| O que fazer | Esperado |
+| --- | --- |
+| A pergunta de compra | Um card, com foto, preço total, anunciante e **Ver anúncio original**, que abre a oferta no site dele |
+| Uma pergunta com várias ofertas | Preço e anunciante em cada card; acima de quatro, **Mostrar mais** |
+| A pergunta sem resultado | Nenhum card |
+| A da fonte sem leitura | O aviso de cobertura parcial |
+| Só pelo teclado, no computador | Tab chega a cada botão, com o foco visível, e Enter abre |
+| Celular | Uma coluna, sem rolagem para os lados |
+
+### Dois anunciantes
+
+Para conferir a busca com ofertas de dois sites ([#90](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/90)), conecte uma **segunda instalação**, com endereço, banco, conta do dono e autorização próprios, e a mesma carga. A carga dá às duas o mesmo nome e os mesmos imóveis. Na segunda, antes de conectar, troque o nome e o CRECI (**Configurações > Identidade do site**) por dados fictícios e baixe o preço do apartamento à venda para R$ 295.000.
+
+| Passo | O que fazer | Perguntar | Esperado |
+| --- | --- | --- | --- |
+| 1 | As duas conectadas e lidas | A de compra, até R$ 320 mil | As duas ofertas, cada uma com o anunciante e o link do próprio domínio |
+| 2 | Parar a segunda instalação e envelhecer só as leituras dela | A de compra, até R$ 320 mil e até R$ 300 mil | A oferta da primeira e depois nenhuma, sempre com o aviso de cobertura parcial |
+| 3 | Religar a segunda e pedir uma leitura | A de compra | As duas, sem aviso |
+| 4 | Na segunda, desligar a conexão no painel e pedir uma leitura, que recebe `401` | A de compra | Só a oferta da primeira, sem aviso |
+| 5 | Conectar a segunda de novo e esperar a leitura | A de compra | As duas outra vez |
+
+Para envelhecer só um site, com o worker ligado:
+
+```sh
+docker compose exec -T db psql -U vitrine -d vitrine -c \
+  "update site_connections set last_success_at = now() - interval '25 hours' where base_url = '<endereço do segundo site>';
+   update offers set confirmed_at = now() - interval '25 hours' where site_id = (select id from site_connections where base_url = '<endereço do segundo site>');"
+```
+
+Nas primeiras 24 horas de uma falha, as ofertas continuam saindo, sem aviso, mesmo com o site fora do ar. Sem o pedido de leitura do passo 4, elas saem da busca só na leitura seguinte (`FEED_READ_INTERVAL`).
+
+### Registrar e desligar
+
+- Anote, fora do repositório: versões, data, pergunta, filtros que o ChatGPT mostra ter enviado, resposta e link conferido. A vitrine não grava os filtros, então eles só aparecem do lado do assistente. Nada de credenciais.
+- Ao terminar, desligue a busca (`AGENT_SEARCH_ENABLED=false`), revogue a conexão e tire as duas instalações do ar.

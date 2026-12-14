@@ -9,7 +9,8 @@ import { parseSiteUrl } from "../net/site-url.js";
  * test/fixtures/marketplace-v1/marketplace-feed-v2.openapi.json; ADR-001, item 3;
  * ADR-009). O item de oferta é o mesmo do v1.1; a leitura completa vem em páginas, com
  * o cursor da próxima em `nextCursor`, e a busca por ids, num envelope sem cursor. A 2.1
- * acrescenta `photos[].variants`, as versões reduzidas de cada foto (ADR-011).
+ * acrescenta `photos[].variants`, as versões reduzidas de cada foto (ADR-011); a 2.2, a marca
+ * `shareWithAgents`, só para a conexão autorizada para agentes de IA (ADR-015).
  *
  * - Confere os campos do contrato e **mantém os desconhecidos**: nenhum objeto usa
  *   `additionalProperties: false`, e o payload gravado é o que veio (só as fotos e as
@@ -221,6 +222,10 @@ export interface ValidOffer {
   purpose: Purpose;
   type: PropertyType;
   priceCents: number;
+  /** Quartos informados (limitados a MAX_BEDROOMS), ou null. */
+  bedrooms: number | null;
+  /** Marca shareWithAgents: só `true` libera a oferta para agentes de IA (ADR-015). */
+  shareWithAgents: boolean;
   title: string;
   description: string;
   neighborhood: string | null;
@@ -257,6 +262,13 @@ function hasInvalidText(value: unknown, depth = 0): boolean {
     }
   }
   return false;
+}
+
+/** O contrato não limita os quartos; acima disto a coluna guarda o próprio limite. */
+const MAX_BEDROOMS = 32_767;
+
+function bedroomsColumn(value: number | null | undefined): number | null {
+  return value === null || value === undefined ? null : Math.min(value, MAX_BEDROOMS);
 }
 
 function parseJson(body: Buffer | string): unknown {
@@ -471,7 +483,12 @@ export function checkFeedOffer(raw: unknown, options: OfferCheckOptions): OfferC
     url: string;
     purpose: Purpose;
     priceCents: number;
-    property: { type: PropertyType; title: string; description?: string | null };
+    property: {
+      type: PropertyType;
+      title: string;
+      description?: string | null;
+      bedrooms?: number | null;
+    };
     location: {
       cityCode?: number | null;
       city: string;
@@ -483,6 +500,7 @@ export function checkFeedOffer(raw: unknown, options: OfferCheckOptions): OfferC
     publishedAt: string;
     availabilityCheckedAt?: string | null;
     updatedAt: string;
+    shareWithAgents?: unknown;
   };
   if (hasInvalidText(source)) return { ok: false, reason: "invalid_text", offerId };
   const urlCheck = checkOfferUrl(source.url, options.siteBaseUrl, options.localMode);
@@ -523,6 +541,8 @@ export function checkFeedOffer(raw: unknown, options: OfferCheckOptions): OfferC
       purpose: source.purpose,
       type: source.property.type,
       priceCents: source.priceCents,
+      bedrooms: bedroomsColumn(source.property.bedrooms),
+      shareWithAgents: source.shareWithAgents === true,
       title: source.property.title,
       description: source.property.description ?? "",
       neighborhood: source.location.neighborhood ?? null,
@@ -544,6 +564,20 @@ export interface CheckedFeed {
   valid: ValidOffer[];
   rejected: { offerId: string | null; reason: OfferRejection }[];
   discardedPhotos: number;
+  /**
+   * A resposta trouxe a marca shareWithAgents, isto é, o site autorizou agentes (ADR-015,
+   * item 5); null sem ofertas, que não diz nada. Conta também a oferta recusada.
+   */
+  agentsAuthorized: boolean | null;
+}
+
+/** A oferta traz a marca para agentes, `true` ou `false`? Outro valor vale como ausente. */
+function hasAgentMark(raw: unknown): boolean {
+  return (
+    raw !== null &&
+    typeof raw === "object" &&
+    typeof (raw as { shareWithAgents?: unknown }).shareWithAgents === "boolean"
+  );
 }
 
 /** Confere todas as ofertas de uma resposta; ids repetidos nela ficam com a primeira. */
@@ -569,5 +603,6 @@ export function checkFeedOffers(
     discardedPhotos += result.offer.discardedPhotos;
     valid.push(result.offer);
   }
-  return { valid, rejected, discardedPhotos };
+  const agentsAuthorized = envelope.offers.length > 0 ? envelope.offers.some(hasAgentMark) : null;
+  return { valid, rejected, discardedPhotos, agentsAuthorized };
 }

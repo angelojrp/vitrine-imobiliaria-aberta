@@ -22,14 +22,8 @@ done | mariadb --no-defaults --socket="$RUN/mysql.sock" -uroot
 vitrine_environment
 mkdir -p "$MEDIA_DIR"
 (cd /opt/vitrine && node dist/cli.js migrate)
-# Municípios fictícios, com códigos que o IBGE não usa: só nesta imagem.
-psql -q -v ON_ERROR_STOP=1 -h 127.0.0.1 -U demo vitrine <<'SQL'
-insert into states (code, abbr, name) values (59, 'EX', 'Estado Exemplo');
-insert into municipalities (code, name, state, slug, name_key) values
-  (5999999, 'Cidade Exemplo', 'EX', 'cidade-exemplo', 'cidade exemplo'),
-  (5999998, 'Porto Modelo', 'EX', 'porto-modelo', 'porto modelo'),
-  (5999997, 'Vila Fictícia', 'EX', 'vila-ficticia', 'vila ficticia');
-SQL
+# Municípios fictícios: só nesta imagem e no piloto da busca por agentes.
+psql -q -v ON_ERROR_STOP=1 -h 127.0.0.1 -U demo -f "$DEMO/municipalities.sql" vitrine
 
 start_sites
 node "$DEMO/connect.ts" || { for n in 1 2 3; do diagnose "imobiliaria$n"; done; exit 1; }

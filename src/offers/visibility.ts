@@ -1,4 +1,4 @@
-import { and, count, eq, gt, inArray, isNotNull, type SQL, sql } from "drizzle-orm";
+import { and, count, eq, gt, gte, inArray, isNotNull, like, type SQL, sql } from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import { offerPublication, offers, releasedCities, siteConnections } from "../db/schema.js";
 import { VISIBLE_STATUSES } from "../sites/states.js";
@@ -8,6 +8,12 @@ export const DEFAULT_SITE_STALE_AFTER_MS = 72 * 3_600_000;
 
 /** Padrão de AVAILABILITY_MAX_AGE (ADR-001, item 7): 30 dias. */
 export const DEFAULT_AVAILABILITY_MAX_AGE_MS = 30 * 24 * 3_600_000;
+
+/**
+ * Idade máxima da leitura de uma oferta que vai a um agente de IA: fixa, do contrato da busca
+ * (ADR-015, item 4). FEED_READ_INTERVAL, de no máximo 6 h, fica sempre abaixo dela.
+ */
+export const AGENT_OFFER_MAX_AGE_MS = 24 * 3_600_000;
 
 export interface VisibilityRule {
   /** SITE_STALE_AFTER da configuração; sem ele, o padrão de 72 h. */
@@ -71,6 +77,69 @@ export function offerReadyCondition(rule: VisibilityRule = {}): SQL {
  */
 export function visibleOfferCondition(rule: VisibilityRule = {}): SQL {
   return and(offerReadyCondition(rule), cityPublishedCondition()) as SQL;
+}
+
+/**
+ * A `url` como a resposta do contrato da busca a aceita: `https://` em minúsculas, sem nenhum
+ * espaço (os mesmos do `\s` do JSON Schema) e com até 2.000 caracteres. O feed é mais tolerante.
+ */
+const AGENT_URL_PATTERN =
+  "^https://[^\\s\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]+$";
+const AGENT_URL_MAX_LENGTH = 2000;
+
+/**
+ * O endereço do anúncio está na mesma origem do site (em minúsculas e sem a porta padrão do
+ * https) e cabe na resposta. A subconsulta com OFFSET 0 lê o payload uma vez só por oferta: é a
+ * parte cara da busca (#88).
+ */
+const listingAtSite = sql`(
+  select regexp_replace(lower(substring(listing.url from '^[^:/?#]+://[^/?#]+')), ':443$', '') = ${siteConnections.baseUrl}
+    and listing.url ~ ${AGENT_URL_PATTERN}
+    and char_length(listing.url) <= ${AGENT_URL_MAX_LENGTH}
+  from (select ${offers.payload} ->> 'url' as url offset 0) as listing)`;
+
+/**
+ * Regra única das ofertas que podem ir a um agente de IA (ADR-015, item 4; blueprint de
+ * backend, `agent_visibility`): a das páginas públicas, inteira, E a marca `shareWithAgents`
+ * da última leitura E a leitura da oferta há no máximo 24 horas (`confirmed_at`, da página ou
+ * da busca por ids) E o site em https com o anúncio na **mesma origem** dele,
+ * num endereço que o schema da resposta aceita. Tudo isso fica na regra, e não na montagem da
+ * resposta, para `total` contar só o que pode sair.
+ *
+ * Todo caminho até um agente usa esta condição, sobre `offers` junto com `site_connections`;
+ * nenhuma rota escreve o filtro à mão. Ela é mais estreita que a das páginas: a oferta que não
+ * passa aqui continua na vitrine. O que falta ou não se reconhece deixa a oferta de fora.
+ */
+export function agentOfferCondition(rule: VisibilityRule = {}): SQL {
+  const readSince = rule.now
+    ? gte(offers.confirmedAt, new Date(rule.now.getTime() - AGENT_OFFER_MAX_AGE_MS))
+    : sql`${offers.confirmedAt} >= now() - ${AGENT_OFFER_MAX_AGE_MS} * interval '1 millisecond'`;
+  return and(
+    visibleOfferCondition(rule),
+    eq(offers.shareWithAgents, true),
+    readSince,
+    like(siteConnections.baseUrl, "https://%"),
+    listingAtSite,
+  ) as SQL;
+}
+
+/**
+ * Quantas ofertas de cada site podem ir a agentes agora, pela regra inteira (o painel diz quem
+ * está na busca). Site sem nenhuma não aparece no mapa.
+ */
+export async function countAgentOffersBySite(
+  db: Db,
+  siteIds: string[],
+  rule: VisibilityRule = {},
+): Promise<Map<string, number>> {
+  if (siteIds.length === 0) return new Map();
+  const rows = await db
+    .select({ siteId: offers.siteId, total: count() })
+    .from(offers)
+    .innerJoin(siteConnections, eq(siteConnections.id, offers.siteId))
+    .where(and(inArray(offers.siteId, siteIds), agentOfferCondition(rule)))
+    .groupBy(offers.siteId);
+  return new Map(rows.map((row) => [row.siteId, row.total]));
 }
 
 /** Ofertas visíveis, com a conexão junto, para as consultas públicas acrescentarem filtros. */

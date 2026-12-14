@@ -128,6 +128,7 @@ export async function connectionRoutes(app: FastifyInstance, options: Connection
         site: null,
         confirmHost: null,
         terms: marketplace ? { ...marketplace.terms } : null,
+        agentSearch: marketplace?.agentSearch ?? false,
         error: marketplace ? null : messageView(START_MESSAGES.unavailable),
         ...form,
       }),

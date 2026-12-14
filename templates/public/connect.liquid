@@ -12,6 +12,9 @@
 {%- endif %}
 {%- if connect.available %}
 <p class="intro">Conecte o site da sua imobiliária, feito com a Imobiliária Aberta 0.11.0 ou superior, para as ofertas aparecerem em {{ connect.marketplaceName }}. Você autoriza a conexão no painel do seu site: a vitrine não pede senha nem cadastro.</p>
+{%- if connect.agentSearch %}
+<p class="intro">As ofertas que você liberar no seu site também podem aparecer em agentes de IA, como o ChatGPT, com o nome e o CRECI do anunciante. Isso pede a Imobiliária Aberta 0.12.0 ou superior no seu site. Se ele já estava conectado, conecte de novo para autorizar.</p>
+{%- endif %}
 <form class="connect-form" action="{{ connect.formAction }}" method="post">
   {%- if connect.confirmHost %}
   <p class="connect-confirm">Conectar o site <strong>{{ connect.confirmHost }}</strong> à vitrine?</p>

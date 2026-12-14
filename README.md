@@ -115,6 +115,7 @@ A vitrine roda em **contêineres Docker num servidor Linux com processo persiste
 - Busca por texto, município, tipo e preço, e página de cada oferta com o contato direto.
 - Metadados, sitemap e robots para os buscadores.
 - Cópia local das fotos: a vitrine serve as próprias cópias, em tamanhos para cada tela, apaga as que saíram e mostra no painel o espaço ocupado ([guia](docs/operacao/fotos.md)).
+- Busca por agentes de IA, desligada por padrão, com [guia para publicar o seu plugin](docs/operacao/publicar-plugin.md).
 - Painel com contas, papéis, verificação em duas etapas e auditoria. A entrada é por senha ou por um provedor OIDC, como Keycloak ou Google.
 - Publicação por município: você aprova o site agora e abre cada cidade quando houver ofertas suficientes, com as contagens no painel.
 - Termo de adesão editado e publicado no painel, com versões e histórico do que cada site aceitou.

@@ -29,7 +29,7 @@ const SUGGESTION_THRESHOLD = "0.5";
 type Json = Record<string, unknown> | unknown[] | null;
 
 /** Valor `jsonb` extraído por SQL: o driver o entrega como texto, então ele é lido aqui. */
-function jsonColumn(expression: SQL) {
+export function jsonColumn(expression: SQL) {
   return expression.mapWith((value: unknown): Json => {
     if (value === null || value === undefined) return null;
     if (typeof value === "string") {
@@ -104,7 +104,7 @@ function offerBase(db: Db, columns: ReturnType<typeof cardColumns>) {
     .leftJoin(municipalities, eq(municipalities.code, offers.cityCode));
 }
 
-/** Filtros que não são texto: município, tipo, finalidade e faixa de preço. */
+/** Filtros que não são texto: município, tipo, finalidade, faixa de preço e quartos. */
 function filterConditions(criteria: SearchCriteria): SQL[] {
   const conditions: SQL[] = [];
   if (criteria.cityCode !== null) conditions.push(sql`${offers.cityCode} = ${criteria.cityCode}`);
@@ -115,6 +115,10 @@ function filterConditions(criteria: SearchCriteria): SQL[] {
   }
   if (criteria.priceMaxCents !== null) {
     conditions.push(sql`${offers.priceCents} <= ${criteria.priceMaxCents}`);
+  }
+  // null (não informado) nunca é maior ou igual: a oferta fica fora.
+  if (criteria.bedroomsMin !== null) {
+    conditions.push(sql`${offers.bedrooms} >= ${criteria.bedroomsMin}`);
   }
   return conditions;
 }

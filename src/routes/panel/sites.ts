@@ -3,6 +3,7 @@ import type { LoadedSession } from "../../auth/sessions.js";
 import { hasPermission, type Permission } from "../../authz/permissions.js";
 import { loadPublication } from "../../cities/publication.js";
 import { countUnpublished } from "../../connections/status.js";
+import { countAgentOffersBySite } from "../../offers/visibility.js";
 import { listPhotoWarnings, sitePhotoSummary } from "../../photos/report.js";
 import {
   changeStatus,
@@ -14,12 +15,14 @@ import {
   SiteError,
   type SiteErrorCode,
   type SiteRequester,
+  type SiteSummary,
   type StatusAction,
 } from "../../sites/moderation.js";
 import { listNotices } from "../../sites/notices.js";
 import { listReads } from "../../sites/reads.js";
 import { type RevocationOutcome, revokeSiteKey } from "../../sites/revocation.js";
 import {
+  agentSearchView,
   noticeEntryView,
   PHOTO_WARNINGS_SHOWN,
   photosView,
@@ -97,6 +100,26 @@ type IdRequest = FastifyRequest<{ Params: { id: string } }>;
 export async function siteRoutes(app: FastifyInstance, ctx: PanelContext) {
   const role = (request: FastifyRequest) => (request.panelSession as LoadedSession).account.role;
 
+  /** Quem está na busca por agentes, pela regra única; null com a busca desligada. */
+  const agentViews = async (sites: SiteSummary[], now: Date) => {
+    if (!ctx.agentSearch()) return null;
+    const counts = await countAgentOffersBySite(
+      ctx.db,
+      sites.map((site) => site.id),
+      {
+        staleAfterMs: ctx.siteStaleAfterMs,
+        availabilityMaxAgeMs: ctx.availabilityMaxAgeMs,
+        now,
+      },
+    );
+    return new Map(
+      sites.map((site) => [
+        site.id,
+        agentSearchView(site, counts.get(site.id) ?? 0, now, ctx.siteStaleAfterMs),
+      ]),
+    );
+  };
+
   const renderSite = async (
     request: FastifyRequest,
     reply: FastifyReply,
@@ -114,9 +137,11 @@ export async function siteRoutes(app: FastifyInstance, ctx: PanelContext) {
     const notices = await listNotices(ctx.db, site.id, RECENT_NOTICES);
     const photos = await sitePhotoSummary(ctx.db, site.id);
     const photoWarnings = await listPhotoWarnings(ctx.db, site.id, PHOTO_WARNINGS_SHOWN);
+    const agents = await agentViews([site], now);
     return renderPanel(ctx, reply, status, "site", {
       shell: sessionLayout(ctx, request, view.host, SITES_PATH),
       site: view,
+      agents: agents?.get(site.id) ?? null,
       releasedOnly: mode === "released",
       reads: reads.map(readEntryView),
       notices: notices.map(noticeEntryView),
@@ -141,10 +166,12 @@ export async function siteRoutes(app: FastifyInstance, ctx: PanelContext) {
     const current = statusFromSlug(query.estado);
     const now = ctx.now();
     const [rows, counts] = await Promise.all([listSites(ctx.db, current), countByStatus(ctx.db)]);
+    const agents = await agentViews(rows, now);
     return renderPanel(ctx, reply, status, "sites", {
       shell: sessionLayout(ctx, request, "Sites", SITES_PATH),
       tabs: statusTabs(counts, current),
-      sites: rows.map((row) => siteRow(row, now)),
+      sites: rows.map((row) => ({ ...siteRow(row, now), agents: agents?.get(row.id) ?? null })),
+      agentSearch: agents !== null,
       autoApproval: ctx.approval === "auto",
       pendingUrl: `${SITES_PATH}?estado=${STATUS_SLUGS.pending}`,
       notice: query.removido === "1" ? "Registro do site removido." : null,

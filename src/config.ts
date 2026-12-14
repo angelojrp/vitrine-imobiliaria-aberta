@@ -7,6 +7,9 @@ import { CryptoError, type MasterKey, parseMasterKeys } from "./crypto/keyring.j
 import { isLocalPublicHost, parseSiteUrl } from "./net/site-url.js";
 import { DEFAULT_AVAILABILITY_MAX_AGE_MS } from "./offers/visibility.js";
 
+/** Padrão de AGENT_SEARCH_HOURLY_LIMIT (ADR-015, item 6). */
+export const DEFAULT_AGENT_SEARCH_HOURLY_LIMIT = 1200;
+
 /**
  * Variáveis de ambiente lidas pela vitrine. A lista completa e planejada fica em
  * `config.variables` do blueprint de backend; cada issue acrescenta aqui as que
@@ -48,6 +51,10 @@ const EnvSchema = Type.Object({
   MARKETPLACE_REGION_STATES: Type.Optional(Type.String()),
   MARKETPLACE_REGION_CITIES: Type.Optional(Type.String()),
   ROBOTS_DISALLOW_ALL: Type.Optional(Type.Union([Type.Literal("true"), Type.Literal("false")])),
+  AGENT_SEARCH_ENABLED: Type.Optional(Type.Union([Type.Literal("true"), Type.Literal("false")])),
+  AGENT_SEARCH_HOURLY_LIMIT: Type.Optional(Type.Integer({ minimum: 60, maximum: 100_000 })),
+  AGENT_SEARCH_ASSISTANT_URI: Type.Optional(Type.String()),
+  OPENAI_APPS_CHALLENGE_TOKEN: Type.Optional(Type.String()),
   TRUST_PROXY: Type.Optional(Type.String()),
   AUTH_MODE: Type.Optional(Type.String()),
   // Conferidas em readOidc, e só com AUTH_MODE=oidc: um IdP mal configurado não pode
@@ -86,6 +93,14 @@ export interface Config {
   searchTextEnabled: boolean;
   /** ROBOTS_DISALLOW_ALL: o robots.txt bloqueia tudo (homologação, ADR-004). */
   robotsDisallowAll: boolean;
+  /** AGENT_SEARCH_ENABLED: declara agents.search no documento do cliente e abre /mcp (ADR-015, item 1). */
+  agentSearchEnabled: boolean;
+  /** AGENT_SEARCH_HOURLY_LIMIT: buscas de agentes por hora, de todos somados (ADR-015, item 6). */
+  agentSearchHourlyLimit: number;
+  /** AGENT_SEARCH_ASSISTANT_URI: assistant_uri do documento do cliente, ou null (ADR-015). */
+  agentSearchAssistantUri: string | null;
+  /** OPENAI_APPS_CHALLENGE_TOKEN: resposta do desafio de verificação do domínio, ou null (#92). */
+  openaiAppsChallengeToken: string | null;
   /** Chaves mestras de FEED_KEYS (ou FEED_KEYS_FILE) e a ativa (ADR-001, item 5). */
   masterKeys: MasterKey[];
   masterKeyActive: string;
@@ -460,6 +475,36 @@ function isAddressOrRange(value: string): boolean {
   return Number(prefix) <= (family === 4 ? 32 : 128);
 }
 
+/** Teto do `assistant_uri` no esquema do documento do cliente. */
+const MAX_ASSISTANT_URI_LENGTH = 2000;
+
+/** https, sem credenciais nem espaços: o `assistant_uri` é um link para pessoas. */
+function readAssistantUri(raw: string | undefined, problems: string[]): string | null {
+  const value = raw?.trim();
+  if (!value) return null;
+  const url = URL.canParse(value) ? new URL(value) : null;
+  if (
+    !/^https:\/\/\S+$/.test(value) ||
+    value.length > MAX_ASSISTANT_URI_LENGTH ||
+    url === null ||
+    url.username !== "" ||
+    url.password !== ""
+  ) {
+    problems.push("AGENT_SEARCH_ASSISTANT_URI: use um endereço https://, sem usuário nem senha");
+  }
+  return value;
+}
+
+/** O texto que o diretório manda publicar: uma palavra só, em ASCII visível. */
+function readChallengeToken(raw: string | undefined, problems: string[]): string | null {
+  const value = raw?.trim();
+  if (!value) return null;
+  if (!/^[\x21-\x7e]{1,512}$/.test(value)) {
+    problems.push("OPENAI_APPS_CHALLENGE_TOKEN: cole só o texto do desafio, sem espaços");
+  }
+  return value;
+}
+
 /** `https:`, ou `http:` num host local quando a própria vitrine é local (ADR-007, riscos). */
 function checkIssuer(raw: string, publicUrl: URL | null, problems: string[]): void {
   const local = publicUrl !== null && isLocalPublicHost(publicUrl.hostname);
@@ -605,6 +650,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   if (authMode !== "local" && authMode !== "oidc") problems.push("AUTH_MODE: use local ou oidc");
   const oidc = authMode === "oidc" ? readOidc(parsed, publicUrl, problems) : null;
   const photos = readPhotos(parsed, problems);
+  const agentSearchAssistantUri = readAssistantUri(parsed.AGENT_SEARCH_ASSISTANT_URI, problems);
+  const openaiAppsChallengeToken = readChallengeToken(parsed.OPENAI_APPS_CHALLENGE_TOKEN, problems);
   if (problems.length > 0 || publicUrl === null || masterKeys === null) {
     throw new ConfigError(problems);
   }
@@ -618,6 +665,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     themeDir: parsed.THEME_DIR ?? null,
     searchTextEnabled: (parsed.SEARCH_TEXT_ENABLED ?? "true") === "true",
     robotsDisallowAll: parsed.ROBOTS_DISALLOW_ALL === "true",
+    agentSearchEnabled: parsed.AGENT_SEARCH_ENABLED === "true",
+    agentSearchHourlyLimit: parsed.AGENT_SEARCH_HOURLY_LIMIT ?? DEFAULT_AGENT_SEARCH_HOURLY_LIMIT,
+    agentSearchAssistantUri,
+    openaiAppsChallengeToken,
     masterKeys: masterKeys.keys,
     masterKeyActive: masterKeys.active,
     feedAllowPrivate,

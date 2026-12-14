@@ -110,6 +110,9 @@ export const siteConnections = pgTable(
     lastResult: text("last_result"),
     lastError: text("last_error"),
     offerCount: integer("offer_count").notNull().default(0),
+    // Busca por agentes (ADR-015, item 5): a última resposta do feed com ofertas trouxe a marca
+    // shareWithAgents? null enquanto nenhuma oferta foi lida desde a última autorização.
+    agentsAuthorized: boolean("agents_authorized"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -224,6 +227,11 @@ export const offers = pgTable(
     type: text("type").$type<PropertyType>().notNull(),
     purpose: text("purpose").$type<Purpose>().notNull(),
     priceCents: bigint("price_cents", { mode: "number" }),
+    // Quartos informados no feed, para o filtro da busca (#86); null quando não informados.
+    bedrooms: integer("bedrooms"),
+    // Marca shareWithAgents da última leitura (ADR-015, item 4); ausente no feed vale false.
+    // Quem decide o que vai a agentes é agentOfferCondition (src/offers/visibility.ts).
+    shareWithAgents: boolean("share_with_agents").notNull().default(false),
     publishedAt: timestamp("published_at", { withTimezone: true }),
     availabilityCheckedAt: timestamp("availability_checked_at", { withTimezone: true }),
     sourceUpdatedAt: timestamp("source_updated_at", { withTimezone: true }),

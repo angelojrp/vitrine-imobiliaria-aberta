@@ -20,6 +20,10 @@ A Vitrine decide quando e em quais municípios exibe ofertas. Enquanto a conexã
 
 O operador da Vitrine pode usar os **dados públicos do anunciante** (nome, endereço do site, CRECI, WhatsApp e e-mail que vêm no feed), o estado da conexão e a quantidade de ofertas por município **em outros sistemas dele**, como relatórios e cadastro de contatos, para administrar a Vitrine e falar com o Aderente. Esse uso não inclui o conteúdo das ofertas nem a entrega dos dados a terceiros para outros fins.
 
+[Opcional: mantenha o parágrafo abaixo só se a vitrine ligar a busca por agentes de IA (`AGENT_SEARCH_ENABLED=true`). Sem ela, apague o parágrafo. Apague esta nota.]
+
+As ofertas que o Aderente liberar no próprio site para agentes de inteligência artificial, com o nome e o CRECI do anunciante, podem ser entregues a agentes de IA, como o ChatGPT, que podem estar fora do Brasil. O Aderente escolhe no site dele quais ofertas libera e pode mudar a escolha a qualquer momento. A mudança vale na Vitrine depois do aviso de mudança ou da leitura seguinte.
+
 ## 2. Declarações do Aderente
 
 O Aderente declara e se responsabiliza, sob as penas da lei, que:

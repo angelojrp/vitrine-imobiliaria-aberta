@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { FeedLimits } from "../src/config.js";
@@ -522,6 +523,119 @@ describe("busca textual desligada", () => {
   });
 });
 
+describe("filtro de mínimo de quartos (#86)", () => {
+  beforeEach(async () => {
+    await open();
+  });
+
+  const spec = (n: number, bedrooms: number | null, extra: Partial<Spec> = {}): Spec => ({
+    n,
+    title: `Imóvel ${n}`,
+    bedrooms,
+    reais: n * 1_000,
+    // mais novas primeiro, sem passar do limite de disponibilidade (30 dias)
+    updatedDaysAgo: 1 + n / 4,
+    ...extra,
+  });
+  const BEDROOMS = [
+    spec(1, 1),
+    spec(2, 2),
+    spec(3, 3, { type: "house" }),
+    spec(4, 7),
+    spec(5, null),
+    spec(6, 0),
+    spec(7, 4, { purpose: "rent" }),
+  ];
+
+  it("traz o mínimo pedido ou mais, sem as ofertas sem a informação", async () => {
+    await approvedSite(BEDROOMS);
+    const response = await get("/busca?quartos_min=2");
+    expect(titles(response.body)).toEqual(["Imóvel 2", "Imóvel 3", "Imóvel 4", "Imóvel 7"]);
+    expect(response.body).toContain('<p class="search-total">4 imóveis encontrados</p>');
+    expect(response.body).toContain('<option value="2" selected>2 ou mais quartos</option>');
+    expect(response.body).toContain("Filtros (1)");
+    // sem o filtro, todas voltam
+    expect(titles((await get("/busca")).body)).toHaveLength(7);
+  });
+
+  it("combina com os outros filtros, com a ordenação e nas páginas por município", async () => {
+    await approvedSite(BEDROOMS);
+    expect(
+      titles((await get("/busca?quartos_min=2&finalidade=venda&ordem=maior-preco")).body),
+    ).toEqual(["Imóvel 4", "Imóvel 3", "Imóvel 2"]);
+    expect(titles((await get("/busca?quartos_min=2&tipo=casas")).body)).toEqual(["Imóvel 3"]);
+    expect(titles((await get("/busca?quartos_min=3&preco_max=4000")).body)).toEqual([
+      "Imóvel 3",
+      "Imóvel 4",
+    ]);
+    expect(titles((await get("/busca?q=imovel&quartos_min=4&ordem=menor-preco")).body)).toEqual([
+      "Imóvel 4",
+      "Imóvel 7",
+    ]);
+    const city = await get("/ba/porto-seguro?quartos_min=4");
+    expect(titles(city.body)).toEqual(["Imóvel 4", "Imóvel 7"]);
+  });
+
+  it("o chip remove só o mínimo de quartos, e um valor fora da lista continua no formulário", async () => {
+    await approvedSite(BEDROOMS);
+    const body = (await get("/busca?finalidade=venda&quartos_min=7")).body;
+    expect(titles(body)).toEqual(["Imóvel 4"]);
+    expect(body).toContain('<option value="7" selected>7 ou mais quartos</option>');
+    expect(decodeEntities(body)).toContain(
+      'href="/busca?finalidade=venda">7 ou mais quartos<span class="chip-remove"',
+    );
+    expect((await get("/busca?quartos_min=1")).body).toContain(">1 quarto ou mais<span");
+  });
+
+  it.each(["0", "-1", "101", "2.5", "dois", "", "2&quartos_min=3"])(
+    "descarta o valor inválido %j, sem erro",
+    async (value) => {
+      await approvedSite(BEDROOMS);
+      const response = await get(`/busca?quartos_min=${value}`);
+      expect(response.statusCode).toBe(200);
+      expect(titles(response.body)).toHaveLength(7);
+      expect(response.body).not.toContain("Filtros ativos");
+    },
+  );
+
+  it("mantém o filtro entre as páginas, sem repetir nem pular", async () => {
+    await approvedSite(Array.from({ length: 40 }, (_, i) => spec(i + 1, i % 4 === 0 ? null : 3)));
+    const first = await get("/busca?quartos_min=3&ordem=menor-preco");
+    const next = relLink(first.body, "next") as string;
+    expect(next).toContain("quartos_min=3");
+    const second = await get(next);
+    const all = [...titles(first.body), ...titles(second.body)];
+    expect([titles(first.body).length, titles(second.body).length]).toEqual([24, 6]);
+    expect(new Set(all).size).toBe(30);
+    expect(relLink(second.body, "next")).toBeNull();
+  });
+
+  it("a migração preenche os quartos das ofertas já gravadas", async () => {
+    await approvedSite([...BEDROOMS, spec(8, 40_000)]);
+    const read = () =>
+      ctx.database.db
+        .select({ offerId: offers.offerId, bedrooms: offers.bedrooms })
+        .from(offers)
+        .orderBy(offers.offerId);
+    const stored = await read();
+    // acima do limite da coluna, vale o limite
+    expect(stored.map((o) => o.bedrooms)).toEqual([1, 2, 3, 7, null, 0, 4, 32_767]);
+    await ctx.database.db.update(offers).set({ bedrooms: null });
+    const migration = readFileSync("drizzle/0018_quartos_da_oferta.sql", "utf8");
+    await ctx.database.db.execute(sql.raw(migration.split("--> statement-breakpoint")[1] ?? ""));
+    expect(await read()).toEqual(stored);
+  });
+
+  it("com o hash igual e a coluna diferente, a leitura corrige os quartos", async () => {
+    const site = await approvedSite(BEDROOMS);
+    // Como ficaria se o worker de uma versão sem a coluna gravasse a oferta depois da migração.
+    await ctx.database.db.update(offers).set({ bedrooms: null });
+    expect(titles((await get("/busca?quartos_min=1")).body)).toEqual([]);
+    await load(site, BEDROOMS);
+    expect(titles((await get("/busca?quartos_min=1")).body)).toHaveLength(5);
+  });
+});
+
 describe("paginação por chave", () => {
   beforeEach(async () => {
     await open();
@@ -963,6 +1077,7 @@ describe("início, total e trilha (API do tema 1.4)", () => {
       purpose: null,
       priceMinCents: null,
       priceMaxCents: null,
+      bedroomsMin: null,
       q: null,
     };
     expect(await countSearchOffers(ctx.database.db, criteria, rule)).toBe(5);
@@ -1035,6 +1150,7 @@ describe("parâmetros e cursor (unidade)", () => {
         finalidade: "venda",
         preco_min: "100",
         preco_max: "200",
+        quartos_min: "100",
         ordem: "menor-preco",
       },
       true,
@@ -1045,6 +1161,7 @@ describe("parâmetros e cursor (unidade)", () => {
       purpose: "sale",
       priceMinCents: 10_000,
       priceMaxCents: 20_000,
+      bedroomsMin: 100,
       q: "casa com piscina",
     });
     expect(parsed.sort).toBe("price_asc");
@@ -1060,13 +1177,15 @@ describe("parâmetros e cursor (unidade)", () => {
 
   it("monta a query na ordem fixa e deixa de fora o que o caminho já fixa", () => {
     const criteria = parseSearchRequest(
-      { q: "casa", municipio: "2925303", tipo: "casas", preco_max: "9" },
+      { q: "casa", municipio: "2925303", tipo: "casas", preco_max: "9", quartos_min: "2" },
       true,
     ).criteria;
     expect(searchQuery(criteria, { sort: "price_asc", cursor: "abc" })).toBe(
-      "q=casa&municipio=2925303&tipo=casas&preco_max=9&ordem=menor-preco&apos=abc",
+      "q=casa&municipio=2925303&tipo=casas&preco_max=9&quartos_min=2&ordem=menor-preco&apos=abc",
     );
-    expect(searchQuery(criteria, { omit: ["city", "type"] })).toBe("q=casa&preco_max=9");
+    expect(searchQuery(criteria, { omit: ["city", "type"] })).toBe(
+      "q=casa&preco_max=9&quartos_min=2",
+    );
   });
 
   it("o cursor vai e volta e recusa o que não bate com a ordenação", () => {

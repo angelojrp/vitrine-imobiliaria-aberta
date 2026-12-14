@@ -18,8 +18,9 @@ import { offerSlug } from "./slug.js";
  * passos:
  *
  * - `storeOffers`, uma transação por resposta do feed: insere e atualiza as ofertas que
- *   mudaram (`payload_hash`), anota em `confirmed_at` **todas** as que vieram válidas e
- *   atualiza o `advertiser`. Numa página, não retira nada: a ausência não quer dizer nada.
+ *   mudaram (`payload_hash` ou a marca para agentes), anota em `confirmed_at` **todas** as que
+ *   vieram válidas e atualiza o `advertiser`. Numa página, não retira nada: a ausência não
+ *   quer dizer nada.
  *   Numa busca por ids (`requestedIds`), retira só as **pedidas** que não voltaram válidas.
  * - `finishPass`, só depois da última página: transforma em marcador as ofertas que a
  *   passada não confirmou e grava o sucesso do site.
@@ -87,6 +88,8 @@ function markerColumns(now: Date) {
     payload: null,
     payloadHash: null,
     priceCents: null,
+    bedrooms: null,
+    shareWithAgents: false,
     searchVector: null,
     searchTerms: null,
     feedVersion: null,
@@ -226,6 +229,8 @@ export async function storeOffers(
         offerId: offers.offerId,
         status: offers.status,
         payloadHash: offers.payloadHash,
+        shareWithAgents: offers.shareWithAgents,
+        bedrooms: offers.bedrooms,
         cityCode: offers.cityCode,
       })
       .from(offers)
@@ -241,7 +246,15 @@ export async function storeOffers(
     let updated = 0;
     for (const offer of checked.valid) {
       const current = byOfferId.get(offer.offerId);
-      if (current?.status === "active" && current.payloadHash === offer.payloadHash) {
+      // A marca e os quartos entram no hash, mas uma versão da vitrine que não conhece as colunas
+      // grava o hash sem gravá-las (o worker antigo durante a atualização): comparar também as
+      // colunas impede que um valor antigo sobreviva à leitura.
+      if (
+        current?.status === "active" &&
+        current.payloadHash === offer.payloadHash &&
+        current.shareWithAgents === offer.shareWithAgents &&
+        current.bedrooms === offer.bedrooms
+      ) {
         unchanged.push(offer.offerId);
         withPhotos.push({ id: current.id, payload: offer.payload });
         if (current.cityCode === null) unresolvedOfferIds.push(offer.offerId);
@@ -269,6 +282,8 @@ export async function storeOffers(
         type: offer.type,
         purpose: offer.purpose,
         priceCents: offer.priceCents,
+        bedrooms: offer.bedrooms,
+        shareWithAgents: offer.shareWithAgents,
         publishedAt: offer.publishedAt,
         availabilityCheckedAt: offer.availabilityCheckedAt,
         sourceUpdatedAt: offer.sourceUpdatedAt,
@@ -307,6 +322,10 @@ export async function storeOffers(
       .set({
         advertiser: input.advertiser,
         offerCount: await countActive(tx, siteId),
+        // Sem ofertas, a resposta não diz se o site autorizou agentes: fica o que se sabia.
+        ...(checked.agentsAuthorized !== null
+          ? { agentsAuthorized: checked.agentsAuthorized }
+          : {}),
         updatedAt: now,
       })
       .where(eq(siteConnections.id, siteId));

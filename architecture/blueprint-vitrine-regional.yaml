@@ -29,14 +29,16 @@ variables:
   database: "PostgreSQL >= 17 (Compose oficial: 18, versão fixada)"
   orm: "drizzle-orm com o driver postgres (postgres.js)"
   moduleSystem: "ESM (NodeNext)"
-  feedContract: "feed v2 da Imobiliária Aberta (v0.11.0 ou superior, feed 2.1; o 2.0 ainda é lido), GET /api/marketplace/v2/offers e /lookup — ADR-009 e ADR-011"
-  feedContractRef: "https://github.com/angelojrp/imobiliaria-aberta/blob/v0.11.0/docs/api/marketplace-feed-v2.openapi.json"
+  feedContract: "feed v2 da Imobiliária Aberta (v0.11.0 ou superior, feed 2.1; o 2.0 ainda é lido, e o 2.2, da v0.12.0, traz a marca para agentes), GET /api/marketplace/v2/offers e /lookup — ADR-009 e ADR-011"
+  feedContractRef: "https://github.com/angelojrp/imobiliaria-aberta/blob/v0.12.0/docs/api/marketplace-feed-v2.openapi.json"
   themeApiVersion: "1.0 (ADR-006)"
   services: [web, worker, migrate, db, "caddy (perfil proxy, opcional)"]
   roles: [admin, operator]
   authModes: "local (padrão) | oidc (ADR-007)"
+  agentSearchContract: "contrato da busca para agentes de IA 1.0 da Imobiliária Aberta (v0.12.0), opcional: capacidade agents.search, marca shareWithAgents do feed 2.2 e ferramenta MCP search_offers — ADR-015"
+  agentSearchContractRef: "https://github.com/angelojrp/imobiliaria-aberta/blob/v0.12.0/docs/api/marketplace/agent-search/README.md"
   connectionProtocol: "protocolo de marketplace v1 da Imobiliária Aberta (OAuth 2.0, cliente público) — ADR-008"
-  connectionProtocolRef: "https://github.com/angelojrp/imobiliaria-aberta/blob/v0.11.0/docs/api/marketplace/README.md"
+  connectionProtocolRef: "https://github.com/angelojrp/imobiliaria-aberta/blob/v0.12.0/docs/api/marketplace/README.md"
   language:
     docs: "português do Brasil"
     identifiers: "inglês (código, banco, contratos, campos dos modelos de visão)"
@@ -57,6 +59,8 @@ decisions:
   - ../docs/adr/adr-012-termo-de-adesao-no-painel.md
   - ../docs/adr/adr-013-publicacao-por-municipio.md
   - ../docs/adr/adr-014-api-de-leitura.md
+  - ../docs/adr/adr-015-busca-por-agentes-de-ia.md
+  - ../docs/adr/adr-016-cards-das-ofertas-na-conversa.md
 
 # ─────────────────────────────────────────────────────────────────────────────
 # DOCUMENTOS DE ESCOPO (fonte da verdade normativa)
@@ -71,8 +75,8 @@ documents:
       chaves, leitura segura do feed, worker e fila, conexão e moderação dos
       sites (protocolo de marketplace v1), autenticação,
       papéis e auditoria, municípios, visibilidade e retenção, busca, página
-      da oferta, SEO, renderização e modelos de visão, segurança HTTP, logs,
-      CLI e testes.
+      da oferta, SEO, busca por agentes de IA (MCP), renderização e modelos de
+      visão, segurança HTTP, logs, CLI e testes.
 
   infra:
     file: blueprint/blueprint-infra.yaml
@@ -112,6 +116,7 @@ components:
   city_publication:  { issue: 131, scopes: [backend], sections: [city_publication, visibility, authorization, audit], note: "ADR-013, épico #28" }
   city_publication_panel: { issue: 132, scopes: [backend], sections: [city_publication, authorization, audit], note: "tela do painel, contagens e limite" }
   read_api:          { issue: 128, scopes: [backend], sections: [read_api, authorization, audit], note: "ADR-014, épico #28; contrato em docs/api/" }
+  agent_search:      { issue: 88, scopes: [backend, infra, tema], sections: [agent_search, agent_visibility, connections], note: "ADR-015, épico #84; a #133 trouxe a variável, a capacidade, a marca, a situação por site e a regra de visibilidade; a #134, os avisos ao corretor, o painel e os modelos; a #88, o servidor MCP e a ferramenta" }
   search:            { issue: 6,  scopes: [backend, tema], sections: [visibility, search] }
   offer_page:        { issue: 7,  scopes: [backend, tema], sections: [offer_page, visibility] }
   seo:               { issue: 8,  scopes: [backend, tema], sections: [seo] }

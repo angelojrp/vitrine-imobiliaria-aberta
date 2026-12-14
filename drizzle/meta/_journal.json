@@ -127,6 +127,20 @@
       "when": 1797195322727,
       "tag": "0017_chaves_da_api",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797260081183,
+      "tag": "0018_quartos_da_oferta",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797260082494,
+      "tag": "0019_marca_para_agentes",
+      "breakpoints": true
     }
   ]
 }

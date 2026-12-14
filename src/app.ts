@@ -4,7 +4,13 @@ import type { DestinationStream } from "pino";
 import { OidcClient } from "./auth/oidc-client.js";
 import { loadSession } from "./auth/sessions.js";
 import { registerPanelGuard } from "./authz/guard.js";
-import type { Config, ConnectionApproval, MarketplaceConfig, OidcConfig } from "./config.js";
+import {
+  type Config,
+  type ConnectionApproval,
+  DEFAULT_AGENT_SEARCH_HOURLY_LIMIT,
+  type MarketplaceConfig,
+  type OidcConfig,
+} from "./config.js";
 import {
   CONNECT_PATH,
   clientIdFor,
@@ -24,9 +30,11 @@ import { API_PREFIX, apiRoutes } from "./routes/api/index.js";
 import { panelCookieNames } from "./routes/panel/context.js";
 import { panelRoutes } from "./routes/panel/index.js";
 import { OIDC_CALLBACK_PATH } from "./routes/panel/oidc.js";
+import { agentRoutes } from "./routes/public/agents.js";
 import { connectionNoticeRoutes } from "./routes/public/connection-notices.js";
 import { connectionStatusRoutes } from "./routes/public/connection-status.js";
 import { connectionRoutes } from "./routes/public/connections.js";
+import { domainChallengeRoutes } from "./routes/public/domain-challenge.js";
 import { healthRoutes } from "./routes/public/health.js";
 import { homeRoutes } from "./routes/public/home.js";
 import { legalRoutes } from "./routes/public/legal.js";
@@ -94,7 +102,19 @@ export interface PanelDependencies {
 
 export interface AppDependencies {
   config: Pick<Config, "logLevel" | "themeDir" | "searchTextEnabled" | "publicUrlIsHttps"> &
-    Partial<Pick<Config, "trustProxy" | "publicUrl" | "robotsDisallowAll" | "feedAllowPrivate">>;
+    Partial<
+      Pick<
+        Config,
+        | "trustProxy"
+        | "publicUrl"
+        | "robotsDisallowAll"
+        | "feedAllowPrivate"
+        | "agentSearchEnabled"
+        | "agentSearchHourlyLimit"
+        | "agentSearchAssistantUri"
+        | "openaiAppsChallengeToken"
+      >
+    >;
   /** Confere se o banco responde (usado pelo /healthz). */
   checkDatabase: () => Promise<boolean>;
   /** Tema já carregado (testes); por padrão, lido de config.themeDir. */
@@ -188,6 +208,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
           adhesionTermsVersion: published.version,
         }
       : theme.identity.legal;
+  const agentSearchEnabled = deps.config.agentSearchEnabled ?? false;
   const availability = (published: PublishedTerms | null) =>
     connections
       ? resolveMarketplace({
@@ -196,6 +217,8 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
           siteName: theme.identity.name,
           logoUrl: presentation.site.logoUrl,
           legal: legal(published),
+          agentSearch: agentSearchEnabled,
+          assistantUri: deps.config.agentSearchAssistantUri ?? null,
         })
       : null;
   const atStart = availability(terms.latest);
@@ -204,7 +227,21 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
       { missing: atStart.missing },
       "conexão de sites indisponível: publique o termo de adesão no painel e configure no theme.json o que falta",
     );
+    if (agentSearchEnabled) {
+      app.log.warn(
+        { missing: atStart.missing },
+        "AGENT_SEARCH_ENABLED=true ainda sem efeito: a busca por agentes de IA depende da conexão de sites",
+      );
+    }
   }
+  if (deps.config.agentSearchAssistantUri && !agentSearchEnabled) {
+    app.log.warn(
+      "AGENT_SEARCH_ASSISTANT_URI sem efeito: o endereço do assistente só é declarado com AGENT_SEARCH_ENABLED=true",
+    );
+  }
+  // Sem a conexão de sites disponível, ligar a busca por agentes não tem efeito (ADR-015, item 1).
+  // Conferida a cada uso: publicar o termo no painel abre a conexão e a busca sem reiniciar.
+  const agentSearch = () => agentSearchEnabled && availability(terms.latest)?.available === true;
   // Base das canônicas, do Open Graph e do sitemap (ADR-004).
   const publicUrl =
     deps.config.publicUrl ?? connections?.publicUrl ?? deps.panel?.publicUrl ?? null;
@@ -322,6 +359,9 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
   });
   if (deps.photos) await app.register(photoRoutes, { storage: deps.photos });
   await app.register(legalRoutes, { engine, pageContext, pages: theme.legalPages, terms });
+  if (deps.config.openaiAppsChallengeToken) {
+    await app.register(domainChallengeRoutes, { token: deps.config.openaiAppsChallengeToken });
+  }
   if (connections) {
     await app.register(connectionRoutes, {
       engine,
@@ -367,11 +407,22 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     });
     await app.register(offerRoutes, { db: connections.db, engine, pageContext, visibility });
     // O status e o aviso respondem mesmo sem a conexão de novos sites disponível.
-    await app.register(connectionStatusRoutes, { db: connections.db });
+    await app.register(connectionStatusRoutes, { db: connections.db, agentSearch });
     await app.register(connectionNoticeRoutes, {
       db: connections.db,
       ...(clock ? { now: clock } : {}),
     });
+    if (agentSearchEnabled) {
+      await app.register(agentRoutes, {
+        db: connections.db,
+        visibility,
+        available: agentSearch,
+        publicUrl: connections.publicUrl,
+        serverName: connections.marketplace.name ?? theme.identity.name,
+        hourlyLimit: deps.config.agentSearchHourlyLimit ?? DEFAULT_AGENT_SEARCH_HOURLY_LIMIT,
+        ...(clock ? { now: clock } : {}),
+      });
+    }
     await app.register(apiRoutes, {
       prefix: API_PREFIX,
       db: connections.db,
@@ -436,6 +487,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
       siteStaleAfterMs: panel.siteStaleAfterMs ?? DEFAULT_SITE_STALE_AFTER_MS,
       availabilityMaxAgeMs: panel.availabilityMaxAgeMs ?? DEFAULT_AVAILABILITY_MAX_AGE_MS,
       photos: panel.photos ?? null,
+      agentSearch,
       revocation: panel.safeFetch
         ? {
             db: panel.db,

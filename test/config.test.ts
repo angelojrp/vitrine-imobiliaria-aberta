@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { ConfigError, loadConfig } from "../src/config.js";
+import { AGENT_OFFER_MAX_AGE_MS } from "../src/offers/visibility.js";
 
 const masterKey = randomBytes(32);
 const base = {
@@ -42,6 +43,10 @@ describe("loadConfig", () => {
       themeDir: null,
       searchTextEnabled: true,
       robotsDisallowAll: false,
+      agentSearchEnabled: false,
+      agentSearchHourlyLimit: 1200,
+      agentSearchAssistantUri: null,
+      openaiAppsChallengeToken: null,
       masterKeys: [{ id: "k1", key: masterKey }],
       masterKeyActive: "k1",
       feedAllowPrivate: false,
@@ -101,6 +106,67 @@ describe("loadConfig", () => {
     expect(problemsOf({ ...base, FEED_READ_INTERVAL: "6h", SITE_STALE_AFTER: "11h" })).toContain(
       "SITE_STALE_AFTER: use pelo menos o dobro de FEED_READ_INTERVAL",
     );
+  });
+
+  it("AGENT_SEARCH_ENABLED aceita true ou false, com a busca por agentes desligada por padrão", () => {
+    expect(loadConfig(base).agentSearchEnabled).toBe(false);
+    expect(loadConfig({ ...base, AGENT_SEARCH_ENABLED: "" }).agentSearchEnabled).toBe(false);
+    expect(loadConfig({ ...base, AGENT_SEARCH_ENABLED: "false" }).agentSearchEnabled).toBe(false);
+    expect(loadConfig({ ...base, AGENT_SEARCH_ENABLED: "true" }).agentSearchEnabled).toBe(true);
+    expect(problemsOf({ ...base, AGENT_SEARCH_ENABLED: "sim" })).toEqual([
+      "AGENT_SEARCH_ENABLED: valor inválido",
+    ]);
+  });
+
+  it("AGENT_SEARCH_HOURLY_LIMIT aceita de 60 a 100000, com padrão de 1200", () => {
+    expect(loadConfig(base).agentSearchHourlyLimit).toBe(1200);
+    expect(loadConfig({ ...base, AGENT_SEARCH_HOURLY_LIMIT: "60" }).agentSearchHourlyLimit).toBe(
+      60,
+    );
+    for (const value of ["59", "100001", "10.5", "mil"]) {
+      expect(problemsOf({ ...base, AGENT_SEARCH_HOURLY_LIMIT: value })).toEqual([
+        "AGENT_SEARCH_HOURLY_LIMIT: valor inválido",
+      ]);
+    }
+  });
+
+  it("com a busca por agentes ligada, FEED_READ_INTERVAL continua abaixo das 24 horas do contrato", () => {
+    const agents = { ...base, AGENT_SEARCH_ENABLED: "true" };
+    for (const value of ["24h", "25h", "2d"]) {
+      expect(problemsOf({ ...agents, FEED_READ_INTERVAL: value })).toContain(
+        "FEED_READ_INTERVAL: use de 1m a 6h (ex.: 4h)",
+      );
+    }
+    const { readIntervalMs } = loadConfig({ ...agents, FEED_READ_INTERVAL: "6h" }).queue;
+    expect(readIntervalMs).toBeLessThan(AGENT_OFFER_MAX_AGE_MS);
+  });
+
+  it("AGENT_SEARCH_ASSISTANT_URI é opcional e só aceita https, sem credenciais", () => {
+    expect(loadConfig(base).agentSearchAssistantUri).toBeNull();
+    const uri = "https://assistente.example.com/vitrine?p=1";
+    expect(loadConfig({ ...base, AGENT_SEARCH_ASSISTANT_URI: uri }).agentSearchAssistantUri).toBe(
+      uri,
+    );
+    for (const value of [
+      "http://assistente.example.com",
+      "https://usuario:senha@assistente.example.com",
+      "https://assistente.example.com/com espaco",
+      "assistente.example.com",
+      `https://assistente.example.com/${"a".repeat(2000)}`,
+    ]) {
+      expect(problemsOf({ ...base, AGENT_SEARCH_ASSISTANT_URI: value })).toEqual([
+        "AGENT_SEARCH_ASSISTANT_URI: use um endereço https://, sem usuário nem senha",
+      ]);
+    }
+  });
+
+  it("OPENAI_APPS_CHALLENGE_TOKEN é opcional e não aceita espaço no meio", () => {
+    expect(loadConfig(base).openaiAppsChallengeToken).toBeNull();
+    const env = { ...base, OPENAI_APPS_CHALLENGE_TOKEN: "  desafio-ficticio_123 " };
+    expect(loadConfig(env).openaiAppsChallengeToken).toBe("desafio-ficticio_123");
+    expect(problemsOf({ ...base, OPENAI_APPS_CHALLENGE_TOKEN: "dois textos" })).toEqual([
+      "OPENAI_APPS_CHALLENGE_TOKEN: cole só o texto do desafio, sem espaços",
+    ]);
   });
 
   it("AUTH_MODE aceita local e oidc, com local como padrão", () => {

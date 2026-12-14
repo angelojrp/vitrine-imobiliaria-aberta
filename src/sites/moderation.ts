@@ -249,6 +249,8 @@ export interface SiteSummary {
   lastSuccessAt: Date | null;
   lastError: string | null;
   consecutiveFailures: number;
+  /** O site autorizou agentes? null enquanto não se sabe (ADR-015, item 5). */
+  agentsAuthorized: boolean | null;
 }
 
 const summaryColumns = {
@@ -262,6 +264,7 @@ const summaryColumns = {
   lastSuccessAt: siteConnections.lastSuccessAt,
   lastError: siteConnections.lastError,
   consecutiveFailures: siteConnections.consecutiveFailures,
+  agentsAuthorized: siteConnections.agentsAuthorized,
 };
 
 /** Conexões de um estado (ou todas), as mais antigas no estado primeiro. */

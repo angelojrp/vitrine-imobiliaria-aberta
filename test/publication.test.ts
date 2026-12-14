@@ -23,6 +23,7 @@ import { OfferCache } from "../src/offers/cache.js";
 import { countVisibleOffers } from "../src/offers/visibility.js";
 import { changeStatus } from "../src/sites/moderation.js";
 import {
+  AGENT_AUTHORIZATION_HINT,
   approvedMessage,
   DEFAULT_STATUS_MESSAGES,
   MAX_STATUS_MESSAGE,
@@ -496,6 +497,7 @@ describe("aviso ao corretor no status da conexão", () => {
 
   it("o texto cabe no limite do protocolo com qualquer quantidade", () => {
     const longest = approvedMessage({ closedCity: 9_999_999, unknownCity: 9_999_999 });
-    expect(longest.length).toBeLessThanOrEqual(MAX_STATUS_MESSAGE);
+    // A orientação da busca por agentes (ADR-015) entra depois dele.
+    expect(`${longest} ${AGENT_AUTHORIZATION_HINT}`.length).toBeLessThanOrEqual(MAX_STATUS_MESSAGE);
   });
 });

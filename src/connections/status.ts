@@ -4,6 +4,7 @@ import type { Db } from "../db/client.js";
 import { type ConnectionStatus, offers, siteConnections } from "../db/schema.js";
 import { cityPublishedCondition } from "../offers/visibility.js";
 import {
+  AGENT_AUTHORIZATION_HINT,
   approvedMessage,
   DEFAULT_STATUS_MESSAGES,
   type UnpublishedOffers,
@@ -21,7 +22,7 @@ export interface ConnectionStatusDocument {
   updated_at: string;
   /**
    * Mensagem do operador, ou o texto padrão do estado, que explica as ofertas escondidas pelo
-   * município (ADR-013); texto simples, até 500.
+   * município (ADR-013) e orienta sobre a busca por agentes (ADR-015); texto simples, até 500.
    */
   message: string;
 }
@@ -61,11 +62,14 @@ export async function connectionByToken(db: Db, token: string) {
       statusChangedAt: siteConnections.statusChangedAt,
       statusMessage: siteConnections.statusMessage,
       keyVersion: siteConnections.keyVersion,
+      agentsAuthorized: siteConnections.agentsAuthorized,
     })
     .from(siteConnections)
     .where(eq(siteConnections.connectionTokenHash, hash));
   return row && constantTimeEqual(row.tokenHash, hash) ? row : null;
 }
+
+type TokenConnection = NonNullable<Awaited<ReturnType<typeof connectionByToken>>>;
 
 /**
  * Ofertas ativas do site que a publicação por município esconde (ADR-013). Usado pelo status
@@ -89,24 +93,35 @@ export async function countUnpublished(
 
 /**
  * O texto padrão do estado. Com a conexão aprovada, diz também quantas ofertas não aparecem
- * por causa do município. A mensagem do operador, quando existe, vale inteira no lugar dele.
+ * por causa do município. Com a busca por agentes ligada, quem está ou pode vir a estar na
+ * vitrine (aprovada ou em análise) e não autorizou agentes recebe o que fazer. Só `false`
+ * conta: `null` é "ainda não se sabe", como logo depois de autorizar de novo (ADR-015, item 5).
+ * A mensagem do operador, quando existe, vale inteira no lugar dele.
  */
-async function defaultMessage(db: Db, siteId: string, status: ConnectionStatus): Promise<string> {
-  if (status !== "approved") return DEFAULT_STATUS_MESSAGES[status];
-  return approvedMessage(await countUnpublished(db, siteId));
+async function defaultMessage(db: Db, row: TokenConnection, agentSearch: boolean): Promise<string> {
+  const message =
+    row.status === "approved"
+      ? approvedMessage(await countUnpublished(db, row.id))
+      : DEFAULT_STATUS_MESSAGES[row.status];
+  const needsAuthorization =
+    agentSearch &&
+    row.agentsAuthorized === false &&
+    (row.status === "approved" || row.status === "pending");
+  return needsAuthorization ? `${message} ${AGENT_AUTHORIZATION_HINT}` : message;
 }
 
 /** O status da conexão dona do token; null para um token desconhecido. */
 export async function connectionStatusFor(
   db: Db,
   token: string,
+  options: { agentSearch?: boolean } = {},
 ): Promise<ConnectionStatusDocument | null> {
   const row = await connectionByToken(db, token);
   if (!row) return null;
   return {
     status: row.status,
     updated_at: row.statusChangedAt.toISOString(),
-    message: row.statusMessage ?? (await defaultMessage(db, row.id, row.status)),
+    message: row.statusMessage ?? (await defaultMessage(db, row, options.agentSearch ?? false)),
   };
 }
 
@@ -138,6 +153,15 @@ export class TokenRateLimiter {
     current.count++;
     this.windows.set(key, current);
     return current.count <= this.max;
+  }
+
+  /** Segundos até a janela desta chave virar, para o Retry-After; nunca menos de 1. */
+  retryAfterSeconds(key: string, now = Date.now()): number {
+    const start = this.windows.get(key)?.start ?? now;
+    return Math.min(
+      Math.ceil(this.windowMs / 1000),
+      Math.max(1, Math.ceil((start + this.windowMs - now) / 1000)),
+    );
   }
 
   private evict(now: number): void {

@@ -12,6 +12,7 @@ decisions:
   - ../../docs/adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md
   - ../../docs/adr/adr-010-sites-locais-por-http.md
   - ../../docs/adr/adr-011-copia-local-das-fotos.md
+  - ../../docs/adr/adr-015-busca-por-agentes-de-ia.md
 
 description: >
   Escopo infra: requisitos de hospedagem, imagem OCI, Docker Compose de
@@ -66,8 +67,8 @@ root_layout:
     - "docs/desenvolvimento.md — guia de desenvolvimento local"
     - "docs/avaliacao.md — roteiro de avaliação com a imagem de demonstração publicada"
     - "scripts/carga/ — (planned: #11) gerador de feeds e scripts do teste de volume; ferramentas de carga só aqui"
-    - "docs/operacao/ — fotos.md (#81: disco, limpeza e backup das fotos); o guia de instalação e operação é planned (#11)"
-    - "docs/modelos/ — (planned: #10) modelos de política e termos"
+    - "docs/operacao/ — fotos.md (#81: disco, limpeza e backup das fotos) e publicar-plugin.md (#92); o guia de instalação e operação é planned (#11)"
+    - "docs/modelos/ — (planned: #10) modelos de política e termos; plugin/ (#92), o pacote de publicação do plugin"
 
 # ─────────────────────────────────────────────────────────────────────────────
 # IMAGEM E SERVIÇOS
@@ -97,6 +98,7 @@ demo_image:
     - "demo/sites.ts — as três imobiliárias, os municípios fictícios e os imóveis de cada uma"
     - "demo/build.ts — uma cópia da Imobiliária Aberta por imobiliária, com os ajustes conferidos no código compilado"
     - "demo/connect.ts — conexão com chaves novas, primeira leitura e cópia das fotos, na montagem e a cada início"
+    - "demo/municipalities.sql — municípios fictícios, gravados só no banco da demonstração e no do piloto da busca por agentes"
     - "demo/local-only.ts — recusa de pedidos com Host que não seja local, em todos os serviços e antes de qualquer atalho"
     - "demo/operator.ts — entrada do painel do operador sem senha"
     - "demo/prepare.sh, demo/start.sh, demo/common.sh — preparação dos bancos na montagem e processos do contêiner"
@@ -209,6 +211,11 @@ operations:
     - "A vitrine precisa de PUBLIC_URL em https público: a instalação do corretor busca o documento do cliente em PUBLIC_URL/oauth/client.json, e o corretor chega por PUBLIC_URL/conectar (ADR-008)."
     - "CONNECTION_APPROVAL=manual (padrão): o operador aprova cada site no painel; auto só para quem aceita publicar sem moderação. Atrás de um proxy, TRUST_PROXY precisa estar certo, senão o limite por IP de /conectar atinge todos os visitantes."
     - "A vitrine pede a Imobiliária Aberta v0.11.0 ou superior (ADR-011). A v0.10.0 ainda conecta, mas as ofertas dela aparecem sem foto; /conectar recusa as anteriores (ADR-009)."
+  agent_search: # ADR-015; a #133 trouxe AGENT_SEARCH_ENABLED e a capacidade; a #134, os avisos e o painel; a #88, o servidor em /mcp; a #92, o guia de publicação do plugin
+    - "AGENT_SEARCH_ENABLED=false (padrão). Antes de ligar, o operador atualiza a política de privacidade e publica uma versão nova do termo de adesão, no painel ou no tema. Depois de ligar, cada corretor já conectado precisa autorizar de novo, num site com a Imobiliária Aberta v0.12.0 ou superior."
+    - "POST /mcp é público, sem chave. Os limites ficam na aplicação: 120 pedidos por minuto por IP, que dependem de TRUST_PROXY atrás de um proxy, e AGENT_SEARCH_HOURLY_LIMIT buscas por hora no total (padrão 1200). Restringir /mcp às faixas de IP publicadas pelo serviço do assistente é opcional e fica no proxy."
+    - "Piloto: instalação separada, só com dados fictícios, com a busca ligada só durante os testes."
+    - "Publicação do plugin (opcional, docs/operacao/publicar-plugin.md): vitrine no domínio definitivo; OPENAI_APPS_CHALLENGE_TOKEN para verificar o domínio, sem o proxy bloquear /.well-known; AGENT_SEARCH_ASSISTANT_URI só depois de publicado."
   auth_mode:
     - "AUTH_MODE=local (padrão) ou oidc, escolhido na instalação; roteiros para Keycloak e Google e para a troca de modo numa vitrine em uso no guia (#11)."
 

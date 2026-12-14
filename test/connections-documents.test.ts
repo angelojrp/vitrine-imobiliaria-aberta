@@ -71,6 +71,60 @@ describe("documento de metadados do cliente (/oauth/client.json)", () => {
     expect(body.imobiliaria_aberta.region).toEqual({ states: ["BA"], cities: [2927408] });
   });
 
+  it("com a busca por agentes ligada, declara agents.search e segue o esquema; desligada, não muda", async () => {
+    const { body: off, response } = await getJson("/oauth/client.json", {
+      databaseUrl,
+      agentSearch: false,
+    });
+    const { body: absent, response: plain } = await getJson("/oauth/client.json", { databaseUrl });
+    expect(response.body).toBe(plain.body);
+    expect(off).toEqual(absent);
+
+    const { body: on } = await getJson("/oauth/client.json", { databaseUrl, agentSearch: true });
+    expect(schemaErrors("client-metadata-v1", on)).toEqual([]);
+    expect(on).toEqual({
+      ...off,
+      imobiliaria_aberta: {
+        ...off.imobiliaria_aberta,
+        capabilities: ["feed.read", "feed.notify", "agents.search"],
+      },
+    });
+  });
+
+  it("assistant_uri só é declarado quando o operador o informa e a busca está ligada", () => {
+    const assistantUri = "https://assistente.example.com/vitrine";
+    const documentFor = (sources: Partial<MarketplaceSources>) => {
+      const availability = resolveMarketplace({
+        publicUrl: PUBLIC_URL,
+        marketplace: { name: null, regionStates: [], regionCities: [] },
+        siteName: "Vitrine",
+        logoUrl: null,
+        legal: themeWithLegal().identity.legal,
+        ...sources,
+      });
+      if (!availability.available) throw new Error("deveria estar disponível");
+      const document = buildClientMetadata(availability.marketplace);
+      expect(schemaErrors("client-metadata-v1", document)).toEqual([]);
+      return document.imobiliaria_aberta as Record<string, unknown>;
+    };
+    expect(documentFor({ agentSearch: true, assistantUri }).assistant_uri).toBe(assistantUri);
+    expect(documentFor({ agentSearch: true })).not.toHaveProperty("assistant_uri");
+    expect(documentFor({ agentSearch: false, assistantUri })).not.toHaveProperty("assistant_uri");
+  });
+
+  it("busca por agentes ligada sem a conexão de sites: sem documento, com aviso do que falta", async () => {
+    const theme = themeWithLegal({ privacyUrl: null });
+    for (const agentSearch of [true, false]) {
+      const ctx = await connectionApp({ databaseUrl, theme, agentSearch });
+      const response = await ctx.app.inject({ method: "GET", url: "/oauth/client.json" });
+      const warnings = ctx.logs.filter((line) => line.includes("AGENT_SEARCH_ENABLED=true"));
+      await ctx.close();
+      expect(response.statusCode).toBe(404);
+      expect(warnings).toHaveLength(agentSearch ? 1 : 0);
+      if (agentSearch) expect(warnings[0]).toContain("legal.privacyUrl");
+    }
+  });
+
   it("só com UFs, a região traz só states", () => {
     const sources: MarketplaceSources = {
       publicUrl: PUBLIC_URL,

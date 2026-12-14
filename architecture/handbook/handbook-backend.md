@@ -46,7 +46,7 @@ A mesma imagem roda três processos ([ADR-001](../../docs/adr/adr-001-hospedagem
 
 ## 4. Conexão e leitura do feed *(#5, #75, #94)*
 
-A vitrine lê **só o feed v2** ([ADR-009](../../docs/adr/adr-009-leitura-pelo-feed-v2.md)) e pede a Imobiliária Aberta v0.11.0 ou superior, com o feed 2.1 ([ADR-011](../../docs/adr/adr-011-copia-local-das-fotos.md)). O 2.0 continua sendo lido. A leitura completa de um site é uma **passada**: todas as páginas, até `nextCursor` nulo.
+A vitrine lê **só o feed v2** ([ADR-009](../../docs/adr/adr-009-leitura-pelo-feed-v2.md)) e pede a Imobiliária Aberta v0.11.0 ou superior, com o feed 2.1 ([ADR-011](../../docs/adr/adr-011-copia-local-das-fotos.md)). O 2.0 continua sendo lido, e o 2.2 traz a [marca para agentes](#marca-para-agentes-133). A leitura completa de um site é uma **passada**: todas as páginas, até `nextCursor` nulo.
 
 ### Fluxo de uma passada
 
@@ -54,7 +54,7 @@ A vitrine lê **só o feed v2** ([ADR-009](../../docs/adr/adr-009-leitura-pelo-f
 2. `serveClaimed` faz a passada, se ela venceu, ou atende os [avisos pendentes](#avisos-de-mudança-e-busca-por-ids-94-95). A passada anota o **início** (`passStart`) e os avisos já pendentes, que ela cobre ao terminar. As leituras correm fora do ciclo: uma leitura lenta não atrasa o batimento. Quando uma termina, o pool reivindica a próxima.
 3. Para cada página: espera 1,2 s desde o início do pedido anterior, **renova a concessão** (`renewLease`) e pede `limit=200` com o cursor da página anterior ao `feed_endpoint` guardado, pelo **cliente seguro** (`src/net/`). Tudo isso fica em `SiteSession.get`.
 4. Valida a página e cada oferta pelo contrato, **mantendo campos desconhecidos**. Valor que o banco não grava não pode derrubar a página inteira: `cityCode` fora da faixa do IBGE é ignorado, o ano `0000` recusa a oferta, datas no futuro valem o momento da leitura nas colunas e a busca textual usa só os primeiros 100 mil caracteres da descrição e dos campos.
-5. Grava a página numa transação (`storeOffers`): as ofertas que mudaram (`payload_hash`), `confirmed_at` em **todas** as válidas e o `advertiser`.
+5. Grava a página numa transação (`storeOffers`): as ofertas que mudaram (`payload_hash`, a marca para agentes ou os quartos), `confirmed_at` em **todas** as válidas e o `advertiser`.
 6. **Só depois da última página** (`finishPass`), numa transação: transforma em marcador as ofertas que a passada não confirmou, grava o sucesso do site, o próximo `next_read_at` e o histórico `site_reads`.
 
 **Por que por marcação:** numa página, uma oferta que falta não quer dizer nada. A retirada compara `confirmed_at` com o início, e por isso vale igual para as ofertas das páginas e para as que uma busca por ids trouxer no meio da passada.
@@ -106,7 +106,7 @@ A reivindicação (`claimSite` para o CLI, `claimDueSites` para a fila) é separ
 | `src/feed/tally.ts` | `PassTally`: contagens, avisos e resumo da leitura, somados a cada resposta |
 | `src/offers/store.ts` | `passStart` (início da passada), `storeOffers` (transação por resposta do feed; com `requestedIds`, a da busca por ids), `storeAdvertiser`, `finishPass` (retirada e sucesso) e `retireAllSiteOffers` (recusa e encerramento) |
 | `src/offers/slug.ts` | Slug `<titulo-normalizado>-<id-curto>` e id curto (12 dígitos hexadecimais do id interno) |
-| `src/offers/visibility.ts` | `visibleOfferCondition` e `visibleOffers`: a regra de visibilidade das consultas públicas |
+| `src/offers/visibility.ts` | `visibleOfferCondition` e `visibleOffers`: a regra de visibilidade das consultas públicas; `agentOfferCondition`: a das ofertas que podem ir a agentes de IA (#133) |
 | `src/places/resolve.ts` | `CityResolver`: resolução do município pela tabela do IBGE, com cache por leitura |
 
 **Validação ([ADR-001](../../docs/adr/adr-001-hospedagem-e-stack.md), item 3):**
@@ -125,6 +125,20 @@ A reivindicação (`claimSite` para o CLI, `claimDueSites` para a fila) é separ
 
 **Faça:** chame `readSite` ou `claimDueSites` + `readClaimed` (com a reivindicação) em vez de ler o feed por conta própria; use `retireAllSiteOffers` dentro da transação que fecha a conexão; acrescente condições de visibilidade em `visibleOfferCondition`.
 **Não faça:** gravar oferta fora de `storeOffers`; retirar por ausência fora de `finishPass` ou de uma busca por ids (`requestedIds`); mudar o `id` de uma oferta existente; guardar a oferta recusada; registrar o payload, a chave ou o corpo da resposta no log.
+
+### Marca para agentes *(#133)*
+
+O feed 2.2 traz `shareWithAgents` em cada oferta, só para a conexão que o corretor autorizou depois de a vitrine declarar `agents.search` ([ADR-015](../../docs/adr/adr-015-busca-por-agentes-de-ia.md), itens 4 e 5). `storeOffers` grava duas coisas em toda resposta, da passada ou da busca por ids, com a busca por agentes ligada ou não:
+
+| Coluna | Valor |
+| --- | --- |
+| `offers.share_with_agents` | `true` só quando o campo é o booleano `true`. Ausente, `null` ou outro tipo vale `false`, sem recusar a oferta |
+| `site_connections.agents_authorized` | O site autorizou agentes? `true` se alguma oferta da resposta trouxe o campo, com qualquer dos dois valores; `false` se nenhuma trouxe; `null` (não se sabe) até a primeira oferta depois da última autorização. Resposta sem ofertas não muda o valor |
+
+Mudar a escolha no site do corretor gera `offers.changed`, e a busca por ids traz a marca nova. O `updatedAt` da oferta **não** muda.
+
+**Faça:** teste com a oferta que sai dos agentes e continua na página (`test/agent-offers.test.ts`).
+**Não faça:** deduzir a marca de uma leitura anterior ou do `updatedAt`; usar `agents_authorized` no lugar da marca para decidir se uma oferta vai a um agente; tratar `agents_authorized` nulo como `false`.
 
 ### Avisos de mudança e busca por ids *(#94, #95)*
 
@@ -226,7 +240,7 @@ Para acompanhar, veja **Fotos** no detalhe do site no painel: as contagens, as o
 
 ### Conexão dos sites *(#33; status e moderação: #34)*
 
-Os sites se conectam pelo **protocolo de marketplace v1** da Imobiliária Aberta ([ADR-008](../../docs/adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md)), na versão v0.11.0 ou superior ([ADR-011](../../docs/adr/adr-011-copia-local-das-fotos.md); a v0.10.0 ainda conecta, sem as fotos). A vitrine é cliente OAuth público; o operador **não cadastra** sites nem cola chaves.
+Os sites se conectam pelo **protocolo de marketplace v1** da Imobiliária Aberta ([ADR-008](../../docs/adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md)), na versão v0.11.0 ou superior ([ADR-011](../../docs/adr/adr-011-copia-local-das-fotos.md); a v0.10.0 ainda conecta, sem as fotos). A busca por agentes de IA pede a v0.12.0 no site ([ADR-015](../../docs/adr/adr-015-busca-por-agentes-de-ia.md)). A vitrine é cliente OAuth público; o operador **não cadastra** sites nem cola chaves.
 
 | Quem | Faz |
 | --- | --- |
@@ -399,12 +413,72 @@ Num teste que só precisa da oferta no ar, chame `markPhotosCopied` (`test/helpe
 ### Busca (`src/search/`, #6)
 
 1. A rota lê a query com `parseSearchRequest` (valor inválido some, sem erro) e escolhe a ordenação: relevância com texto, senão atualização. No formulário, a ordem padrão vai com valor vazio, para um texto digitado numa página sem texto cair na relevância.
-2. `searchOffers` monta a consulta a partir de `visibleOfferCondition` e acrescenta os filtros, o texto e o cursor (keyset em linha, `(chave, id) < (…)`). Para ir à página anterior ele inverte a comparação e a ordem e vira as linhas de volta.
+2. `searchOffers` monta a consulta a partir de `visibleOfferCondition` e acrescenta os filtros (inclusive o mínimo de quartos, pela coluna `bedrooms`, que deixa de fora a oferta sem a informação, #86), o texto e o cursor (keyset em linha, `(chave, id) < (…)`). Para ir à página anterior ele inverte a comparação e a ordem e vira as linhas de volta.
 3. O cartão é montado de colunas extraídas do payload no banco (`jsonb_build_object` e `->`), nunca do payload inteiro.
 4. Sem resultado na primeira página, `suggestOffers` busca por trigramas, com os mesmos filtros e a mesma visibilidade.
 5. Uma ordenação nova entra em `sortSpec` (`src/search/query.ts`) com o formato do cursor em `KEY_SHAPES` (`src/search/params.ts`) e um teste de ida e volta em `test/search.test.ts`.
 
-**Não faça:** `OFFSET`; uma consulta pública que não parta de `visibleOfferCondition`; interpolar texto do visitante em SQL (use parâmetros); aceitar na URL um valor que o schema não validou.
+**Não faça:** `OFFSET` (só a busca por agentes usa, e para na 50ª oferta); uma consulta pública que não parta de `visibleOfferCondition`; interpolar texto do visitante em SQL (use parâmetros); aceitar na URL um valor que o schema não validou.
+
+### Busca por agentes de IA *(marca, capacidade e regra: #133; avisos e painel: #134; servidor: #88; cards: #91)*
+
+A vitrine responde a agentes de IA em `POST /mcp`, com a ferramenta `search_offers` ([ADR-015](../../docs/adr/adr-015-busca-por-agentes-de-ia.md)). O formato do pedido e da resposta é o do [contrato da busca](https://github.com/angelojrp/imobiliaria-aberta/blob/v0.12.0/docs/api/marketplace/agent-search/README.md) da Imobiliária Aberta: leia-o antes de codificar. As regras da vitrine estão em `agent_search` e `agent_visibility` do [blueprint](../blueprint/blueprint-backend.yaml).
+
+1. **Ligar:** `AGENT_SEARCH_ENABLED=true` declara `agents.search` no documento do cliente e abre a rota. Desligada, o padrão, o documento, `/conectar`, o status e o painel não mudam, e a rota nem é registrada. Sem a política no tema e um termo em vigor (do painel ou do tema), `/mcp` responde `404`, e o log diz o que falta. Publicar o termo no painel abre a busca sem reiniciar: confira a disponibilidade com `agentSearch()` a cada uso, nunca uma vez só na inicialização.
+2. **Selecionar:** toda consulta parte de `agentOfferCondition` (`src/offers/visibility.ts`), a regra única, construída sobre `visibleOfferCondition` e com os mesmos parâmetros, sobre `offers` junto com `site_connections`:
+
+```text
+regra das páginas públicas
+AND share_with_agents
+AND confirmed_at >= agora - 24 h
+AND o site é https e a url do anúncio está na origem dele (www. conta como outra origem)
+AND a url cabe no schema da resposta (https:// em minúsculas, sem espaços, até 2.000 caracteres)
+```
+
+3. **Responder:** monte cada campo à mão, a partir do `payload`. `site` é a `base_url` da conexão, `readAt` é o `confirmed_at` e `photo` é a cópia da vitrine. O bairro nunca passa de `location.precision`, e o filtro de localidade segue a mesma regra.
+4. **Dizer o estado certo:** falha do banco é `unavailable`, nunca `empty`. Um site que autorizou agentes e está sem leitura completa há mais de 24 horas (ou `SITE_STALE_AFTER`, se menor), ou desde a última autorização, torna a resposta `partial`. Quem autorizou está em `site_connections.agents_authorized`.
+5. **Conferir:** as respostas passam nos schemas publicados, guardados em `test/fixtures/marketplace-v1/agent-search/` (`test/agent-search.test.ts`).
+6. **Publicar** *(#92)*: o operador publica o próprio plugin ([guia](../../docs/operacao/publicar-plugin.md), modelos em `docs/modelos/plugin/`). O desafio de domínio sai de `OPENAI_APPS_CHALLENGE_TOKEN` (`src/routes/public/domain-challenge.ts`), e o `assistant_uri`, de `AGENT_SEARCH_ASSISTANT_URI`, só com a busca ligada. Ao mudar a ferramenta, confira os modelos e o guia.
+
+| Arquivo | O que faz |
+| --- | --- |
+| `src/agents/contract.ts` | A ferramenta, os schemas e as instruções do contrato 1.0, iguais ao `tool-v1.json` (há teste), e a conferência dos argumentos, sem converter tipos |
+| `src/agents/search.ts` | `searchForAgents`: filtros, município ambíguo, cobertura, prazo de 5 s e a resposta campo a campo. Nunca lança: a falha vira `unavailable` |
+| `src/agents/mcp.ts` | `handleMcp`: JSON-RPC e as duas gerações do protocolo, sem conhecer o Fastify |
+| `src/routes/public/agents.ts` | HTTP de `/mcp`: limites, `Origin`, `405`, `413`, `415`, `no-store` e o log |
+| `src/agents/cards.ts` | O recurso dos cards e o `_meta` que o liga à ferramenta ([ADR-016](../../docs/adr/adr-016-cards-das-ofertas-na-conversa.md)) |
+| `templates/agent/offer-cards.html` | O componente: um HTML com estilo e script, que fala MCP Apps por `postMessage` |
+
+| Situação | Resposta |
+| --- | --- |
+| Mais de 120 pedidos por minuto do IP, de qualquer método | `429` com `Retry-After` |
+| `Origin` diferente de `PUBLIC_URL` | `403` |
+| Método HTTP que não é `POST` | `405` |
+| Corpo acima de 16 KiB, ou que não é `application/json` | `413` ou `415` |
+| Corpo que não é um pedido JSON-RPC, versão desconhecida ou cabeçalho que não bate com o corpo | `400` com erro JSON-RPC |
+| Mais de `AGENT_SEARCH_HOURLY_LIMIT` chamadas da ferramenta na hora, de todos somados | `429` com `Retry-After` |
+| Argumento fora do schema | `200`, `isError: true` e um texto com o que cada filtro aceita |
+| Falta finalidade, tipo e localidade, ou o município existe em mais de uma UF | `200`, `isError: true` e `needs_refinement` |
+
+**Cards na conversa** *(#91)*: o componente só desenha o `structuredContent`; a regra do que sai continua toda no servidor.
+
+**Faça:** teste o componente em `test/offer-cards.test.ts`, que roda o script contra um host simulado; confira layout e teclado num navegador quando mudar o desenho; suba o `uri` do recurso numa mudança que quebre.
+**Não faça:** `innerHTML` ou outro caminho que interprete o texto do anúncio; mostrar o que a resposta não traz (zero no lugar de `null`, foto genérica); carregar script, fonte ou imagem de fora da vitrine; acrescentar campo à resposta para o card.
+
+Para conferir à mão com o MCP Inspector, com a busca ligada: `npx @modelcontextprotocol/inspector --cli http://localhost:3000/mcp --transport http --protocol-era modern --method tools/list` (e `--protocol-era legacy` para as versões anteriores).
+
+**Faça:** reaproveite os limites em memória que já existem (`@fastify/rate-limit` e a janela de `src/connections/status.ts`); responda `429` com erro JSON-RPC.
+**Não faça:** mudar a ferramenta ou um schema sem uma versão nova do contrato; registrar o erro do banco (só o código dele); chamar um site para responder a uma pergunta; guardar resultado em cache; registrar os filtros ou o `_meta`; procurar a localidade no título ou em `search_vector`; dizer na `message` qual site falta ou que há ofertas escondidas; acrescentar um campo que o contrato não tem.
+
+**O que corretor e operador veem** *(#134)*, só com a busca ligada e disponível:
+
+| Onde | O quê |
+| --- | --- |
+| `GET /api/conexoes/status` | Sem mensagem do operador, a conexão `approved` ou `pending` com `agents_authorized = false` recebe a orientação: autorizar de novo e, se continuar, atualizar para a 0.12.0 (`AGENT_AUTHORIZATION_HINT`, `src/sites/states.ts`) |
+| `/conectar` | Aviso de que as ofertas liberadas podem aparecer em agentes de IA (`connect.agentSearch`, API do tema 1.9) |
+| Painel, lista e detalhe do site | "Na busca" quando ao menos uma oferta passa na regra única (`countAgentOffersBySite`); senão, o motivo (`agentSearchView`) |
+
+**Não faça:** decidir "está na busca" pelo estado do site; a contagem vem da regra única.
 
 ### Modelos de visão
 
@@ -502,6 +576,7 @@ Para acrescentar um campo:
 - Use o logger do Fastify (pino). Os caminhos redigidos estão no blueprint (`logging`).
 - Registre erros como `{ err }`: o serializador de `src/logger.ts` tira os parâmetros das consultas do Drizzle que falharam. Não ponha o erro do banco, a mensagem dele ou `params` em outro campo do log.
 - Nas rotas públicas, registre o método, o padrão da rota, o status e a duração. Não registre o IP do visitante nem a query string.
+- Em `/mcp` *(#88)*, a rota registra também o método do MCP, o `status`, a `coverage` e a quantidade de ofertas. Os filtros da busca vêm de uma conversa: não vão para o log em nenhum nível ([ADR-015](../../docs/adr/adr-015-busca-por-agentes-de-ia.md), item 7).
 - Nunca registre chave, senha, código, token, cookie ou o corpo cru de uma resposta do feed.
 
 ---
@@ -561,6 +636,14 @@ Use este checklist em todo PR que toque **autenticação, painel, chaves do feed
 - [ ] Só uma conexão `approved` exibe ofertas, e, no modo `released`, só as de município liberado; `rejected` e `ended` revogam a chave e retiram as ofertas.
 - [ ] O endpoint de status é só leitura, tem limite e responde `401` a token desconhecido sem distinguir os casos.
 - [ ] Recusar e encerrar chamam a revogação fora da transação, mantêm a chave cifrada só enquanto a revogação está pendente e auditam o resultado.
+
+**Busca por agentes de IA ([ADR-015](../../docs/adr/adr-015-busca-por-agentes-de-ia.md), a partir da #133)**
+
+- [ ] Todo caminho até um agente usa a regra única de `agent_visibility`. Os testes cobrem a marca ausente, `false`, leitura com mais de 24 horas, site suspenso e `401`.
+- [ ] Com `AGENT_SEARCH_ENABLED=false`, o documento do cliente não muda e `/mcp` responde `404` (há teste).
+- [ ] A resposta é montada campo a campo: nenhuma chave, id interno, contato, descrição, situação da conexão ou pista de oferta escondida (há teste).
+- [ ] Os limites por IP e total respondem `429`, e um `Origin` de fora, `403`.
+- [ ] Os filtros, o corpo, o IP e o `_meta` não aparecem no log, inclusive em `debug` e nos erros (há teste).
 
 **Painel**
 
