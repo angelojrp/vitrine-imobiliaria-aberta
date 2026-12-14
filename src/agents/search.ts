@@ -4,6 +4,7 @@ import { municipalities, offers, siteConnections } from "../db/schema.js";
 import {
   AGENT_OFFER_MAX_AGE_MS,
   agentOfferCondition,
+  DEFAULT_SITE_STALE_AFTER_MS,
   type VisibilityRule,
 } from "../offers/visibility.js";
 import { type CopiedPhoto, copiedPhotosColumn } from "../photos/gallery.js";
@@ -107,6 +108,9 @@ function filterConditions(args: SearchArguments, locality: string | null): SQL[]
 
 // ── Consultas ────────────────────────────────────────────────────────────────────
 
+/** Antes de cada consulta: lança se o prazo da busca venceu e dá ao banco só o que resta dele. */
+type Deadline = () => Promise<void>;
+
 /**
  * As UFs com ofertas que podem ir a agentes, quando a localidade é o nome exato de municípios em
  * mais de uma delas; senão, null. Os outros filtros não contam.
@@ -115,12 +119,15 @@ async function ambiguousStates(
   db: Db,
   locality: string,
   rule: VisibilityRule,
+  deadline: Deadline,
 ): Promise<string[] | null> {
+  await deadline();
   const cities = await db
     .select({ code: municipalities.code })
     .from(municipalities)
     .where(eq(municipalities.nameKey, nameKey(locality)));
   if (cities.length < 2) return null;
+  await deadline();
   const rows = await db
     .selectDistinct({ state: sql<string>`${municipalities.state}::text` })
     .from(offers)
@@ -141,12 +148,17 @@ async function ambiguousStates(
 
 /**
  * Falta algum site? Uma conexão aprovada que autorizou agentes, ou que ainda não se sabe, sem
- * leitura completa nas últimas 24 horas. A que não autorizou não conta (ADR-015, item 5).
+ * leitura completa nas últimas 24 horas, ou em SITE_STALE_AFTER, se menor, que já esconde as
+ * ofertas do site. A leitura de antes da última autorização não conta: as ofertas dela não vão a
+ * agentes. O site que não autorizou não falta (ADR-015, item 5).
  */
-async function isPartial(db: Db, rule: VisibilityRule): Promise<boolean> {
-  const since = rule.now
-    ? sql`${new Date(rule.now.getTime() - AGENT_OFFER_MAX_AGE_MS).toISOString()}::timestamptz`
-    : sql`now() - ${AGENT_OFFER_MAX_AGE_MS} * interval '1 millisecond'`;
+async function isPartial(db: Db, rule: VisibilityRule, deadline: Deadline): Promise<boolean> {
+  await deadline();
+  const ago = (ms: number) =>
+    rule.now
+      ? sql`${new Date(rule.now.getTime() - ms).toISOString()}::timestamptz`
+      : sql`now() - ${ms} * interval '1 millisecond'`;
+  const { lastSuccessAt, reconnectedAt } = siteConnections;
   const [site] = await db
     .select({ id: siteConnections.id })
     .from(siteConnections)
@@ -154,7 +166,10 @@ async function isPartial(db: Db, rule: VisibilityRule): Promise<boolean> {
       and(
         eq(siteConnections.status, "approved"),
         sql`${siteConnections.agentsAuthorized} is not false`,
-        sql`(${siteConnections.lastSuccessAt} is null or ${siteConnections.lastSuccessAt} < ${since})`,
+        sql`(${lastSuccessAt} is null
+          or ${lastSuccessAt} < ${ago(AGENT_OFFER_MAX_AGE_MS)}
+          or ${lastSuccessAt} <= ${ago(rule.staleAfterMs ?? DEFAULT_SITE_STALE_AFTER_MS)}
+          or ${lastSuccessAt} < ${reconnectedAt})`,
       ),
     )
     .limit(1);
@@ -162,7 +177,8 @@ async function isPartial(db: Db, rule: VisibilityRule): Promise<boolean> {
 }
 
 /** Total das ofertas que atendem e os ids desta página, na ordem da publicação. */
-async function findOffers(db: Db, where: SQL, limit: number, offset: number) {
+async function findOffers(db: Db, where: SQL, limit: number, offset: number, deadline: Deadline) {
+  await deadline();
   const ids = await db
     .select({ id: offers.id, total: sql<number>`count(*) over ()`.mapWith(Number) })
     .from(offers)
@@ -175,6 +191,7 @@ async function findOffers(db: Db, where: SQL, limit: number, offset: number) {
   if (first) return { ids: ids.map((row) => row.id), total: first.total };
   if (offset === 0) return { ids: [], total: 0 };
   // Página depois do fim: sem linhas, o total não veio junto.
+  await deadline();
   const [row] = await db
     .select({ total: count() })
     .from(offers)
@@ -202,8 +219,14 @@ interface OfferData {
 
 const fromPayload = (path: string) => sql`${offers.payload} #> ${sql.raw(`'{${path}}'`)}`;
 
-async function loadOffers(db: Db, ids: string[], publicUrl: string): Promise<AgentOffer[]> {
+async function loadOffers(
+  db: Db,
+  ids: string[],
+  publicUrl: string,
+  deadline: Deadline,
+): Promise<AgentOffer[]> {
   if (ids.length === 0) return [];
+  await deadline();
   const rows = await db
     .select({
       id: offers.id,
@@ -305,19 +328,22 @@ async function search(
   db: Db,
   args: SearchArguments,
   deps: AgentSearchDependencies,
+  deadline: Deadline,
 ): Promise<SearchResult> {
+  // A que esperou demais por uma conexão para aqui, sem consultar nada.
+  await deadline();
   const rule = deps.visibility();
   const locality = localityOf(args);
   if (locality !== null && args.state === undefined) {
-    const states = await ambiguousStates(db, locality, rule);
+    const states = await ambiguousStates(db, locality, rule, deadline);
     if (states) return notSearched("needs_refinement", MESSAGES.ambiguousCity(states));
   }
   const offset = args.offset ?? 0;
   // O teto soma as páginas: a que passaria da 50ª oferta é cortada.
   const limit = Math.min(args.limit ?? DEFAULT_LIMIT, MAX_OFFERS_PER_SEARCH - offset);
   const where = and(agentOfferCondition(rule), ...filterConditions(args, locality)) as SQL;
-  const { ids, total } = await findOffers(db, where, limit, offset);
-  const partial = await isPartial(db, rule);
+  const { ids, total } = await findOffers(db, where, limit, offset, deadline);
+  const partial = await isPartial(db, rule, deadline);
   const empty = total === 0;
   return {
     status: empty ? "empty" : "results",
@@ -325,7 +351,7 @@ async function search(
     message: partial ? (empty ? MESSAGES.partialEmpty : MESSAGES.partialResults) : null,
     total,
     offset,
-    offers: await loadOffers(db, ids, deps.publicUrl),
+    offers: await loadOffers(db, ids, deps.publicUrl, deadline),
   };
 }
 
@@ -345,7 +371,8 @@ function failureReason(err: unknown): string {
 /**
  * Busca as ofertas. Nunca lança: a falha do banco, ou o prazo vencido, é `unavailable`, e nunca
  * `empty`. As consultas veem o banco no mesmo instante (REPEATABLE READ), para `total`, ofertas e
- * cobertura concordarem, e o próprio banco interrompe a que passar do prazo.
+ * cobertura concordarem. O prazo é da busca inteira: depois dele, o banco interrompe a consulta em
+ * andamento, nenhuma outra começa, e a conexão volta para as páginas.
  */
 export async function searchForAgents(
   args: SearchArguments,
@@ -355,13 +382,18 @@ export async function searchForAgents(
     return notSearched("needs_refinement", MESSAGES.needsFilter);
   }
   const timeoutMs = deps.timeoutMs ?? SEARCH_TIMEOUT_MS;
+  const endsAt = performance.now() + timeoutMs;
   let timer: NodeJS.Timeout | undefined;
   try {
     return await Promise.race([
       deps.db.transaction(
         async (tx) => {
-          await tx.execute(sql`select set_config('statement_timeout', ${String(timeoutMs)}, true)`);
-          return search(tx as unknown as Db, args, deps);
+          const deadline = async () => {
+            const left = Math.ceil(endsAt - performance.now());
+            if (left <= 0) throw new SearchTimeout();
+            await tx.execute(sql`select set_config('statement_timeout', ${String(left)}, true)`);
+          };
+          return search(tx as unknown as Db, args, deps, deadline);
         },
         { isolationLevel: "repeatable read", accessMode: "read only" },
       ),

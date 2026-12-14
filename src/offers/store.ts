@@ -230,6 +230,7 @@ export async function storeOffers(
         status: offers.status,
         payloadHash: offers.payloadHash,
         shareWithAgents: offers.shareWithAgents,
+        bedrooms: offers.bedrooms,
         cityCode: offers.cityCode,
       })
       .from(offers)
@@ -245,12 +246,14 @@ export async function storeOffers(
     let updated = 0;
     for (const offer of checked.valid) {
       const current = byOfferId.get(offer.offerId);
-      // A marca entra no hash, mas uma versão da vitrine que não a conhece grava o hash sem
-      // gravar a coluna: comparar as duas impede que uma marca antiga sobreviva à leitura.
+      // A marca e os quartos entram no hash, mas uma versão da vitrine que não conhece as colunas
+      // grava o hash sem gravá-las (o worker antigo durante a atualização): comparar também as
+      // colunas impede que um valor antigo sobreviva à leitura.
       if (
         current?.status === "active" &&
         current.payloadHash === offer.payloadHash &&
-        current.shareWithAgents === offer.shareWithAgents
+        current.shareWithAgents === offer.shareWithAgents &&
+        current.bedrooms === offer.bedrooms
       ) {
         unchanged.push(offer.offerId);
         withPhotos.push({ id: current.id, payload: offer.payload });

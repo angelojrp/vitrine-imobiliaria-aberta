@@ -103,9 +103,11 @@ A vitrine guarda, por conexão, se a última leitura com ofertas trouxe a marca:
 | Ainda não se sabe | Não muda (o site não tem ofertas) | `partial` |
 | Não autorizou | Não muda | Não muda |
 
+- O prazo é de 24 horas ou `SITE_STALE_AFTER`, o que for menor: passado ele, as ofertas do site já saem das páginas e da busca.
+- **Autorizar de novo zera a situação e as marcas do site.** As ofertas só voltam a agentes depois da leitura com a chave nova, porque a marca anterior valia para outro consentimento. Até lá, a leitura antiga não conta, e a cobertura é `partial`. As páginas não mudam.
 - Conexão em análise, suspensa, recusada ou encerrada não entra na busca nem na cobertura, porque também não está nas páginas.
 - Oferta escondida por disponibilidade vencida, foto pendente ou município não liberado não torna a resposta parcial. É a regra das páginas, não falta de leitura.
-- **Banco fora do ar, ou consulta que passa de 5 segundos,** responde `unavailable`. Nunca `empty`.
+- **Banco fora do ar, ou busca que passa de 5 segundos,** responde `unavailable`. Nunca `empty`.
 - A `message` é um texto fixo da vitrine. Não diz qual site falta, nem o motivo, nem que existem ofertas escondidas.
 - Um site que falha por semanas mantém a resposta parcial. O painel já mostra o problema, e o operador suspende ou encerra a conexão.
 

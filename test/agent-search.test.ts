@@ -11,6 +11,7 @@ import {
 } from "../src/agents/contract.js";
 import { MESSAGES, searchForAgents } from "../src/agents/search.js";
 import type { FeedLimits } from "../src/config.js";
+import { createDatabase } from "../src/db/client.js";
 import { adhesionTerms, offers, siteConnections } from "../src/db/schema.js";
 import { type FeedReadDependencies, readSite } from "../src/feed/read.js";
 import { visibleOffers } from "../src/offers/visibility.js";
@@ -848,6 +849,33 @@ describe("cobertura e estados", () => {
     expect(found.offers[0]?.site).toBe(other.origin);
   });
 
+  it("SITE_STALE_AFTER menor que 24 horas também deixa a cobertura parcial", async () => {
+    await siteWith();
+    const run = () =>
+      searchForAgents(
+        { purpose: "sale" },
+        {
+          db: ctx.database.db,
+          visibility: () => ({ now: ctx.clock.now(), staleAfterMs: 12 * HOUR }),
+          publicUrl: PUBLIC_URL,
+          onFailure: () => {},
+        },
+      );
+    ctx.clock.advance(12 * HOUR - 1);
+    expect(await run()).toMatchObject({ status: "results", coverage: "complete" });
+    ctx.clock.advance(1);
+    expect(await run()).toMatchObject({ status: "empty", ...PARTIAL });
+  });
+
+  it("depois de autorizar de novo, falta cobertura até a leitura com a chave nova", async () => {
+    const site = await siteWith();
+    ctx.clock.advance(HOUR);
+    const again = await connectSite(ctx, { approval: "auto", origin: site.origin });
+    expect(await search({ purpose: "sale" })).toMatchObject({ status: "empty", ...PARTIAL });
+    await readOffers(again, fixtureOffers(again));
+    expect(await search({ purpose: "sale" })).toMatchObject({ coverage: "complete", total: 2 });
+  });
+
   it("site aprovado e nunca lido falta; lido sem ofertas, não", async () => {
     const site = await connectSite(ctx, { approval: "auto" });
     expect(await search({ purpose: "sale" })).toMatchObject({ status: "empty", ...PARTIAL });
@@ -922,6 +950,36 @@ describe("cobertura e estados", () => {
     // search_timeout é o prazo da vitrine, e 57014, o do banco: vale o que vier primeiro.
     expect(["search_timeout", "57014"]).toContain(reasons[0]);
     expect((await run()).status).toBe("results");
+  });
+
+  it("a busca que venceu esperando uma conexão não consulta nada depois", async () => {
+    const single = createDatabase(databaseUrl, { max: 1 });
+    try {
+      let started = 0;
+      const reasons: string[] = [];
+      await single.db.transaction(async () => {
+        const result = await searchForAgents(
+          { purpose: "sale" },
+          {
+            db: single.db,
+            visibility: () => {
+              started++;
+              return {};
+            },
+            publicUrl: PUBLIC_URL,
+            timeoutMs: 50,
+            onFailure: (reason) => void reasons.push(reason),
+          },
+        );
+        expect(result.status).toBe("unavailable");
+      });
+      // Usa a mesma conexão, depois da busca abandonada, que estava na fila.
+      await single.db.execute(sql`select 1`);
+      expect(started).toBe(0);
+      expect(reasons).toEqual(["search_timeout"]);
+    } finally {
+      await single.close();
+    }
   });
 });
 

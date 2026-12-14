@@ -625,6 +625,15 @@ describe("filtro de mínimo de quartos (#86)", () => {
     await ctx.database.db.execute(sql.raw(migration.split("--> statement-breakpoint")[1] ?? ""));
     expect(await read()).toEqual(stored);
   });
+
+  it("com o hash igual e a coluna diferente, a leitura corrige os quartos", async () => {
+    const site = await approvedSite(BEDROOMS);
+    // Como ficaria se o worker de uma versão sem a coluna gravasse a oferta depois da migração.
+    await ctx.database.db.update(offers).set({ bedrooms: null });
+    expect(titles((await get("/busca?quartos_min=1")).body)).toEqual([]);
+    await load(site, BEDROOMS);
+    expect(titles((await get("/busca?quartos_min=1")).body)).toHaveLength(5);
+  });
 });
 
 describe("paginação por chave", () => {

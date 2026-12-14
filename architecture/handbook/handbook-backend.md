@@ -54,7 +54,7 @@ A vitrine lê **só o feed v2** ([ADR-009](../../docs/adr/adr-009-leitura-pelo-f
 2. `serveClaimed` faz a passada, se ela venceu, ou atende os [avisos pendentes](#avisos-de-mudança-e-busca-por-ids-94-95). A passada anota o **início** (`passStart`) e os avisos já pendentes, que ela cobre ao terminar. As leituras correm fora do ciclo: uma leitura lenta não atrasa o batimento. Quando uma termina, o pool reivindica a próxima.
 3. Para cada página: espera 1,2 s desde o início do pedido anterior, **renova a concessão** (`renewLease`) e pede `limit=200` com o cursor da página anterior ao `feed_endpoint` guardado, pelo **cliente seguro** (`src/net/`). Tudo isso fica em `SiteSession.get`.
 4. Valida a página e cada oferta pelo contrato, **mantendo campos desconhecidos**. Valor que o banco não grava não pode derrubar a página inteira: `cityCode` fora da faixa do IBGE é ignorado, o ano `0000` recusa a oferta, datas no futuro valem o momento da leitura nas colunas e a busca textual usa só os primeiros 100 mil caracteres da descrição e dos campos.
-5. Grava a página numa transação (`storeOffers`): as ofertas que mudaram (`payload_hash` ou a marca para agentes), `confirmed_at` em **todas** as válidas e o `advertiser`.
+5. Grava a página numa transação (`storeOffers`): as ofertas que mudaram (`payload_hash`, a marca para agentes ou os quartos), `confirmed_at` em **todas** as válidas e o `advertiser`.
 6. **Só depois da última página** (`finishPass`), numa transação: transforma em marcador as ofertas que a passada não confirmou, grava o sucesso do site, o próximo `next_read_at` e o histórico `site_reads`.
 
 **Por que por marcação:** numa página, uma oferta que falta não quer dizer nada. A retirada compara `confirmed_at` com o início, e por isso vale igual para as ofertas das páginas e para as que uma busca por ids trouxer no meio da passada.
@@ -436,7 +436,7 @@ AND a url cabe no schema da resposta (https:// em minúsculas, sem espaços, at�
 ```
 
 3. **Responder:** monte cada campo à mão, a partir do `payload`. `site` é a `base_url` da conexão, `readAt` é o `confirmed_at` e `photo` é a cópia da vitrine. O bairro nunca passa de `location.precision`, e o filtro de localidade segue a mesma regra.
-4. **Dizer o estado certo:** falha do banco é `unavailable`, nunca `empty`. Um site que autorizou agentes e está sem leitura completa há mais de 24 horas torna a resposta `partial`. Quem autorizou está em `site_connections.agents_authorized`.
+4. **Dizer o estado certo:** falha do banco é `unavailable`, nunca `empty`. Um site que autorizou agentes e está sem leitura completa há mais de 24 horas (ou `SITE_STALE_AFTER`, se menor), ou desde a última autorização, torna a resposta `partial`. Quem autorizou está em `site_connections.agents_authorized`.
 5. **Conferir:** as respostas passam nos schemas publicados, guardados em `test/fixtures/marketplace-v1/agent-search/` (`test/agent-search.test.ts`).
 6. **Publicar** *(#92)*: o operador publica o próprio plugin ([guia](../../docs/operacao/publicar-plugin.md), modelos em `docs/modelos/plugin/`). O desafio de domínio sai de `OPENAI_APPS_CHALLENGE_TOKEN` (`src/routes/public/domain-challenge.ts`), e o `assistant_uri`, de `AGENT_SEARCH_ASSISTANT_URI`, só com a busca ligada. Ao mudar a ferramenta, confira os modelos e o guia.
 

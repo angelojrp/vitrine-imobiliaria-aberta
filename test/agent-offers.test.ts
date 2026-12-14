@@ -223,6 +223,17 @@ describe("marca da oferta", () => {
     expect(await agentIds()).toEqual([]);
   });
 
+  it("reconectar tira as ofertas dos agentes até a leitura com a chave nova; a página não muda", async () => {
+    const site = await sharedSite();
+    ctx.clock.advance(HOUR);
+    const again = await connectSite(ctx, { approval: "auto", origin: site.origin });
+    expect(again.id).toBe(site.id);
+    expect(await agentIds()).toEqual([]);
+    expect(await pageIds()).toEqual(ALL);
+    await read(again, [true, true, true]);
+    expect(await agentIds()).toEqual(ALL);
+  });
+
   it("a oferta retirada perde a marca", async () => {
     const site = await sharedSite();
     await readOffers(site, marked(site, [true, true, true]).slice(1));
