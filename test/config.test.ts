@@ -37,6 +37,8 @@ describe("loadConfig", () => {
       robotsDisallowAll: false,
       agentSearchEnabled: false,
       agentSearchHourlyLimit: 1200,
+      agentSearchAssistantUri: null,
+      openaiAppsChallengeToken: null,
       masterKeys: [{ id: "k1", key: masterKey }],
       masterKeyActive: "k1",
       feedAllowPrivate: false,
@@ -128,6 +130,34 @@ describe("loadConfig", () => {
     }
     const { readIntervalMs } = loadConfig({ ...agents, FEED_READ_INTERVAL: "6h" }).queue;
     expect(readIntervalMs).toBeLessThan(AGENT_OFFER_MAX_AGE_MS);
+  });
+
+  it("AGENT_SEARCH_ASSISTANT_URI é opcional e só aceita https, sem credenciais", () => {
+    expect(loadConfig(base).agentSearchAssistantUri).toBeNull();
+    const uri = "https://assistente.example.com/vitrine?p=1";
+    expect(loadConfig({ ...base, AGENT_SEARCH_ASSISTANT_URI: uri }).agentSearchAssistantUri).toBe(
+      uri,
+    );
+    for (const value of [
+      "http://assistente.example.com",
+      "https://usuario:senha@assistente.example.com",
+      "https://assistente.example.com/com espaco",
+      "assistente.example.com",
+      `https://assistente.example.com/${"a".repeat(2000)}`,
+    ]) {
+      expect(problemsOf({ ...base, AGENT_SEARCH_ASSISTANT_URI: value })).toEqual([
+        "AGENT_SEARCH_ASSISTANT_URI: use um endereço https://, sem usuário nem senha",
+      ]);
+    }
+  });
+
+  it("OPENAI_APPS_CHALLENGE_TOKEN é opcional e não aceita espaço no meio", () => {
+    expect(loadConfig(base).openaiAppsChallengeToken).toBeNull();
+    const env = { ...base, OPENAI_APPS_CHALLENGE_TOKEN: "  desafio-ficticio_123 " };
+    expect(loadConfig(env).openaiAppsChallengeToken).toBe("desafio-ficticio_123");
+    expect(problemsOf({ ...base, OPENAI_APPS_CHALLENGE_TOKEN: "dois textos" })).toEqual([
+      "OPENAI_APPS_CHALLENGE_TOKEN: cole só o texto do desafio, sem espaços",
+    ]);
   });
 
   it("AUTH_MODE aceita só local; oidc entra na #32", () => {

@@ -25,6 +25,10 @@ O termo de adesão é aceito na tela, sem assinatura: os campos do aderente (`[N
 
 A política de privacidade e o termo de adesão têm trechos opcionais, para quem liga a busca por agentes de IA (`AGENT_SEARCH_ENABLED=true`, [ADR-012](../adr/adr-012-busca-por-agentes-de-ia.md)). Antes de ligar, inclua os trechos e suba `legal.adhesionTermsVersion`. Quem não liga apaga os dois.
 
+## Plugin para o ChatGPT
+
+A pasta [`plugin/`](plugin/plugin.json) traz o manifesto, a ficha, os casos de teste e o servidor (`mcp.json`) para quem quer publicar o próprio plugin. O passo a passo e os campos estão em [Publicar o plugin da sua vitrine](../operacao/publicar-plugin.md).
+
 ## Campos a preencher
 
 Todo campo a preencher aparece em maiúsculas, entre colchetes. Procure por `[` para achar todos.

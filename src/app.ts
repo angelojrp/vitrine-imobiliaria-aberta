@@ -25,6 +25,7 @@ import { agentRoutes } from "./routes/public/agents.js";
 import { connectionNoticeRoutes } from "./routes/public/connection-notices.js";
 import { connectionStatusRoutes } from "./routes/public/connection-status.js";
 import { connectionRoutes } from "./routes/public/connections.js";
+import { domainChallengeRoutes } from "./routes/public/domain-challenge.js";
 import { healthRoutes } from "./routes/public/health.js";
 import { homeRoutes } from "./routes/public/home.js";
 import { legalRoutes } from "./routes/public/legal.js";
@@ -95,6 +96,8 @@ export interface AppDependencies {
         | "feedAllowPrivate"
         | "agentSearchEnabled"
         | "agentSearchHourlyLimit"
+        | "agentSearchAssistantUri"
+        | "openaiAppsChallengeToken"
       >
     >;
   /** Confere se o banco responde (usado pelo /healthz). */
@@ -186,6 +189,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
         logoUrl: presentation.site.logoUrl,
         legal: theme.identity.legal,
         agentSearch: deps.config.agentSearchEnabled ?? false,
+        assistantUri: deps.config.agentSearchAssistantUri ?? null,
       })
     : null;
   if (availability && !availability.available) {
@@ -199,6 +203,11 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
         "AGENT_SEARCH_ENABLED=true sem efeito: a busca por agentes de IA depende da conexão de sites",
       );
     }
+  }
+  if (deps.config.agentSearchAssistantUri && !deps.config.agentSearchEnabled) {
+    app.log.warn(
+      "AGENT_SEARCH_ASSISTANT_URI sem efeito: o endereço do assistente só é declarado com AGENT_SEARCH_ENABLED=true",
+    );
   }
   const connectUrl = availability?.available ? CONNECT_PATH : null;
   // Sem a conexão de sites disponível, ligar a busca por agentes não tem efeito (ADR-012, item 1).
@@ -317,6 +326,9 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
   });
   if (deps.photos) await app.register(photoRoutes, { storage: deps.photos });
   await app.register(legalRoutes, { engine, pageContext, pages: theme.legalPages });
+  if (deps.config.openaiAppsChallengeToken) {
+    await app.register(domainChallengeRoutes, { token: deps.config.openaiAppsChallengeToken });
+  }
   if (connections && availability) {
     await app.register(connectionRoutes, {
       engine,

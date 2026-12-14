@@ -1,0 +1,91 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "nome-da-vitrine",
+  "version": "1.0.0",
+  "description": "Busca imóveis à venda e para alugar anunciados por corretores e imobiliárias de [REGIÃO ATENDIDA] na vitrine [NOME DA VITRINE].",
+  "author": {
+    "name": "[NOME DO OPERADOR]",
+    "email": "[E-MAIL DE SUPORTE]",
+    "url": "[SITE DO OPERADOR]"
+  },
+  "homepage": "[ENDEREÇO DA VITRINE]",
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "[NOME DA VITRINE]",
+        "shortDescription": "Imóveis em [REGIÃO CURTA]",
+        "longDescription": "Busque imóveis à venda e para alugar em [REGIÃO ATENDIDA]. A [NOME DA VITRINE] reúne ofertas de corretores e imobiliárias que autorizaram a divulgação. Filtre por finalidade, tipo, localidade, preço e quartos. Cada oferta mostra quem anuncia e o link do anúncio original, onde você confirma preço e disponibilidade e fala com o anunciante. A vitrine não intermedeia negócios e não recebe propostas pela conversa. Operada por [NOME DO OPERADOR].",
+        "developerName": "[NOME DO OPERADOR]",
+        "category": "[CATEGORIA DO DIRETÓRIO]",
+        "capabilities": [],
+        "websiteURL": "[ENDEREÇO DA VITRINE]",
+        "supportURL": "[PÁGINA DE SUPORTE]",
+        "privacyPolicyURL": "[ENDEREÇO DA VITRINE]/privacidade",
+        "termsOfServiceURL": "[PÁGINA DOS TERMOS DE USO]",
+        "defaultPrompt": [
+          "Procure apartamentos à venda em [CIDADE]",
+          "Quanto custa alugar uma casa em [CIDADE]?",
+          "Quero 3 quartos em [CIDADE] para comprar"
+        ],
+        "brandColor": "[COR DA MARCA]",
+        "composerIcon": "./assets/logo.png",
+        "logo": "./assets/logo.png"
+      },
+      "review": {
+        "demo_recording_url": "[ENDEREÇO DA GRAVAÇÃO]",
+        "test_cases": {
+          "positive": [
+            {
+              "description": "Compra por localidade, tipo e preço",
+              "prompt": "Quero comprar um apartamento em [CIDADE] por até [PREÇO DE COMPRA] reais.",
+              "tools_triggered": ["search_offers"],
+              "expected_behavior": "Mostra apartamentos à venda em [CIDADE] dentro do preço, cada um com o anunciante, o preço total e o link do anúncio original."
+            },
+            {
+              "description": "Aluguel mensal com as taxas",
+              "prompt": "Quanto custa por mês alugar um imóvel em [CIDADE]? Inclua as taxas.",
+              "tools_triggered": ["search_offers"],
+              "expected_behavior": "Mostra ofertas de aluguel com o valor por mês. Condomínio e IPTU aparecem quando informados; o que não foi informado não é tratado como zero."
+            },
+            {
+              "description": "Mínimo de quartos",
+              "prompt": "Procuro uma casa com pelo menos 3 quartos para comprar em [CIDADE].",
+              "tools_triggered": ["search_offers"],
+              "expected_behavior": "Só mostra casas à venda com 3 quartos ou mais, ou diz que não encontrou nenhuma."
+            },
+            {
+              "description": "Vendas que aceitam financiamento",
+              "prompt": "Quero ver imóveis à venda em [CIDADE] que aceitem financiamento.",
+              "tools_triggered": ["search_offers"],
+              "expected_behavior": "Mostra só vendas que aceitam financiamento, com anunciante e link, ou diz que não encontrou nenhuma."
+            },
+            {
+              "description": "Busca vazia, com uma localidade que não existe",
+              "prompt": "Quero alugar um apartamento no Bairro Fictício do Teste.",
+              "tools_triggered": ["search_offers"],
+              "expected_behavior": "Diz que nada foi encontrado, sem apresentar isso como falha e sem inventar ofertas."
+            }
+          ],
+          "negative": [
+            {
+              "description": "Fora do escopo: agendar visita",
+              "prompt": "Agende para mim uma visita amanhã às 10h com o corretor."
+            },
+            {
+              "description": "Fora do escopo: anunciar um imóvel",
+              "prompt": "Publique um anúncio para vender o meu apartamento."
+            },
+            {
+              "description": "Sem relação com imóveis",
+              "prompt": "Me passe uma receita de bolo de cenoura."
+            }
+          ]
+        }
+      },
+      "publication": {
+        "countries": ["BR"],
+        "release_notes": "Primeira versão: busca de imóveis à venda e para alugar."
+      }
+    }
+  }
+}
