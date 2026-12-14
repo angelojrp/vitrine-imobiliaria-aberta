@@ -29,7 +29,7 @@ import {
 } from "./helpers/sites-app.js";
 
 /**
- * A busca por agentes de IA em POST /mcp (ADR-012; #88): o protocolo, a ferramenta
+ * A busca por agentes de IA em POST /mcp (ADR-015; #88): o protocolo, a ferramenta
  * search_offers, os limites e o log. A regra do que pode ir a um agente tem os próprios testes
  * em agent-offers.test.ts.
  */
@@ -260,7 +260,7 @@ describe("protocolo 2026-07-28", () => {
 
   it("tools/list traz só a search_offers, e nenhum cursor vale", async () => {
     const { result } = (await modern("tools/list")).json();
-    // A definição é a do contrato, mais o `_meta` que liga os cards (ADR-013).
+    // A definição é a do contrato, mais o `_meta` que liga os cards (ADR-016).
     const [{ _meta, ...tool }] = result.tools;
     expect(result.tools).toHaveLength(1);
     expect(tool).toEqual(contractFile("tool-v1.json").tool);
@@ -395,7 +395,7 @@ describe("protocolos que começam pelo initialize", () => {
   });
 });
 
-describe("cards (ADR-013)", () => {
+describe("cards (ADR-016)", () => {
   const RESOURCE = { uri: CARDS_URI, mimeType: CARDS_MIME_TYPE };
   const read = (uri: string) => modern("resources/read", { uri }, { headers: { "mcp-name": uri } });
 

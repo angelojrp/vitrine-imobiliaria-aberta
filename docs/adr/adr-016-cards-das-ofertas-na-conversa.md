@@ -1,16 +1,16 @@
-# ADR-013 — Cards das ofertas na conversa
+# ADR-016 — Cards das ofertas na conversa
 
 - **Status:** Aceito
 - **Data:** 2026-12-14
 - **Deciders:** angelojrp (dono do produto), que pediu os cards na issue [#91](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/91). As escolhas técnicas e a apresentação de vários resultados foram propostas pelo agente e ficam para confirmação na revisão do PR
 - **Escopo:** backend
-- **Relacionado:** [ADR-012](adr-012-busca-por-agentes-de-ia.md) (acrescenta métodos ao item 2), [ADR-006](adr-006-contrato-do-tema.md), [ADR-011](adr-011-copia-local-das-fotos.md), [interface MCP no ChatGPT](https://developers.openai.com/plugins/build/chatgpt-ui) e [extensão MCP Apps 2026-01-26](https://github.com/modelcontextprotocol/ext-apps/blob/main/specification/2026-01-26/apps.mdx)
+- **Relacionado:** [ADR-015](adr-015-busca-por-agentes-de-ia.md) (acrescenta métodos ao item 2), [ADR-006](adr-006-contrato-do-tema.md), [ADR-011](adr-011-copia-local-das-fotos.md), [interface MCP no ChatGPT](https://developers.openai.com/plugins/build/chatgpt-ui) e [extensão MCP Apps 2026-01-26](https://github.com/modelcontextprotocol/ext-apps/blob/main/specification/2026-01-26/apps.mdx)
 
 ---
 
 ## Contexto
 
-A busca por agentes ([ADR-012](adr-012-busca-por-agentes-de-ia.md)) responde com dados, e o assistente os escreve em texto. Alguns assistentes, como o ChatGPT, mostram um componente do próprio servidor junto da resposta, pela extensão **MCP Apps**: um documento HTML, lido como recurso, que roda num iframe isolado e conversa com o assistente por mensagens.
+A busca por agentes ([ADR-015](adr-015-busca-por-agentes-de-ia.md)) responde com dados, e o assistente os escreve em texto. Alguns assistentes, como o ChatGPT, mostram um componente do próprio servidor junto da resposta, pela extensão **MCP Apps**: um documento HTML, lido como recurso, que roda num iframe isolado e conversa com o assistente por mensagens.
 
 As forças em jogo:
 

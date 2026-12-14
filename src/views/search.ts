@@ -35,7 +35,7 @@ import type { PhotoImageView } from "./photos.js";
  * Modelos de visão da busca (search.liquid) e do cartão de oferta (OfferCard), API do
  * tema 1.3 (ADR-006); a 1.4 acrescentou `activeFilters` e, no cartão, `type` e `purpose`
  * (#58), e `total`, `breadcrumbs` e `OfferCard.photoCount` (#61); a 1.5 trouxe as versões
- * das fotos copiadas (#80); a 1.8, o filtro de mínimo de quartos (#86). O template nunca recebe linha do banco nem payload: o cartão traz
+ * das fotos copiadas (#80); a 1.9, o filtro de mínimo de quartos (#86). O template nunca recebe linha do banco nem payload: o cartão traz
  * só o que a lista mostra, e a localização respeita a precisão informada no feed.
  */
 

@@ -86,7 +86,7 @@ export async function saveConnection(
     revocationFailedAt: null,
     termsVersion: grant.termsVersion,
     termsAcceptedAt: grant.termsAcceptedAt,
-    // Só o feed lido com a chave nova diz se esta autorização vale para agentes (ADR-012, item 5).
+    // Só o feed lido com a chave nova diz se esta autorização vale para agentes (ADR-015, item 5).
     agentsAuthorized: null,
     // Primeira leitura logo depois da conexão (a leitura do feed é da #5).
     nextReadAt: now,

@@ -48,7 +48,7 @@ export const DEFAULT_STATUS_MESSAGES: Readonly<Record<ConnectionStatus, string>>
 
 /**
  * Orientação acrescentada ao texto padrão do status quando a busca por agentes está ligada e
- * o site não autorizou (ADR-012, item 1). A mensagem do operador não a recebe: ela vale como
+ * o site não autorizou (ADR-015, item 1). A mensagem do operador não a recebe: ela vale como
  * foi escrita.
  */
 export const AGENT_AUTHORIZATION_HINT =

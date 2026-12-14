@@ -10,7 +10,7 @@ import { parseSiteUrl } from "../net/site-url.js";
  * ADR-009). O item de oferta é o mesmo do v1.1; a leitura completa vem em páginas, com
  * o cursor da próxima em `nextCursor`, e a busca por ids, num envelope sem cursor. A 2.1
  * acrescenta `photos[].variants`, as versões reduzidas de cada foto (ADR-011); a 2.2, a marca
- * `shareWithAgents`, só para a conexão autorizada para agentes de IA (ADR-012).
+ * `shareWithAgents`, só para a conexão autorizada para agentes de IA (ADR-015).
  *
  * - Confere os campos do contrato e **mantém os desconhecidos**: nenhum objeto usa
  *   `additionalProperties: false`, e o payload gravado é o que veio (só as fotos e as
@@ -224,7 +224,7 @@ export interface ValidOffer {
   priceCents: number;
   /** Quartos informados (limitados a MAX_BEDROOMS), ou null. */
   bedrooms: number | null;
-  /** Marca shareWithAgents: só `true` libera a oferta para agentes de IA (ADR-012). */
+  /** Marca shareWithAgents: só `true` libera a oferta para agentes de IA (ADR-015). */
   shareWithAgents: boolean;
   title: string;
   description: string;
@@ -565,7 +565,7 @@ export interface CheckedFeed {
   rejected: { offerId: string | null; reason: OfferRejection }[];
   discardedPhotos: number;
   /**
-   * A resposta trouxe a marca shareWithAgents, isto é, o site autorizou agentes (ADR-012,
+   * A resposta trouxe a marca shareWithAgents, isto é, o site autorizou agentes (ADR-015,
    * item 5); null sem ofertas, que não diz nada. Conta também a oferta recusada.
    */
   agentsAuthorized: boolean | null;

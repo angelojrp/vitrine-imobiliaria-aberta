@@ -7,7 +7,7 @@ import { CryptoError, type MasterKey, parseMasterKeys } from "./crypto/keyring.j
 import { isLocalPublicHost } from "./net/site-url.js";
 import { DEFAULT_AVAILABILITY_MAX_AGE_MS } from "./offers/visibility.js";
 
-/** Padrão de AGENT_SEARCH_HOURLY_LIMIT (ADR-012, item 6). */
+/** Padrão de AGENT_SEARCH_HOURLY_LIMIT (ADR-015, item 6). */
 export const DEFAULT_AGENT_SEARCH_HOURLY_LIMIT = 1200;
 
 /**
@@ -80,11 +80,11 @@ export interface Config {
   searchTextEnabled: boolean;
   /** ROBOTS_DISALLOW_ALL: o robots.txt bloqueia tudo (homologação, ADR-004). */
   robotsDisallowAll: boolean;
-  /** AGENT_SEARCH_ENABLED: declara agents.search no documento do cliente e abre /mcp (ADR-012, item 1). */
+  /** AGENT_SEARCH_ENABLED: declara agents.search no documento do cliente e abre /mcp (ADR-015, item 1). */
   agentSearchEnabled: boolean;
-  /** AGENT_SEARCH_HOURLY_LIMIT: buscas de agentes por hora, de todos somados (ADR-012, item 6). */
+  /** AGENT_SEARCH_HOURLY_LIMIT: buscas de agentes por hora, de todos somados (ADR-015, item 6). */
   agentSearchHourlyLimit: number;
-  /** AGENT_SEARCH_ASSISTANT_URI: assistant_uri do documento do cliente, ou null (ADR-012). */
+  /** AGENT_SEARCH_ASSISTANT_URI: assistant_uri do documento do cliente, ou null (ADR-015). */
   agentSearchAssistantUri: string | null;
   /** OPENAI_APPS_CHALLENGE_TOKEN: resposta do desafio de verificação do domínio, ou null (#92). */
   openaiAppsChallengeToken: string | null;

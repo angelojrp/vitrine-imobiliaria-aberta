@@ -4,7 +4,7 @@ import { PROPERTY_TYPES, PURPOSES } from "../db/schema.js";
 
 /**
  * Contrato da busca de ofertas para agentes de IA, versão 1.0 (Imobiliária Aberta v0.12.0;
- * ADR-012): a ferramenta `search_offers`, os argumentos, a resposta e as instruções. O texto e
+ * ADR-015): a ferramenta `search_offers`, os argumentos, a resposta e as instruções. O texto e
  * os schemas são os publicados em `tool-v1.json`: test/agent-search.test.ts compara a definição
  * com o arquivo em test/fixtures/marketplace-v1/agent-search/. Não mude um campo aqui sem uma
  * versão nova do contrato.

@@ -23,7 +23,7 @@ O termo de adesão é aceito na tela, sem assinatura: os campos do aderente (`[N
 
 ## Busca por agentes de IA
 
-A política de privacidade e o termo de adesão têm trechos opcionais, para quem liga a busca por agentes de IA (`AGENT_SEARCH_ENABLED=true`, [ADR-012](../adr/adr-012-busca-por-agentes-de-ia.md)). Antes de ligar, inclua os trechos e suba `legal.adhesionTermsVersion`. Quem não liga apaga os dois.
+A política de privacidade e o termo de adesão têm trechos opcionais, para quem liga a busca por agentes de IA (`AGENT_SEARCH_ENABLED=true`, [ADR-015](../adr/adr-015-busca-por-agentes-de-ia.md)). Antes de ligar, inclua os trechos e suba `legal.adhesionTermsVersion`. Quem não liga apaga os dois.
 
 ## Plugin para o ChatGPT
 

@@ -55,7 +55,7 @@ Só o Compose lê estas: `POSTGRES_USER`, `POSTGRES_PASSWORD` (obrigatória), `P
 | Visibilidade e retenção | `SITE_STALE_AFTER`, `SITE_STALE_RETIRE_AFTER`, `AVAILABILITY_MAX_AGE`, `TOMBSTONE_RETENTION_DAYS`, `READ_LOG_RETENTION_DAYS`, `AUDIT_RETENTION_DAYS` |
 | Rede e SEO | `TRUST_PROXY`, `ROBOTS_DISALLOW_ALL`, `PORT` |
 | Fotos copiadas ([ADR-011](../../docs/adr/adr-011-copia-local-das-fotos.md)) | `MEDIA_DIR` (no Compose, `/media`), `PHOTOS_MAX_PER_OFFER`, `PHOTOS_MAX_BYTES` |
-| Busca por agentes de IA ([ADR-012](../../docs/adr/adr-012-busca-por-agentes-de-ia.md)) | `AGENT_SEARCH_ENABLED` (padrão `false`), `AGENT_SEARCH_HOURLY_LIMIT` (padrão 1200, de 60 a 100000); para [publicar o plugin](../../docs/operacao/publicar-plugin.md), `AGENT_SEARCH_ASSISTANT_URI` e `OPENAI_APPS_CHALLENGE_TOKEN` |
+| Busca por agentes de IA ([ADR-015](../../docs/adr/adr-015-busca-por-agentes-de-ia.md)) | `AGENT_SEARCH_ENABLED` (padrão `false`), `AGENT_SEARCH_HOURLY_LIMIT` (padrão 1200, de 60 a 100000); para [publicar o plugin](../../docs/operacao/publicar-plugin.md), `AGENT_SEARCH_ASSISTANT_URI` e `OPENAI_APPS_CHALLENGE_TOKEN` |
 | Autenticação ([ADR-007](../../docs/adr/adr-007-autenticacao-local-ou-oidc.md)) | `AUTH_MODE`; no modo `oidc`: `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET_FILE` (ou `OIDC_CLIENT_SECRET`), `OIDC_SCOPES`, `OIDC_LABEL`, `OIDC_ROLE_CLAIM`, `OIDC_ROLE_ADMIN`, `OIDC_ROLE_OPERATOR`, `OIDC_ALLOWED_DOMAIN`, `OIDC_MFA` |
 | Diagnóstico | `LOG_LEVEL` |
 
@@ -217,7 +217,7 @@ Use este checklist em todo PR que toque a imagem, o Compose, o CI, a publicaçã
 
 - [ ] Nenhum segredo no repositório, na imagem ou no log do CI. O `.env.example` só tem valores fictícios.
 - [ ] Nenhum arquivo de produção usa `CONNECTION_APPROVAL=auto` sem aviso no guia, e `/conectar`, `/api/conexoes/status` e `/api/conexoes/avisos` têm limite de pedidos no proxy ou na aplicação.
-- [ ] `AGENT_SEARCH_ENABLED` vem desligada no `.env.example` e no Compose, e o guia diz o que fazer antes de ligar ([ADR-012](../../docs/adr/adr-012-busca-por-agentes-de-ia.md)).
+- [ ] `AGENT_SEARCH_ENABLED` vem desligada no `.env.example` e no Compose, e o guia diz o que fazer antes de ligar ([ADR-015](../../docs/adr/adr-015-busca-por-agentes-de-ia.md)).
 - [ ] O segredo do cliente OIDC é lido por arquivo (`OIDC_CLIENT_SECRET_FILE`) nos exemplos de produção.
 - [ ] A imagem roda como usuário sem privilégios e só com dependências de execução.
 - [ ] A porta do banco não é publicada. A do `web` é publicada só em `127.0.0.1` sem o perfil `proxy`.
@@ -316,7 +316,7 @@ python3 -m http.server -d site 8080      # abre em http://localhost:8080
 
 ## 11. Piloto da busca por agentes
 
-Para conferir a busca numa conversa real ([#89](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/89), [ADR-012](../../docs/adr/adr-012-busca-por-agentes-de-ia.md), item 3), use duas instalações só com dados fictícios, as duas em `https` público:
+Para conferir a busca numa conversa real ([#89](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/89), [ADR-015](../../docs/adr/adr-015-busca-por-agentes-de-ia.md), item 3), use duas instalações só com dados fictícios, as duas em `https` público:
 
 - uma **vitrine de teste**, com banco próprio, tema com política de privacidade e termo, e `AGENT_SEARCH_ENABLED=true`;
 - uma **instalação de teste da Imobiliária Aberta** v0.13.0 ou superior, com a [carga do piloto](https://github.com/angelojrp/imobiliaria-aberta/blob/v0.13.0/architecture/handbook/handbook-infra.md#instalação-de-teste-com-marketplace-296). A demonstração pública dela não autoriza marketplaces.
@@ -359,7 +359,7 @@ Depois, `docker compose start worker` e peça uma leitura com `docker compose ex
 
 ### Cards na conversa
 
-Os cards ([ADR-013](../../docs/adr/adr-013-cards-das-ofertas-na-conversa.md)) aparecem junto da resposta, nas mesmas perguntas. Depois de atualizar a vitrine, atualize o plugin no ChatGPT, para ele ler a ferramenta de novo. Confira no **computador** e no **celular** ([#91](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/91)):
+Os cards ([ADR-016](../../docs/adr/adr-016-cards-das-ofertas-na-conversa.md)) aparecem junto da resposta, nas mesmas perguntas. Depois de atualizar a vitrine, atualize o plugin no ChatGPT, para ele ler a ferramenta de novo. Confira no **computador** e no **celular** ([#91](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/91)):
 
 | O que fazer | Esperado |
 | --- | --- |

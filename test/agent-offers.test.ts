@@ -35,7 +35,7 @@ import {
 } from "./helpers/sites-app.js";
 
 /**
- * Ofertas que podem ir a agentes de IA (ADR-012, itens 4 e 5; #133): a marca do feed, a
+ * Ofertas que podem ir a agentes de IA (ADR-015, itens 4 e 5; #133): a marca do feed, a
  * situação do site e a regra única de visibilidade. A oferta que sai da seleção para agentes
  * continua na página pública, a não ser que a regra das páginas também a esconda.
  */

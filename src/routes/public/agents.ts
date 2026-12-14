@@ -5,7 +5,7 @@ import { type AgentSearchDependencies, searchForAgents } from "../../agents/sear
 import { TokenRateLimiter } from "../../connections/status.js";
 
 /**
- * POST /mcp (ADR-012): o endereço da busca por agentes de IA. Público e só de leitura, sem login
+ * POST /mcp (ADR-015): o endereço da busca por agentes de IA. Público e só de leitura, sem login
  * nem chave. Só é registrado com AGENT_SEARCH_ENABLED e a conexão de sites disponível; sem isso,
  * responde 404 como qualquer endereço que não existe.
  *

@@ -210,7 +210,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     );
   }
   const connectUrl = availability?.available ? CONNECT_PATH : null;
-  // Sem a conexão de sites disponível, ligar a busca por agentes não tem efeito (ADR-012, item 1).
+  // Sem a conexão de sites disponível, ligar a busca por agentes não tem efeito (ADR-015, item 1).
   const agentSearch = availability?.available === true && availability.marketplace.agentSearch;
   // Base das canônicas, do Open Graph e do sitemap (ADR-004).
   const publicUrl =

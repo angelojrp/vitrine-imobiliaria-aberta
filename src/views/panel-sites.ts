@@ -241,7 +241,7 @@ const CONNECTION_OUT: Readonly<Record<Exclude<ConnectionStatus, "approved">, Age
 };
 
 /**
- * Se o site está na busca por agentes e, se não está, o motivo (ADR-012). Quem diz que está é
+ * Se o site está na busca por agentes e, se não está, o motivo (ADR-015). Quem diz que está é
  * `agentOffers`, contado pela regra única de visibilidade; o resto só explica a ausência.
  */
 export function agentSearchView(

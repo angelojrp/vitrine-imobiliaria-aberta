@@ -12,7 +12,7 @@ decisions:
   - ../../docs/adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md
   - ../../docs/adr/adr-010-sites-locais-por-http.md
   - ../../docs/adr/adr-011-copia-local-das-fotos.md
-  - ../../docs/adr/adr-012-busca-por-agentes-de-ia.md
+  - ../../docs/adr/adr-015-busca-por-agentes-de-ia.md
 
 description: >
   Escopo infra: requisitos de hospedagem, imagem OCI, Docker Compose de
@@ -211,7 +211,7 @@ operations:
     - "A vitrine precisa de PUBLIC_URL em https público: a instalação do corretor busca o documento do cliente em PUBLIC_URL/oauth/client.json, e o corretor chega por PUBLIC_URL/conectar (ADR-008)."
     - "CONNECTION_APPROVAL=manual (padrão): o operador aprova cada site no painel; auto só para quem aceita publicar sem moderação. Atrás de um proxy, TRUST_PROXY precisa estar certo, senão o limite por IP de /conectar atinge todos os visitantes."
     - "A vitrine pede a Imobiliária Aberta v0.11.0 ou superior (ADR-011). A v0.10.0 ainda conecta, mas as ofertas dela aparecem sem foto; /conectar recusa as anteriores (ADR-009)."
-  agent_search: # ADR-012; a #133 trouxe AGENT_SEARCH_ENABLED e a capacidade; a #134, os avisos e o painel; a #88, o servidor em /mcp; a #92, o guia de publicação do plugin
+  agent_search: # ADR-015; a #133 trouxe AGENT_SEARCH_ENABLED e a capacidade; a #134, os avisos e o painel; a #88, o servidor em /mcp; a #92, o guia de publicação do plugin
     - "AGENT_SEARCH_ENABLED=false (padrão). Antes de ligar, o operador atualiza a política de privacidade e o termo de adesão do tema, com versão nova do termo. Depois de ligar, cada corretor já conectado precisa autorizar de novo, num site com a Imobiliária Aberta v0.12.0 ou superior."
     - "POST /mcp é público, sem chave. Os limites ficam na aplicação: 120 pedidos por minuto por IP, que dependem de TRUST_PROXY atrás de um proxy, e AGENT_SEARCH_HOURLY_LIMIT buscas por hora no total (padrão 1200). Restringir /mcp às faixas de IP publicadas pelo serviço do assistente é opcional e fica no proxy."
     - "Piloto: instalação separada, só com dados fictícios, com a busca ligada só durante os testes."

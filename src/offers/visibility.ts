@@ -11,7 +11,7 @@ export const DEFAULT_AVAILABILITY_MAX_AGE_MS = 30 * 24 * 3_600_000;
 
 /**
  * Idade máxima da leitura de uma oferta que vai a um agente de IA: fixa, do contrato da busca
- * (ADR-012, item 4). FEED_READ_INTERVAL, de no máximo 6 h, fica sempre abaixo dela.
+ * (ADR-015, item 4). FEED_READ_INTERVAL, de no máximo 6 h, fica sempre abaixo dela.
  */
 export const AGENT_OFFER_MAX_AGE_MS = 24 * 3_600_000;
 
@@ -75,7 +75,7 @@ const listingAtSite = sql`(
   from (select ${offers.payload} ->> 'url' as url offset 0) as listing)`;
 
 /**
- * Regra única das ofertas que podem ir a um agente de IA (ADR-012, item 4; blueprint de
+ * Regra única das ofertas que podem ir a um agente de IA (ADR-015, item 4; blueprint de
  * backend, `agent_visibility`): a das páginas públicas, inteira, E a marca `shareWithAgents`
  * da última leitura E a leitura da oferta há no máximo 24 horas (`confirmed_at`, da página ou
  * da busca por ids) E o site em https com o anúncio na **mesma origem** dele,

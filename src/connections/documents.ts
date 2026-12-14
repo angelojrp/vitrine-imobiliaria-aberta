@@ -26,7 +26,7 @@ export function clientIdFor(publicUrl: string): string {
 export const CAPABILITIES = ["feed.read", "feed.notify"];
 
 /**
- * Capacidade da busca por agentes de IA (ADR-012, item 1), só com AGENT_SEARCH_ENABLED.
+ * Capacidade da busca por agentes de IA (ADR-015, item 1), só com AGENT_SEARCH_ENABLED.
  * Declará-la obriga a cumprir o contrato inteiro da busca, e a instalação só manda a marca
  * `shareWithAgents` a quem a declarava no último consentimento do corretor.
  */

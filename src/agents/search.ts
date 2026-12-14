@@ -21,7 +21,7 @@ import {
 } from "./contract.js";
 
 /**
- * A busca da ferramenta `search_offers` (ADR-012, itens 4 e 5). Só o banco responde: nenhum site
+ * A busca da ferramenta `search_offers` (ADR-015, itens 4 e 5). Só o banco responde: nenhum site
  * é chamado, e não há cache. Toda consulta parte de `agentOfferCondition`, a regra única do que
  * pode ir a um agente, e a resposta é montada campo a campo.
  */
@@ -141,7 +141,7 @@ async function ambiguousStates(
 
 /**
  * Falta algum site? Uma conexão aprovada que autorizou agentes, ou que ainda não se sabe, sem
- * leitura completa nas últimas 24 horas. A que não autorizou não conta (ADR-012, item 5).
+ * leitura completa nas últimas 24 horas. A que não autorizou não conta (ADR-015, item 5).
  */
 async function isPartial(db: Db, rule: VisibilityRule): Promise<boolean> {
   const since = rule.now

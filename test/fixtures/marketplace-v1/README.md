@@ -1,6 +1,6 @@
 # Esquemas do protocolo de marketplace v1
 
-Cópia dos JSON Schemas (2020-12) da [especificação do protocolo de conexão a marketplaces, versão 1](https://github.com/angelojrp/imobiliaria-aberta/blob/v0.12.0/docs/api/marketplace/README.md), da Imobiliária Aberta **v0.12.0** (licença Apache-2.0), e o OpenAPI do feed da mesma versão (feed 2.2, com a marca `shareWithAgents`). A v0.12.0 acrescentou ao documento do cliente a capacidade `agents.search` e o `assistant_uri` ([ADR-012](../../../docs/adr/adr-012-busca-por-agentes-de-ia.md)); os demais esquemas são os da v0.10.0. Os testes validam com eles o que a vitrine publica, o que a instalação simulada responde e o feed que a vitrine lê ([ADR-008](../../../docs/adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md)).
+Cópia dos JSON Schemas (2020-12) da [especificação do protocolo de conexão a marketplaces, versão 1](https://github.com/angelojrp/imobiliaria-aberta/blob/v0.12.0/docs/api/marketplace/README.md), da Imobiliária Aberta **v0.12.0** (licença Apache-2.0), e o OpenAPI do feed da mesma versão (feed 2.2, com a marca `shareWithAgents`). A v0.12.0 acrescentou ao documento do cliente a capacidade `agents.search` e o `assistant_uri` ([ADR-015](../../../docs/adr/adr-015-busca-por-agentes-de-ia.md)); os demais esquemas são os da v0.10.0. Os testes validam com eles o que a vitrine publica, o que a instalação simulada responde e o feed que a vitrine lê ([ADR-008](../../../docs/adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md)).
 
 | Esquema | Quem publica | Usado em |
 | --- | --- | --- |

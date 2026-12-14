@@ -1,6 +1,6 @@
 # Publicar o plugin da sua vitrine
 
-Para o operador que quer que a busca da própria vitrine apareça no diretório de plugins do ChatGPT. Publicar é opcional: a [busca por agentes](../adr/adr-012-busca-por-agentes-de-ia.md) funciona sem isso, e quem quiser pode conectar `PUBLIC_URL/mcp` à mão.
+Para o operador que quer que a busca da própria vitrine apareça no diretório de plugins do ChatGPT. Publicar é opcional: a [busca por agentes](../adr/adr-015-busca-por-agentes-de-ia.md) funciona sem isso, e quem quiser pode conectar `PUBLIC_URL/mcp` à mão.
 
 O plugin é **seu**: seu nome, sua marca, seu domínio e sua conta. Não o apresente como oficial da Imobiliária Aberta nem da OpenAI.
 
@@ -120,7 +120,7 @@ A documentação não diz se o texto pode sair depois. Mantenha-o. Se outro plug
 
 ### A ferramenta
 
-Junto da ferramenta vão os [cards das ofertas](../adr/adr-013-cards-das-ofertas-na-conversa.md), sem configurar nada: eles carregam só as fotos da própria vitrine e pedem o domínio de `PUBLIC_URL`. O proxy não pode bloquear `/fotos/` nem acrescentar a elas um cabeçalho que impeça o uso por outra origem (`Cross-Origin-Resource-Policy: same-origin`).
+Junto da ferramenta vão os [cards das ofertas](../adr/adr-016-cards-das-ofertas-na-conversa.md), sem configurar nada: eles carregam só as fotos da própria vitrine e pedem o domínio de `PUBLIC_URL`. O proxy não pode bloquear `/fotos/` nem acrescentar a elas um cabeçalho que impeça o uso por outra origem (`Cross-Origin-Resource-Policy: same-origin`).
 
 A vitrine publica `search_offers` com `readOnlyHint: true`, `destructiveHint: false` e `openWorldHint: false`, como manda o contrato da busca: ela só lê um catálogo delimitado, o das ofertas autorizadas. Se a verificação automática questionar uma anotação ou um campo da resposta, não altere o código da sua instalação: explique à revisão e [abra uma issue](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues), porque a mudança é no contrato da Imobiliária Aberta.
 

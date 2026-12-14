@@ -24,7 +24,7 @@ import {
 } from "./helpers/sites-app.js";
 
 /**
- * O que corretores e operador veem sobre a busca por agentes de IA (ADR-012; #134): a
+ * O que corretores e operador veem sobre a busca por agentes de IA (ADR-015; #134): a
  * orientação no status, o aviso em /conectar, a situação no painel e os modelos legais.
  */
 

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 
 /**
- * O componente que mostra as ofertas em cards na conversa (ADR-013), pela extensão MCP Apps: um
+ * O componente que mostra as ofertas em cards na conversa (ADR-016), pela extensão MCP Apps: um
  * recurso `ui://`, ligado à ferramenta por `_meta`. Quem não tem o componente ignora o `_meta` e
  * segue com o texto e o `structuredContent`, que não mudam.
  */

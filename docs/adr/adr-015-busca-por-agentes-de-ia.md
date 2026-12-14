@@ -1,4 +1,4 @@
-# ADR-012 — Busca de ofertas por agentes de IA
+# ADR-015 — Busca de ofertas por agentes de IA
 
 - **Status:** Aceito
 - **Data:** 2026-12-13

@@ -128,7 +128,7 @@ A reivindicação (`claimSite` para o CLI, `claimDueSites` para a fila) é separ
 
 ### Marca para agentes *(#133)*
 
-O feed 2.2 traz `shareWithAgents` em cada oferta, só para a conexão que o corretor autorizou depois de a vitrine declarar `agents.search` ([ADR-012](../../docs/adr/adr-012-busca-por-agentes-de-ia.md), itens 4 e 5). `storeOffers` grava duas coisas em toda resposta, da passada ou da busca por ids, com a busca por agentes ligada ou não:
+O feed 2.2 traz `shareWithAgents` em cada oferta, só para a conexão que o corretor autorizou depois de a vitrine declarar `agents.search` ([ADR-015](../../docs/adr/adr-015-busca-por-agentes-de-ia.md), itens 4 e 5). `storeOffers` grava duas coisas em toda resposta, da passada ou da busca por ids, com a busca por agentes ligada ou não:
 
 | Coluna | Valor |
 | --- | --- |
@@ -240,7 +240,7 @@ Para acompanhar, veja **Fotos** no detalhe do site no painel: as contagens, as o
 
 ### Conexão dos sites *(#33; status e moderação: #34)*
 
-Os sites se conectam pelo **protocolo de marketplace v1** da Imobiliária Aberta ([ADR-008](../../docs/adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md)), na versão v0.11.0 ou superior ([ADR-011](../../docs/adr/adr-011-copia-local-das-fotos.md); a v0.10.0 ainda conecta, sem as fotos). A busca por agentes de IA pede a v0.12.0 no site ([ADR-012](../../docs/adr/adr-012-busca-por-agentes-de-ia.md)). A vitrine é cliente OAuth público; o operador **não cadastra** sites nem cola chaves.
+Os sites se conectam pelo **protocolo de marketplace v1** da Imobiliária Aberta ([ADR-008](../../docs/adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md)), na versão v0.11.0 ou superior ([ADR-011](../../docs/adr/adr-011-copia-local-das-fotos.md); a v0.10.0 ainda conecta, sem as fotos). A busca por agentes de IA pede a v0.12.0 no site ([ADR-015](../../docs/adr/adr-015-busca-por-agentes-de-ia.md)). A vitrine é cliente OAuth público; o operador **não cadastra** sites nem cola chaves.
 
 | Quem | Faz |
 | --- | --- |
@@ -381,7 +381,7 @@ Num teste que só precisa da oferta no ar, chame `markPhotosCopied` (`test/helpe
 
 ### Busca por agentes de IA *(marca, capacidade e regra: #133; avisos e painel: #134; servidor: #88; cards: #91)*
 
-A vitrine responde a agentes de IA em `POST /mcp`, com a ferramenta `search_offers` ([ADR-012](../../docs/adr/adr-012-busca-por-agentes-de-ia.md)). O formato do pedido e da resposta é o do [contrato da busca](https://github.com/angelojrp/imobiliaria-aberta/blob/v0.12.0/docs/api/marketplace/agent-search/README.md) da Imobiliária Aberta: leia-o antes de codificar. As regras da vitrine estão em `agent_search` e `agent_visibility` do [blueprint](../blueprint/blueprint-backend.yaml).
+A vitrine responde a agentes de IA em `POST /mcp`, com a ferramenta `search_offers` ([ADR-015](../../docs/adr/adr-015-busca-por-agentes-de-ia.md)). O formato do pedido e da resposta é o do [contrato da busca](https://github.com/angelojrp/imobiliaria-aberta/blob/v0.12.0/docs/api/marketplace/agent-search/README.md) da Imobiliária Aberta: leia-o antes de codificar. As regras da vitrine estão em `agent_search` e `agent_visibility` do [blueprint](../blueprint/blueprint-backend.yaml).
 
 1. **Ligar:** `AGENT_SEARCH_ENABLED=true` declara `agents.search` no documento do cliente e abre a rota. Desligada, o padrão, o documento, `/conectar`, o status e o painel não mudam, e a rota nem é registrada. Sem a política e o termo no tema, ligar não tem efeito, e o log diz o que falta.
 2. **Selecionar:** toda consulta parte de `agentOfferCondition` (`src/offers/visibility.ts`), a regra única, construída sobre `visibleOfferCondition` e com os mesmos parâmetros, sobre `offers` junto com `site_connections`:
@@ -405,7 +405,7 @@ AND a url cabe no schema da resposta (https:// em minúsculas, sem espaços, at�
 | `src/agents/search.ts` | `searchForAgents`: filtros, município ambíguo, cobertura, prazo de 5 s e a resposta campo a campo. Nunca lança: a falha vira `unavailable` |
 | `src/agents/mcp.ts` | `handleMcp`: JSON-RPC e as duas gerações do protocolo, sem conhecer o Fastify |
 | `src/routes/public/agents.ts` | HTTP de `/mcp`: limites, `Origin`, `405`, `413`, `415`, `no-store` e o log |
-| `src/agents/cards.ts` | O recurso dos cards e o `_meta` que o liga à ferramenta ([ADR-013](../../docs/adr/adr-013-cards-das-ofertas-na-conversa.md)) |
+| `src/agents/cards.ts` | O recurso dos cards e o `_meta` que o liga à ferramenta ([ADR-016](../../docs/adr/adr-016-cards-das-ofertas-na-conversa.md)) |
 | `templates/agent/offer-cards.html` | O componente: um HTML com estilo e script, que fala MCP Apps por `postMessage` |
 
 | Situação | Resposta |
@@ -505,7 +505,7 @@ O `AUTH_MODE` só muda **como** a pessoa entra e **de onde** vem o papel. Permis
 - Use o logger do Fastify (pino). Os caminhos redigidos estão no blueprint (`logging`).
 - Registre erros como `{ err }`: o serializador de `src/logger.ts` tira os parâmetros das consultas do Drizzle que falharam. Não ponha o erro do banco, a mensagem dele ou `params` em outro campo do log.
 - Nas rotas públicas, registre o método, o padrão da rota, o status e a duração. Não registre o IP do visitante nem a query string.
-- Em `/mcp` *(#88)*, a rota registra também o método do MCP, o `status`, a `coverage` e a quantidade de ofertas. Os filtros da busca vêm de uma conversa: não vão para o log em nenhum nível ([ADR-012](../../docs/adr/adr-012-busca-por-agentes-de-ia.md), item 7).
+- Em `/mcp` *(#88)*, a rota registra também o método do MCP, o `status`, a `coverage` e a quantidade de ofertas. Os filtros da busca vêm de uma conversa: não vão para o log em nenhum nível ([ADR-015](../../docs/adr/adr-015-busca-por-agentes-de-ia.md), item 7).
 - Nunca registre chave, senha, código, token, cookie ou o corpo cru de uma resposta do feed.
 
 ---
@@ -566,7 +566,7 @@ Use este checklist em todo PR que toque **autenticação, painel, chaves do feed
 - [ ] O endpoint de status é só leitura, tem limite e responde `401` a token desconhecido sem distinguir os casos.
 - [ ] Recusar e encerrar chamam a revogação fora da transação, mantêm a chave cifrada só enquanto a revogação está pendente e auditam o resultado.
 
-**Busca por agentes de IA ([ADR-012](../../docs/adr/adr-012-busca-por-agentes-de-ia.md), a partir da #133)**
+**Busca por agentes de IA ([ADR-015](../../docs/adr/adr-015-busca-por-agentes-de-ia.md), a partir da #133)**
 
 - [ ] Todo caminho até um agente usa a regra única de `agent_visibility`. Os testes cobrem a marca ausente, `false`, leitura com mais de 24 horas, site suspenso e `401`.
 - [ ] Com `AGENT_SEARCH_ENABLED=false`, o documento do cliente não muda e `/mcp` responde `404` (há teste).

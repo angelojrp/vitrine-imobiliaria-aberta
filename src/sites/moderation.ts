@@ -249,7 +249,7 @@ export interface SiteSummary {
   lastSuccessAt: Date | null;
   lastError: string | null;
   consecutiveFailures: number;
-  /** O site autorizou agentes? null enquanto não se sabe (ADR-012, item 5). */
+  /** O site autorizou agentes? null enquanto não se sabe (ADR-015, item 5). */
   agentsAuthorized: boolean | null;
 }
 

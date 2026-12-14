@@ -6,7 +6,7 @@ import type { SearchResult } from "../src/agents/contract.js";
 import { FakeDocument, type FakeElement } from "./helpers/fake-dom.js";
 
 /**
- * O componente dos cards (ADR-013): o script do próprio recurso roda aqui, contra um host
+ * O componente dos cards (ADR-016): o script do próprio recurso roda aqui, contra um host
  * simulado que fala MCP Apps, com os exemplos publicados do contrato.
  */
 

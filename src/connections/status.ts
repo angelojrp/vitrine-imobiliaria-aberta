@@ -62,7 +62,7 @@ type TokenConnection = NonNullable<Awaited<ReturnType<typeof connectionByToken>>
 /**
  * O texto padrão do estado. Com a busca por agentes ligada, quem está ou pode vir a estar na
  * vitrine (aprovada ou em análise) e não autorizou agentes recebe o que fazer. Só `false`
- * conta: `null` é "ainda não se sabe", como logo depois de autorizar de novo (ADR-012, item 5).
+ * conta: `null` é "ainda não se sabe", como logo depois de autorizar de novo (ADR-015, item 5).
  */
 function defaultMessage(row: TokenConnection, agentSearch: boolean): string {
   const message = DEFAULT_STATUS_MESSAGES[row.status];

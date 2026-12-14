@@ -15,15 +15,15 @@ decisions:
   - ../../docs/adr/adr-009-leitura-pelo-feed-v2.md
   - ../../docs/adr/adr-010-sites-locais-por-http.md
   - ../../docs/adr/adr-011-copia-local-das-fotos.md
-  - ../../docs/adr/adr-012-busca-por-agentes-de-ia.md
-  - ../../docs/adr/adr-013-cards-das-ofertas-na-conversa.md
+  - ../../docs/adr/adr-015-busca-por-agentes-de-ia.md
+  - ../../docs/adr/adr-016-cards-das-ofertas-na-conversa.md
 
 description: >
   Escopo backend: código em src/ dos três processos (web, worker e cli),
   configuração, banco, cifragem, leitura segura do feed, fila, cópia local das fotos (ADR-011), conexão dos
   sites pelo protocolo de marketplace v1 (ADR-008), sites,
   autenticação, papéis e auditoria, municípios, visibilidade e retenção das
-  ofertas, busca, página da oferta, SEO, busca por agentes de IA (ADR-012,
+  ofertas, busca, página da oferta, SEO, busca por agentes de IA (ADR-015,
   planned), renderização com modelos de visão,
   segurança HTTP, logs e testes. Ao implementar uma seção planned, siga a
   regra, descreva o código real e mude o status no mesmo PR. A #33 implementou
@@ -65,7 +65,7 @@ project_structure:
     - "src/search/ — params.ts (#6): parâmetros da URL validados por TypeBox, cursor opaco e montagem da query string; query.ts (#6): consulta (filtros, texto, ordenação e keyset nos dois sentidos), sugestões por trigramas, lista de municípios e existência por município e tipo"
     - "src/routes/public/search.ts — GET /busca e GET /<uf>/<municipio>[/<tipo>] (#6)"
     - "src/seo/ — head.ts (#8): bloco de metadados do <head> (description, canônica, robots, Open Graph e JSON-LD escapado); sitemap.ts: consulta das páginas por município e tipo, cache em memória e índice acima de 50 mil URLs; robots.ts. As rotas /robots.txt, /sitemap.xml e /sitemap-N.xml ficam em src/routes/public/seo.ts"
-    - "src/agents/ — (#88) busca por agentes de IA (ADR-012): contract.ts (a ferramenta search_offers, os schemas e as instruções do contrato 1.0, e a conferência dos argumentos), search.ts (filtros, cobertura, município ambíguo e a resposta campo a campo), mcp.ts (JSON-RPC e as duas gerações do protocolo, sem HTTP) e cards.ts (#91: o recurso do componente dos cards, em templates/agent/offer-cards.html); a rota POST /mcp, os limites e o log ficam em src/routes/public/agents.ts"
+    - "src/agents/ — (#88) busca por agentes de IA (ADR-015): contract.ts (a ferramenta search_offers, os schemas e as instruções do contrato 1.0, e a conferência dos argumentos), search.ts (filtros, cobertura, município ambíguo e a resposta campo a campo), mcp.ts (JSON-RPC e as duas gerações do protocolo, sem HTTP) e cards.ts (#91: o recurso do componente dos cards, em templates/agent/offer-cards.html); a rota POST /mcp, os limites e o log ficam em src/routes/public/agents.ts"
     - "src/housekeeping/ — index.ts (#4, #5): limpeza de hora em hora sob advisory lock (sessões, links, auditoria, retirada por site parado, marcadores, histórico de leituras e avisos de mudança)"
     - "templates/public/ — templates Liquid embutidos, sobrescrevíveis pelo tema (layout, home, not-found, error e partials/)"
     - "templates/panel/ — templates Liquid do painel (#4), nunca sobrescritos pelo tema; layout.liquid traz o menu lateral, e partials/ traz error, icon (ícones decorativos) e time (tempo relativo com a data de Brasília em title) (#62)"
@@ -108,8 +108,8 @@ config:
     TOMBSTONE_RETENTION_DAYS: "padrão 180; de 1 a 3650"
     READ_LOG_RETENTION_DAYS: "padrão 30; de 1 a 3650"
     AUDIT_RETENTION_DAYS: "padrão 365; de 1 a 3650"
-    AGENT_SEARCH_ENABLED: "true ou false (padrão); true declara agents.search no documento do cliente (#133) e abre POST /mcp (#88) (ADR-012, item 1). Exige a conexão de sites disponível (política e termo no tema); sem ela, não tem efeito, e um aviso na inicialização diz o que falta"
-    AGENT_SEARCH_HOURLY_LIMIT: "(#88) padrão 1200; de 60 a 100000 chamadas da ferramenta por hora, de todos os clientes somados (ADR-012, item 6)"
+    AGENT_SEARCH_ENABLED: "true ou false (padrão); true declara agents.search no documento do cliente (#133) e abre POST /mcp (#88) (ADR-015, item 1). Exige a conexão de sites disponível (política e termo no tema); sem ela, não tem efeito, e um aviso na inicialização diz o que falta"
+    AGENT_SEARCH_HOURLY_LIMIT: "(#88) padrão 1200; de 60 a 100000 chamadas da ferramenta por hora, de todos os clientes somados (ADR-015, item 6)"
     AGENT_SEARCH_ASSISTANT_URI: "(#92) opcional; https, sem usuário nem senha, até 2000 caracteres; entra em imobiliaria_aberta.assistant_uri só junto de agents.search; com a busca desligada, só um aviso na inicialização"
     OPENAI_APPS_CHALLENGE_TOKEN: "(#92) opcional; ASCII visível, sem espaços, até 512 caracteres; com valor, GET /.well-known/openai-apps-challenge responde só o texto"
     TRUST_PROXY: "padrão vazio; endereços IP ou faixas CIDR do proxy confiável, separados por vírgula (trustProxy do Fastify; os limites por IP de /conectar e de /mcp dependem dele)"
@@ -163,7 +163,7 @@ database:
         - "connected_at (primeira autorização), reconnected_at (última)"
         - "next_read_at, lease_until (renovada antes de cada pedido), retry_at (espera depois de uma falha, que adia a passada e os avisos), consecutive_failures"
         - "photos_lease_until, photos_retry_at e photos_failures: concessão e espera da cópia das fotos, separadas das do feed (ADR-011; drizzle/0012_copia_das_fotos.sql, #119). Ao liberar, photos_lease_until fica com a hora em que o turno parou"
-        - "agents_authorized boolean (#133, drizzle/0015_marca_para_agentes.sql): situação da conexão para agentes. true autorizou, false não autorizou, null ainda não se sabe, conforme a última resposta do feed com ofertas (página ou busca por ids) trouxe shareWithAgents, true ou false, em alguma delas. Resposta sem ofertas não a muda; volta a null na reconexão (ADR-012, item 5)"
+        - "agents_authorized boolean (#133, drizzle/0015_marca_para_agentes.sql): situação da conexão para agentes. true autorizou, false não autorizou, null ainda não se sabe, conforme a última resposta do feed com ofertas (página ou busca por ids) trouxe shareWithAgents, true ou false, em alguma delas. Resposta sem ofertas não a muda; volta a null na reconexão (ADR-015, item 5)"
         - "last_read_at, last_success_at (só a passada completa), last_result, last_error, offer_count"
         - "created_at, updated_at"
       indexes: ["(status, next_read_at) para a reivindicação", "base_url única", "connection_token_hash único"]
@@ -205,7 +205,7 @@ database:
         - "published_at, availability_checked_at, source_updated_at (null no marcador)"
         - "payload_hash (SHA-256 da versão e do payload), feed_version, payload jsonb (null no marcador)"
         - "search_vector tsvector, search_terms text (null no marcador)"
-        - "share_with_agents boolean, não nula, padrão false (#133, drizzle/0015_marca_para_agentes.sql): a marca shareWithAgents da última leitura; ausente no feed vale false, e o marcador volta a false (ADR-012, item 4). Sem preenchimento na migração: a marca só chega depois de uma autorização nova, e muda o payload_hash"
+        - "share_with_agents boolean, não nula, padrão false (#133, drizzle/0015_marca_para_agentes.sql): a marca shareWithAgents da última leitura; ausente no feed vale false, e o marcador volta a false (ADR-015, item 4). Sem preenchimento na migração: a marca só chega depois de uma autorização nova, e muda o payload_hash"
         - "photos_ready_at (quando as fotos ficaram prontas para a oferta aparecer, ADR-011, item 5; null esconde a oferta e é o valor do marcador), photos_settled (a espera da estreia acabou; regras em photo_copy)"
         - "CHECK offers_marker_check: ativa tem payload, preço, hash e busca, sem removed_at; marcador tem removed_at e nenhum deles"
       indexes:
@@ -295,7 +295,7 @@ feed_contract:
     - "Versão MAJOR diferente de 2 é recusada como erro do site (unsupported_version), sem retirar ofertas. O texto do erro dela e o do 404 dizem que o corretor precisa atualizar o site para a v0.11.0 ou superior (ADR-011), se for o caso, e conectá-lo de novo: o feed_endpoint gravado só muda na reconexão, sem migração e sem reler os metadados."
     - "url da oferta e url das fotos: só https: (no modo local, também http: de um host local, ADR-010), sem credenciais; a url da oferta precisa estar no domínio da base_url do site (o mesmo host, com ou sem www., e a mesma porta) (ADR-004). Foto inválida (sem https ou fora do contrato) é descartada do payload gravado; oferta com url inválida é recusada."
     - "Versões reduzidas (2.1, ADR-011): photos[].variants (url, width, height) é opcional. Cada versão é conferida à parte, com a regra de endereço da foto; a inválida (inclusive com texto que o PostgreSQL não guarda) sai do payload sem recusar a foto nem a oferta, e variants que não é lista sai inteiro. Ausente, null e lista vazia são a mesma coisa. O feed 2.0 continua sendo lido."
-    - "Marca para agentes (2.2, ADR-012): shareWithAgents só vem, em todas as ofertas, para a conexão autorizada com a capacidade agents.search. Só o booleano true libera; ausente, null ou outro tipo vale false, sem recusar a oferta, e o campo fica no payload como veio. É lida em toda página e busca por ids, com a busca por agentes ligada ou não (offers.share_with_agents). O updatedAt da oferta não muda com ela: quem percebe a mudança é o payload_hash."
+    - "Marca para agentes (2.2, ADR-015): shareWithAgents só vem, em todas as ofertas, para a conexão autorizada com a capacidade agents.search. Só o booleano true libera; ausente, null ou outro tipo vale false, sem recusar a oferta, e o campo fica no payload como veio. É lida em toda página e busca por ids, com a busca por agentes ligada ou não (offers.share_with_agents). O updatedAt da oferta não muda com ela: quem percebe a mudança é o payload_hash."
     - "Leitura (read.ts): reivindica a conexão (estado legível, com chave, sem concessão em vigor) gravando lease_until = agora + FEED_TIMEOUT + 60 s, decifra a chave (AAD site:<id>) e faz uma passada completa pelo safe_fetch, com a chave só no Authorization. Falha (rede, prazo, tamanho, redirecionamento, endereço bloqueado, HTTP diferente de 200 e 401, JSON ou página inválida, limites da passada, chave que não decifra) grava last_read_at, last_result (o código), last_error (texto sem URL, cabeçalho, chave nem corpo), soma consecutive_failures, agenda next_read_at com a espera crescente e libera a concessão, sem retirar ofertas (regras em worker_queue)."
     - "Passada: GET {feed_endpoint}?limit=200&cursor= até nextCursor null, com o cursor como veio e fora do log. FEED_TIMEOUT e FEED_MAX_RESPONSE_BYTES valem por pedido. O primeiro pedido não espera; entre o início de um e o do seguinte passam 1,2 s, na mesma concessão (até 50 por minuto; o limite da chave é 60)."
     - "Retirada por marcação: cada página é gravada na própria transação e anota confirmed_at em toda oferta válida, inclusive a de payload_hash igual. Só depois da última página, numa transação, viram marcador as ofertas ativas com confirmed_at nulo ou anterior ao início da passada. O início é o maior entre o relógio e o maior confirmed_at do site mais 1 ms, e confirmed_at nunca é gravado antes do início: a retirada não depende de o relógio só andar para a frente."
@@ -375,7 +375,7 @@ visibility:
     - "Oferta não visível que ainda está ativa responde 404 na página da oferta; marcador responde 410 (ADR-003)."
 
 agent_visibility:
-  status: implemented # #133 (ADR-012, item 4): agentOfferCondition em src/offers/visibility.ts; a #88 a usa na busca e acrescentou o formato da url
+  status: implemented # #133 (ADR-015, item 4): agentOfferCondition em src/offers/visibility.ts; a #88 a usa na busca e acrescentou o formato da url
   module: src/offers/
   rule: >-
     Uma oferta pode ir a um agente de IA quando: vale visibleOfferCondition inteira E
@@ -467,7 +467,7 @@ connections:
   routes: "GET /oauth/client.json, GET /.well-known/imobiliaria-aberta, GET e POST /conectar, GET /conectar/retorno, GET /api/conexoes/status e POST /api/conexoes/avisos; todas públicas e anônimas (config.public: true), sem sessão do painel"
   rules:
     - "Protocolo de marketplace v1 da Imobiliária Aberta (v0.11.0 ou superior, ADR-011; a v0.10.0, com o feed 2.0, ainda conecta), ou outro software com o mesmo protocolo e o feed v2: a vitrine é cliente público, sem segredo, com PKCE S256, state e conferência de iss (RFC 9207). Quem conecta é o corretor, sem conta na vitrine; o operador não cadastra sites nem cola chaves."
-    - "client_id = PUBLIC_URL + /oauth/client.json; redirect_uris = [PUBLIC_URL + /conectar/retorno]; scope feed.read; token_endpoint_auth_method none; imobiliaria_aberta com protocol_versions [\"1\"], capabilities [\"feed.read\", \"feed.notify\"], connection_status_endpoint, webhook_endpoint (PUBLIC_URL + /api/conexoes/avisos) e region (MARKETPLACE_REGION_*). A instalação só avisa quem declarava os dois no último consentimento: uma conexão autorizada antes disso precisa ser reconectada (ADR-009, item 2). Com AGENT_SEARCH_ENABLED=true (#133), capabilities leva também agents.search, com a mesma regra de nova autorização (ADR-012, item 1), e, com AGENT_SEARCH_ASSISTANT_URI (#92), assistant_uri. policy_uri vem de legal.privacyUrl do tema; sem ela, aviso na inicialização e /conectar indisponível."
+    - "client_id = PUBLIC_URL + /oauth/client.json; redirect_uris = [PUBLIC_URL + /conectar/retorno]; scope feed.read; token_endpoint_auth_method none; imobiliaria_aberta com protocol_versions [\"1\"], capabilities [\"feed.read\", \"feed.notify\"], connection_status_endpoint, webhook_endpoint (PUBLIC_URL + /api/conexoes/avisos) e region (MARKETPLACE_REGION_*). A instalação só avisa quem declarava os dois no último consentimento: uma conexão autorizada antes disso precisa ser reconectada (ADR-009, item 2). Com AGENT_SEARCH_ENABLED=true (#133), capabilities leva também agents.search, com a mesma regra de nova autorização (ADR-015, item 1), e, com AGENT_SEARCH_ASSISTANT_URI (#92), assistant_uri. policy_uri vem de legal.privacyUrl do tema; sem ela, aviso na inicialização e /conectar indisponível."
     - "Descoberta em /.well-known/imobiliaria-aberta: client_id, connect_uri (PUBLIC_URL + /conectar) e protocol_versions. Os dois documentos são validados nos testes contra os JSON Schemas da especificação, copiados para test/fixtures/marketplace-v1/."
     - "GET /conectar não busca nem grava nada: com ?site=, só preenche o endereço e pede confirmação. O POST confere Origin contra PUBLIC_URL, tem limite por IP e teto de pedidos abertos, e exige o aceite do termo de adesão."
     - "O POST reduz o endereço à origem https (no modo local, também http de um host local, ADR-010), busca /.well-known/oauth-authorization-server pelo safe_fetch e confere: esquema, issuer idêntico à origem, protocol_versions com \"1\" e authorization_endpoint, token_endpoint, revocation_endpoint e feed_endpoint https na origem do issuer. O feed é lido no feed_endpoint dos metadados, nunca montado."
@@ -621,7 +621,7 @@ seo:
 # ─────────────────────────────────────────────────────────────────────────────
 
 agent_search:
-  status: implemented # ADR-012: a #133 trouxe a variável, a capacidade e a situação por site (agents_authorized); a #134, os avisos ao corretor e o painel; a #88, o servidor e a ferramenta (src/agents/ e src/routes/public/agents.ts); a #91, os cards (ADR-013)
+  status: implemented # ADR-015: a #133 trouxe a variável, a capacidade e a situação por site (agents_authorized); a #134, os avisos ao corretor e o painel; a #88, o servidor e a ferramenta (src/agents/ e src/routes/public/agents.ts); a #91, os cards (ADR-016)
   module: src/agents/
   routes: "POST /mcp (os demais métodos: 405, com Allow); sem AGENT_SEARCH_ENABLED, ou sem a conexão de sites disponível, a rota não é registrada e responde 404"
   contract: "Contrato da busca 1.0 da Imobiliária Aberta (variables.agentSearchContractRef do índice). O contrato prevalece sobre esta seção; aqui só fica o que ele deixa para o marketplace"
@@ -634,7 +634,7 @@ agent_search:
     - "A geração sai do pedido: com a versão em _meta, vale a 2026-07-28, e MCP-Protocol-Version, Mcp-Method e Mcp-Name precisam bater com o corpo (400, -32020); sem ela, MCP-Protocol-Version traz uma das anteriores, menos no initialize, que combina a versão. Versão desconhecida: 400, -32022, com a lista das atendidas. Método desconhecido: 404 na 2026-07-28 e 200 nas anteriores, sempre com -32601. Erro sem id conhecido sai sem o campo id. Na 2026-07-28, server/discover, as listas e resources/read podem ser guardados pelo cliente por 1 hora (ttlMs), e Mcp-Name repete o nome em tools/call e o uri em resources/read. Recurso desconhecido: -32602 na 2026-07-28 e -32002 nas anteriores."
     - "Código próprio, sem SDK, com TypeBox. Nenhum código da Imobiliária Aberta; só os arquivos publicados do contrato, em test/fixtures/marketplace-v1/."
     - "A ferramenta search_offers e as instructions seguem tool-v1.json, com todos os filtros. Argumento fora do schema é recusado, sem conversão de tipos: isError true, com um texto que diz o que cada filtro aceita e não repete o que veio. O servidor informa o nome da vitrine e a versão do contrato, nunca a da instalação."
-    - "Cards (#91, ADR-013): um recurso ui://vitrine/offer-cards-v1.html (text/html;profile=mcp-app), de templates/agent/offer-cards.html, ligado à ferramenta por _meta.ui.resourceUri e openai/outputTemplate, o único acréscimo ao contrato; content e structuredContent não mudam. Mudança que quebre o componente pede um uri novo. CSP pedida: resourceDomains só com PUBLIC_URL, connectDomains vazio, sem iframe; _meta.ui.domain é PUBLIC_URL (https). O componente não tem dependência nem build, não é parte da API do tema e só monta texto por nó de texto."
+    - "Cards (#91, ADR-016): um recurso ui://vitrine/offer-cards-v1.html (text/html;profile=mcp-app), de templates/agent/offer-cards.html, ligado à ferramenta por _meta.ui.resourceUri e openai/outputTemplate, o único acréscimo ao contrato; content e structuredContent não mudam. Mudança que quebre o componente pede um uri novo. CSP pedida: resourceDomains só com PUBLIC_URL, connectDomains vazio, sem iframe; _meta.ui.domain é PUBLIC_URL (https). O componente não tem dependência nem build, não é parte da API do tema e só monta texto por nó de texto."
     - "O card mostra só o que a resposta traz, com o preço na unidade dele, custo null como não informado, o anunciante e o botão Ver anúncio original (ui/open-link), que só existe para url https na origem de site. Grade de uma coluna na tela estreita, quatro à vista e Mostrar mais. Parcial mostra a message; vazia não mostra card (test/offer-cards.test.ts)."
     - "Público, sem login e sem chave. Origin presente e diferente de PUBLIC_URL: 403. Sem CORS. Cache-Control: no-store."
     - "Só o banco responde: nenhuma chamada a um site, sem cache nem índice próprio. Toda consulta parte de agent_visibility."
@@ -684,7 +684,7 @@ logging:
   rules:
     - "pino em JSON no stdout; redige authorization, cookie, set-cookie, chaves do feed, connection_token, senha, código, token e as rotas /painel/ativar/:token e /conectar/retorno."
     - "Rotas públicas: método, padrão da rota, status e duração; sem IP do visitante e sem query string (ADR-003)."
-    - "(#88) /mcp: além disso, o método do MCP (só os conhecidos; os demais saem como outro), o status e a coverage da resposta e a quantidade de ofertas. Da busca que falhou, só o código do erro (SQLSTATE ou search_timeout), sem a mensagem do banco. Nunca os filtros, o corpo, o IP, o agente do navegador nem o _meta, em nenhum nível de log (ADR-012, item 7)."
+    - "(#88) /mcp: além disso, o método do MCP (só os conhecidos; os demais saem como outro), o status e a coverage da resposta e a quantidade de ofertas. Da busca que falhou, só o código do erro (SQLSTATE ou search_timeout), sem a mensagem do banco. Nunca os filtros, o corpo, o IP, o agente do navegador nem o _meta, em nenhum nível de log (ADR-015, item 7)."
     - "O serializador de err (src/logger.ts, no web, no worker e no cli) tira os parâmetros da consulta que falhou: o DrizzleQueryError os leva na mensagem, no stack e em params (hash de senha, segredo cifrado, hash de token). Ficam a consulta com os marcadores e a causa, com o SQLSTATE."
     - "Testes conferem que a chave do feed e o connection_token não aparecem em logs nem em respostas HTTP."
 

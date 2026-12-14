@@ -10,7 +10,7 @@ import {
 } from "./contract.js";
 
 /**
- * Servidor MCP sem sessão, só com o que a busca e os cards precisam (ADR-012, item 2; ADR-013):
+ * Servidor MCP sem sessão, só com o que a busca e os cards precisam (ADR-015, item 2; ADR-016):
  * recebe o corpo e os cabeçalhos de um POST e devolve o status e o JSON da resposta. O HTTP fica
  * em src/routes/public/agents.ts.
  *
