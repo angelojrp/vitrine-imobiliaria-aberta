@@ -397,6 +397,7 @@ AND a url cabe no schema da resposta (https:// em minúsculas, sem espaços, at�
 3. **Responder:** monte cada campo à mão, a partir do `payload`. `site` é a `base_url` da conexão, `readAt` é o `confirmed_at` e `photo` é a cópia da vitrine. O bairro nunca passa de `location.precision`, e o filtro de localidade segue a mesma regra.
 4. **Dizer o estado certo:** falha do banco é `unavailable`, nunca `empty`. Um site que autorizou agentes e está sem leitura completa há mais de 24 horas torna a resposta `partial`. Quem autorizou está em `site_connections.agents_authorized`.
 5. **Conferir:** as respostas passam nos schemas publicados, guardados em `test/fixtures/marketplace-v1/agent-search/` (`test/agent-search.test.ts`).
+6. **Publicar** *(#92)*: o operador publica o próprio plugin ([guia](../../docs/operacao/publicar-plugin.md), modelos em `docs/modelos/plugin/`). O desafio de domínio sai de `OPENAI_APPS_CHALLENGE_TOKEN` (`src/routes/public/domain-challenge.ts`), e o `assistant_uri`, de `AGENT_SEARCH_ASSISTANT_URI`, só com a busca ligada. Ao mudar a ferramenta, confira os modelos e o guia.
 
 | Arquivo | O que faz |
 | --- | --- |

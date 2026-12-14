@@ -86,6 +86,27 @@ describe("documento de metadados do cliente (/oauth/client.json)", () => {
     });
   });
 
+  it("assistant_uri só é declarado quando o operador o informa e a busca está ligada", () => {
+    const assistantUri = "https://assistente.example.com/vitrine";
+    const documentFor = (sources: Partial<MarketplaceSources>) => {
+      const availability = resolveMarketplace({
+        publicUrl: PUBLIC_URL,
+        marketplace: { name: null, regionStates: [], regionCities: [] },
+        siteName: "Vitrine",
+        logoUrl: null,
+        legal: themeWithLegal().identity.legal,
+        ...sources,
+      });
+      if (!availability.available) throw new Error("deveria estar disponível");
+      const document = buildClientMetadata(availability.marketplace);
+      expect(schemaErrors("client-metadata-v1", document)).toEqual([]);
+      return document.imobiliaria_aberta as Record<string, unknown>;
+    };
+    expect(documentFor({ agentSearch: true, assistantUri }).assistant_uri).toBe(assistantUri);
+    expect(documentFor({ agentSearch: true })).not.toHaveProperty("assistant_uri");
+    expect(documentFor({ agentSearch: false, assistantUri })).not.toHaveProperty("assistant_uri");
+  });
+
   it("busca por agentes ligada sem a conexão de sites: sem documento, com aviso do que falta", async () => {
     const theme = themeWithLegal({ privacyUrl: null });
     for (const agentSearch of [true, false]) {

@@ -43,6 +43,8 @@ export interface Marketplace {
   region: { states: string[]; cities: number[] };
   /** Declara agents.search no documento do cliente. */
   agentSearch: boolean;
+  /** Endereço público do assistente, informado pelo operador; só vale com agents.search. */
+  assistantUri: string | null;
 }
 
 export type MarketplaceAvailability =
@@ -64,6 +66,8 @@ export interface MarketplaceSources {
   legal: ThemeLegal;
   /** AGENT_SEARCH_ENABLED; desligada por padrão. */
   agentSearch?: boolean;
+  /** AGENT_SEARCH_ASSISTANT_URI; sem ela, nenhum endereço é declarado. */
+  assistantUri?: string | null;
 }
 
 /**
@@ -96,6 +100,7 @@ export function resolveMarketplace(sources: MarketplaceSources): MarketplaceAvai
         cities: sources.marketplace.regionCities,
       },
       agentSearch: sources.agentSearch ?? false,
+      assistantUri: sources.assistantUri ?? null,
     },
   };
 }
@@ -123,6 +128,9 @@ export function buildClientMetadata(marketplace: Marketplace): Record<string, un
         : CAPABILITIES,
       connection_status_endpoint: `${marketplace.publicUrl}${STATUS_PATH}`,
       webhook_endpoint: `${marketplace.publicUrl}${NOTICE_PATH}`,
+      ...(marketplace.agentSearch && marketplace.assistantUri
+        ? { assistant_uri: marketplace.assistantUri }
+        : {}),
       ...(Object.keys(region).length > 0 ? { region } : {}),
     },
   };
