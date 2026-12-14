@@ -357,6 +357,19 @@ docker compose exec -T db psql -U vitrine -d vitrine -c \
 
 Depois, `docker compose start worker` e peça uma leitura com `docker compose exec worker node dist/cli.js read-site <endereço do site>`.
 
+### Cards na conversa
+
+Os cards ([ADR-013](../../docs/adr/adr-013-cards-das-ofertas-na-conversa.md)) aparecem junto da resposta, nas mesmas perguntas. Depois de atualizar a vitrine, atualize o plugin no ChatGPT, para ele ler a ferramenta de novo. Confira no **computador** e no **celular** ([#91](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/91)):
+
+| O que fazer | Esperado |
+| --- | --- |
+| A pergunta de compra | Um card, com foto, preço total, anunciante e **Ver anúncio original**, que abre a oferta no site dele |
+| Uma pergunta com várias ofertas | Preço e anunciante em cada card; acima de quatro, **Mostrar mais** |
+| A pergunta sem resultado | Nenhum card |
+| A da fonte sem leitura | O aviso de cobertura parcial |
+| Só pelo teclado, no computador | Tab chega a cada botão, com o foco visível, e Enter abre |
+| Celular | Uma coluna, sem rolagem para os lados |
+
 ### Dois anunciantes
 
 Para conferir a busca com ofertas de dois sites ([#90](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/90)), conecte uma **segunda instalação**, com endereço, banco, conta do dono e autorização próprios, e a mesma carga. A carga dá às duas o mesmo nome e os mesmos imóveis. Na segunda, antes de conectar, troque o nome e o CRECI (**Configurações > Identidade do site**) por dados fictícios e baixe o preço do apartamento à venda para R$ 295.000.

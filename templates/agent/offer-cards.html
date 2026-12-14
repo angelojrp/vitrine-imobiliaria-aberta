@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ofertas da busca</title>
+<!--
+  Cards das ofertas na conversa (ADR-013; MCP Apps 2026-01-26). Um arquivo só, sem dependência
+  nem build: o host o pede por resources/read e o roda num iframe isolado. Todo texto do anúncio
+  entra por nó de texto, nunca como HTML. O que a resposta não traz não aparece.
+-->
+<style>
+:root {
+  color-scheme: light;
+  --text: var(--color-text-primary, #1c1c1c);
+  --muted: var(--color-text-secondary, #555555);
+  --surface: var(--color-background-primary, #ffffff);
+  --line: var(--color-border-primary, #d4d4d4);
+  --focus: var(--color-ring-primary, #1a6dd8);
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --text: var(--color-text-primary, #f2f2f2);
+  --muted: var(--color-text-secondary, #bdbdbd);
+  --surface: var(--color-background-primary, #212121);
+  --line: var(--color-border-primary, #4a4a4a);
+  --focus: var(--color-ring-primary, #7ab4ff);
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-sans, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
+  font-size: 15px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+p, h2, ul { margin: 0; padding: 0; }
+ul { list-style: none; }
+.notice, .footnote { padding: 8px 4px; }
+.notice { border-left: 3px solid var(--focus); padding-left: 10px; margin: 4px 4px 12px; }
+.footnote { color: var(--muted); font-size: 13px; }
+.offers {
+  display: grid;
+  /* Sem esticar: o card sem foto não fica com um vão no meio. */
+  align-items: start;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  padding: 4px;
+}
+.offer {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--border-radius-lg, 12px);
+}
+.offer[hidden] { display: none; }
+.photo { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+.body { display: flex; flex-direction: column; gap: 6px; padding: 12px; }
+.kind { color: var(--muted); font-size: 13px; }
+.price { font-size: 20px; font-weight: 700; }
+.unit { font-size: 14px; font-weight: 400; }
+h2 { font-size: 16px; font-weight: 600; }
+.costs, .checked { color: var(--muted); font-size: 13px; }
+.facts { display: flex; flex-wrap: wrap; gap: 6px; font-size: 13px; }
+.facts li { border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px; }
+.advertiser { border-top: 1px solid var(--line); padding-top: 8px; }
+.open, .more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 8px 16px;
+  border-radius: var(--border-radius-md, 8px);
+  font: inherit;
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+}
+.open { background: var(--text); color: var(--surface); text-decoration: none; }
+.more { width: calc(100% - 8px); margin: 8px 4px 0; background: transparent; color: var(--text); border: 1px solid var(--line); }
+.open:focus-visible, .more:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.failure { font-size: 13px; user-select: all; }
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script>
+(() => {
+  "use strict";
+
+  /** Cards à vista antes do "Mostrar mais": a resposta não vira uma coluna longa na conversa. */
+  const VISIBLE = 4;
+  /** Teto de ofertas por busca, somando as páginas (contrato da busca). */
+  const SEARCH_CAP = 50;
+
+  const PURPOSES = { sale: "Venda", rent: "Aluguel" };
+  const TYPES = {
+    house: "Casa",
+    apartment: "Apartamento",
+    land: "Terreno",
+    commercial: "Imóvel comercial",
+    rural: "Imóvel rural",
+  };
+  const CONDITIONS = {
+    acceptsFinancing: "Aceita financiamento",
+    acceptsFgts: "Aceita FGTS",
+    acceptsExchange: "Aceita permuta",
+    acceptsPets: "Aceita animais",
+    furnished: "Mobiliado",
+    suretyInsurance: "Seguro fiança",
+    securityDeposit: "Caução",
+    documentsOk: "Documentação em dia",
+  };
+
+  const app = document.getElementById("app");
+
+  // ── Ponte com o host (JSON-RPC sobre postMessage) ──────────────────────────────
+
+  const pending = new Map();
+  let nextId = 1;
+  let connected = false;
+
+  const send = (message) => window.parent.postMessage({ jsonrpc: "2.0", ...message }, "*");
+  const request = (method, params) =>
+    new Promise((resolve, reject) => {
+      const id = nextId++;
+      pending.set(id, { resolve, reject });
+      send({ id, method, params });
+    });
+
+  function applyContext(context) {
+    if (!context) return;
+    const root = document.documentElement;
+    if (context.theme) root.setAttribute("data-theme", context.theme);
+    for (const [name, value] of Object.entries(context.styles?.variables ?? {})) {
+      if (name.startsWith("--") && typeof value === "string") root.style.setProperty(name, value);
+    }
+    const insets = context.safeAreaInsets;
+    if (insets) {
+      const sides = [insets.top, insets.right, insets.bottom, insets.left];
+      document.body.style.padding = sides.map((side) => `${Number(side) || 0}px`).join(" ");
+    }
+  }
+
+  window.addEventListener("message", (event) => {
+    const message = event.data;
+    if (event.source !== window.parent || message?.jsonrpc !== "2.0") return;
+    const { id, method, params } = message;
+    if (method === undefined) {
+      const waiting = pending.get(id);
+      pending.delete(id);
+      if (message.error) waiting?.reject(message.error);
+      else waiting?.resolve(message.result);
+    } else if (method === "ui/notifications/tool-result") {
+      render(params?.structuredContent);
+    } else if (method === "ui/notifications/host-context-changed") {
+      applyContext(params);
+    } else if (id !== undefined) {
+      if (method === "ping" || method === "ui/resource-teardown") send({ id, result: {} });
+      else send({ id, error: { code: -32601, message: "Method not found" } });
+    }
+  });
+
+  // ── Textos ─────────────────────────────────────────────────────────────────────
+
+  const money = (value) =>
+    new Intl.NumberFormat("pt-BR", {
+      style: "currency",
+      currency: "BRL",
+      minimumFractionDigits: Number.isInteger(value) ? 0 : 2,
+    }).format(value);
+  const decimal = (value) => new Intl.NumberFormat("pt-BR").format(value);
+  const day = (iso) =>
+    new Intl.DateTimeFormat("pt-BR", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      timeZone: "America/Sao_Paulo",
+    }).format(new Date(iso));
+  const count = (value, one, many) => `${value} ${value === 1 ? one : many}`;
+
+  /** Só o que a oferta informa; 0 é um valor informado. */
+  function facts(offer) {
+    const list = [];
+    const add = (value, text) => {
+      if (value !== null && value !== undefined) list.push(text(value));
+    };
+    add(offer.bedrooms, (n) => count(n, "quarto", "quartos"));
+    add(offer.bathrooms, (n) => count(n, "banheiro", "banheiros"));
+    add(offer.parkingSpaces, (n) => count(n, "vaga", "vagas"));
+    add(offer.builtArea, (n) => `${decimal(n)} m² construídos`);
+    add(offer.landArea, (n) => `${decimal(n)} m² de terreno`);
+    for (const condition of offer.conditions ?? []) {
+      if (CONDITIONS[condition]) list.push(CONDITIONS[condition]);
+    }
+    return list;
+  }
+
+  // ── Cards ──────────────────────────────────────────────────────────────────────
+
+  function el(tag, attributes, ...children) {
+    const node = document.createElement(tag);
+    for (const [name, value] of Object.entries(attributes ?? {})) node.setAttribute(name, value);
+    node.append(...children.filter((child) => child !== null));
+    return node;
+  }
+
+  /** O botão só existe para um endereço https na origem do site do anunciante. */
+  function adUrl(offer) {
+    try {
+      const url = new URL(offer.url);
+      return url.protocol === "https:" && url.origin === offer.site ? offer.url : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function openButton(offer, url) {
+    const link = el(
+      "a",
+      {
+        class: "open",
+        href: url,
+        target: "_blank",
+        rel: "noopener noreferrer",
+        "aria-label": `Ver anúncio original: ${offer.title}, ${offer.advertiser.name}`,
+      },
+      "Ver anúncio original",
+    );
+    const failure = el("p", { class: "failure", role: "alert" });
+    const fail = () => {
+      failure.textContent = `Não foi possível abrir. Copie o endereço: ${url}`;
+    };
+    link.addEventListener("click", (event) => {
+      // Fora de um host, vale o link comum.
+      if (!connected) return;
+      event.preventDefault();
+      failure.textContent = "";
+      request("ui/open-link", { url }).then((result) => result?.isError && fail(), fail);
+    });
+    return [link, failure];
+  }
+
+  function photo(offer) {
+    if (typeof offer.photo !== "string" || !offer.photo.startsWith("https://")) return null;
+    const image = el("img", { class: "photo", src: offer.photo, alt: `Foto: ${offer.title}` });
+    image.addEventListener("error", () => image.remove());
+    return image;
+  }
+
+  function card(offer) {
+    const { advertiser, iptu, condoFee } = offer;
+    const place = [offer.neighborhood, [offer.city, offer.state].filter(Boolean).join(" - ")]
+      .filter(Boolean)
+      .join(", ");
+    const informed = facts(offer);
+    const url = adUrl(offer);
+    const period = iptu?.period === "year" ? "por ano" : "por mês";
+    const body = el(
+      "div",
+      { class: "body" },
+      el("p", { class: "kind" }, `${PURPOSES[offer.purpose]} · ${TYPES[offer.type]}`),
+      el(
+        "p",
+        { class: "price" },
+        money(offer.price),
+        el("span", { class: "unit" }, offer.priceUnit === "month" ? " por mês" : " (preço total)"),
+      ),
+      el("h2", null, offer.title),
+      place ? el("p", null, place) : null,
+      informed.length
+        ? el("ul", { class: "facts" }, ...informed.map((text) => el("li", null, text)))
+        : null,
+      el(
+        "p",
+        { class: "costs" },
+        condoFee === null ? "Condomínio: não informado" : `Condomínio: ${money(condoFee)} por mês`,
+      ),
+      el(
+        "p",
+        { class: "costs" },
+        iptu === null ? "IPTU: não informado" : `IPTU: ${money(iptu.amount)} ${period}`,
+      ),
+      offer.availabilityCheckedAt
+        ? el(
+            "p",
+            { class: "checked" },
+            `Disponibilidade confirmada em ${day(offer.availabilityCheckedAt)}`,
+          )
+        : null,
+      el(
+        "p",
+        { class: "advertiser" },
+        `Anunciante: ${advertiser.name}${advertiser.creci ? ` · CRECI ${advertiser.creci}` : ""}`,
+      ),
+      ...(url ? openButton(offer, url) : []),
+    );
+    return el("li", { class: "offer" }, photo(offer), body);
+  }
+
+  function moreButton(cards) {
+    const rest = cards.slice(VISIBLE);
+    for (const item of rest) item.setAttribute("hidden", "");
+    const button = el(
+      "button",
+      { type: "button", class: "more" },
+      `Mostrar mais ${count(rest.length, "oferta", "ofertas")}`,
+    );
+    button.addEventListener("click", () => {
+      for (const item of rest) item.removeAttribute("hidden");
+      button.remove();
+      // O foco segue para a primeira oferta revelada, para quem usa o teclado.
+      rest[0].querySelector("a")?.focus();
+    });
+    return button;
+  }
+
+  /** Qual parte das ofertas está aqui, quando não são todas. */
+  function range({ offset, total, offers }) {
+    if (total <= offers.length) return null;
+    const last = offset + offers.length;
+    const next =
+      last >= SEARCH_CAP ? "Para ver outras, refine a busca." : "Para ver outras, peça na conversa.";
+    return el("p", { class: "footnote" }, `Ofertas ${offset + 1} a ${last} de ${total}. ${next}`);
+  }
+
+  /** Busca vazia não mostra nada; a limitação e a falha mostram a mensagem da vitrine. */
+  function render(result) {
+    app.replaceChildren();
+    if (!result || !Array.isArray(result.offers)) return;
+    if (result.message) app.append(el("p", { class: "notice", role: "status" }, result.message));
+    if (result.offers.length === 0) return;
+    const cards = result.offers.map(card);
+    app.append(el("ul", { class: "offers", "aria-label": "Ofertas encontradas" }, ...cards));
+    if (cards.length > VISIBLE) app.append(moreButton(cards));
+    const footnote = range(result);
+    if (footnote) app.append(footnote);
+    app.append(
+      el("p", { class: "footnote" }, "Confirme preço e disponibilidade com o anunciante."),
+    );
+  }
+
+  // ── Início ─────────────────────────────────────────────────────────────────────
+
+  request("ui/initialize", {
+    protocolVersion: "2026-01-26",
+    appInfo: { name: "vitrine-offer-cards", version: "1.0.0" },
+    appCapabilities: { availableDisplayModes: ["inline"] },
+  }).then((result) => {
+    connected = true;
+    applyContext(result?.hostContext);
+    send({ method: "ui/notifications/initialized" });
+    new ResizeObserver(() => {
+      const height = Math.ceil(document.body.getBoundingClientRect().height);
+      send({ method: "ui/notifications/size-changed", params: { height } });
+    }).observe(document.body);
+  });
+})();
+</script>
+</body>
+</html>

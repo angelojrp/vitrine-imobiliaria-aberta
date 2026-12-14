@@ -379,7 +379,7 @@ Num teste que só precisa da oferta no ar, chame `markPhotosCopied` (`test/helpe
 
 **Não faça:** `OFFSET` (só a busca por agentes usa, e para na 50ª oferta); uma consulta pública que não parta de `visibleOfferCondition`; interpolar texto do visitante em SQL (use parâmetros); aceitar na URL um valor que o schema não validou.
 
-### Busca por agentes de IA *(marca, capacidade e regra: #133; avisos e painel: #134; servidor: #88)*
+### Busca por agentes de IA *(marca, capacidade e regra: #133; avisos e painel: #134; servidor: #88; cards: #91)*
 
 A vitrine responde a agentes de IA em `POST /mcp`, com a ferramenta `search_offers` ([ADR-012](../../docs/adr/adr-012-busca-por-agentes-de-ia.md)). O formato do pedido e da resposta é o do [contrato da busca](https://github.com/angelojrp/imobiliaria-aberta/blob/v0.12.0/docs/api/marketplace/agent-search/README.md) da Imobiliária Aberta: leia-o antes de codificar. As regras da vitrine estão em `agent_search` e `agent_visibility` do [blueprint](../blueprint/blueprint-backend.yaml).
 
@@ -405,6 +405,8 @@ AND a url cabe no schema da resposta (https:// em minúsculas, sem espaços, at�
 | `src/agents/search.ts` | `searchForAgents`: filtros, município ambíguo, cobertura, prazo de 5 s e a resposta campo a campo. Nunca lança: a falha vira `unavailable` |
 | `src/agents/mcp.ts` | `handleMcp`: JSON-RPC e as duas gerações do protocolo, sem conhecer o Fastify |
 | `src/routes/public/agents.ts` | HTTP de `/mcp`: limites, `Origin`, `405`, `413`, `415`, `no-store` e o log |
+| `src/agents/cards.ts` | O recurso dos cards e o `_meta` que o liga à ferramenta ([ADR-013](../../docs/adr/adr-013-cards-das-ofertas-na-conversa.md)) |
+| `templates/agent/offer-cards.html` | O componente: um HTML com estilo e script, que fala MCP Apps por `postMessage` |
 
 | Situação | Resposta |
 | --- | --- |
@@ -416,6 +418,11 @@ AND a url cabe no schema da resposta (https:// em minúsculas, sem espaços, at�
 | Mais de `AGENT_SEARCH_HOURLY_LIMIT` chamadas da ferramenta na hora, de todos somados | `429` com `Retry-After` |
 | Argumento fora do schema | `200`, `isError: true` e um texto com o que cada filtro aceita |
 | Falta finalidade, tipo e localidade, ou o município existe em mais de uma UF | `200`, `isError: true` e `needs_refinement` |
+
+**Cards na conversa** *(#91)*: o componente só desenha o `structuredContent`; a regra do que sai continua toda no servidor.
+
+**Faça:** teste o componente em `test/offer-cards.test.ts`, que roda o script contra um host simulado; confira layout e teclado num navegador quando mudar o desenho; suba o `uri` do recurso numa mudança que quebre.
+**Não faça:** `innerHTML` ou outro caminho que interprete o texto do anúncio; mostrar o que a resposta não traz (zero no lugar de `null`, foto genérica); carregar script, fonte ou imagem de fora da vitrine; acrescentar campo à resposta para o card.
 
 Para conferir à mão com o MCP Inspector, com a busca ligada: `npx @modelcontextprotocol/inspector --cli http://localhost:3000/mcp --transport http --protocol-era modern --method tools/list` (e `--protocol-era legacy` para as versões anteriores).
 
