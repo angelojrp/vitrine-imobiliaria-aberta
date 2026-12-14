@@ -848,6 +848,49 @@ describe("cobertura e estados", () => {
   });
 });
 
+describe("dois anunciantes (#90)", () => {
+  /** O primeiro vende por R$ 680.000, e o segundo por R$ 545.000. */
+  async function twoSites() {
+    const healthy = await siteWith(([sale]) => [sale]);
+    const other = await siteWith(([sale]) => [{ ...sale, priceCents: 54_500_000 }]);
+    return { healthy, other };
+  }
+  const sites = async (args: Record<string, unknown>) =>
+    (await search(args)).offers.map((offer) => offer.site).sort();
+
+  it("com um site sem leitura, o outro responde, mesmo quando ele não tem resultados", async () => {
+    const { healthy, other } = await twoSites();
+    ctx.clock.advance(24 * HOUR + 1);
+    await readOffers(healthy, [fixtureOffers(healthy)[0]]);
+    const found = await search({ purpose: "sale" });
+    expect(found).toMatchObject({ coverage: "partial", total: 1 });
+    expect(found.offers[0]?.site).toBe(healthy.origin);
+    expect(await search({ purpose: "sale", maxPrice: 600_000 })).toMatchObject({
+      status: "empty",
+      coverage: "partial",
+      message: MESSAGES.partialEmpty,
+    });
+    await readOffers(other, [{ ...fixtureOffers(other)[0], priceCents: 54_500_000 }]);
+    expect(await search({ purpose: "sale", maxPrice: 600_000 })).toMatchObject({
+      coverage: "complete",
+      total: 1,
+    });
+  });
+
+  it("o 401 tira só o site revogado, e a nova autorização traz as ofertas de volta", async () => {
+    const { healthy, other } = await twoSites();
+    mockFeed(ctx.agent, other.origin, { status: 401, body: {} });
+    await readSite(deps(), other.id);
+    expect(await search({ purpose: "sale" })).toMatchObject({ coverage: "complete", total: 1 });
+    expect(await sites({ purpose: "sale" })).toEqual([healthy.origin]);
+
+    const again = await connectSite(ctx, { approval: "auto", origin: other.origin });
+    await readOffers(again, [fixtureOffers(again)[0]]);
+    expect(await search({ purpose: "sale" })).toMatchObject({ coverage: "complete", total: 2 });
+    expect(await sites({ purpose: "sale" })).toEqual([healthy.origin, other.origin].sort());
+  });
+});
+
 describe("log", () => {
   it("guarda o método, o estado, a cobertura e a quantidade; nunca filtros, _meta, IP nem agente", async () => {
     await siteWith();

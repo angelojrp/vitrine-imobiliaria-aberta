@@ -357,6 +357,28 @@ docker compose exec -T db psql -U vitrine -d vitrine -c \
 
 Depois, `docker compose start worker` e peça uma leitura com `docker compose exec worker node dist/cli.js read-site <endereço do site>`.
 
+### Dois anunciantes
+
+Para conferir a busca com ofertas de dois sites ([#90](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/90)), conecte uma **segunda instalação**, com endereço, banco, conta do dono e autorização próprios, e a mesma carga. A carga dá às duas o mesmo nome e os mesmos imóveis. Na segunda, antes de conectar, troque o nome e o CRECI (**Configurações > Identidade do site**) por dados fictícios e baixe o preço do apartamento à venda para R$ 295.000.
+
+| Passo | O que fazer | Perguntar | Esperado |
+| --- | --- | --- | --- |
+| 1 | As duas conectadas e lidas | A de compra, até R$ 320 mil | As duas ofertas, cada uma com o anunciante e o link do próprio domínio |
+| 2 | Parar a segunda instalação e envelhecer só as leituras dela | A de compra, até R$ 320 mil e até R$ 300 mil | A oferta da primeira e depois nenhuma, sempre com o aviso de cobertura parcial |
+| 3 | Religar a segunda e pedir uma leitura | A de compra | As duas, sem aviso |
+| 4 | Na segunda, desligar a conexão no painel e pedir uma leitura, que recebe `401` | A de compra | Só a oferta da primeira, sem aviso |
+| 5 | Conectar a segunda de novo e esperar a leitura | A de compra | As duas outra vez |
+
+Para envelhecer só um site, com o worker ligado:
+
+```sh
+docker compose exec -T db psql -U vitrine -d vitrine -c \
+  "update site_connections set last_success_at = now() - interval '25 hours' where base_url = '<endereço do segundo site>';
+   update offers set confirmed_at = now() - interval '25 hours' where site_id = (select id from site_connections where base_url = '<endereço do segundo site>');"
+```
+
+Nas primeiras 24 horas de uma falha, as ofertas continuam saindo, sem aviso, mesmo com o site fora do ar. Sem o pedido de leitura do passo 4, elas saem da busca só na leitura seguinte (`FEED_READ_INTERVAL`).
+
 ### Registrar e desligar
 
 - Anote, fora do repositório: versões, data, pergunta, filtros que o ChatGPT mostra ter enviado, resposta e link conferido. A vitrine não grava os filtros, então eles só aparecem do lado do assistente. Nada de credenciais.
