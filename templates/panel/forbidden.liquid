@@ -1,0 +1,12 @@
+{% layout "layout" %}
+{% block content %}
+<section class="panel-card">
+  <h1>Acesso negado</h1>
+  {%- if reason == "origin" or reason == "csrf" %}
+  <p>O envio não veio do painel ou a página expirou. Volte, recarregue a página e tente de novo.</p>
+  {%- else %}
+  <p>A sua conta não tem permissão para esta página ou ação.</p>
+  {%- endif %}
+  <p><a href="/painel">Voltar ao início do painel</a></p>
+</section>
+{% endblock %}

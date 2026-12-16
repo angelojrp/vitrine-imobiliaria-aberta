@@ -1,0 +1,16 @@
+{% layout "layout" %}
+{% block content %}
+<section class="panel-card">
+  <h1>Entrar no painel</h1>
+  {% render "partials/error", message: form.error %}
+  <form action="{{ form.action }}" method="post" class="panel-form">
+    <input type="hidden" name="_csrf" value="{{ form.csrf }}">
+    <label for="entrar-usuario">Usuário</label>
+    <input id="entrar-usuario" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="64" value="{{ form.username }}">
+    <label for="entrar-senha">Senha</label>
+    <input id="entrar-senha" name="password" type="password" autocomplete="current-password" required maxlength="128">
+    <button type="submit">Continuar</button>
+  </form>
+  <p class="hint">Esqueceu a senha ou perdeu o celular? Peça a um administrador para redefinir o seu acesso.</p>
+</section>
+{% endblock %}

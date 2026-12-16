@@ -1,0 +1,349 @@
+blueprintName: vitrine-regional-infra
+version: "0.1.0"
+scope: infra
+parent: ../blueprint-vitrine-regional.yaml
+handbook: ../handbook/handbook-infra.md
+decisions:
+  - ../../docs/adr/adr-001-hospedagem-e-stack.md
+  - ../../docs/adr/adr-002-autenticacao-e-papeis-do-painel.md
+  - ../../docs/adr/adr-003-retencao-dos-dados-das-ofertas-e-dos-sites.md
+  - ../../docs/adr/adr-006-contrato-do-tema.md
+  - ../../docs/adr/adr-007-autenticacao-local-ou-oidc.md
+  - ../../docs/adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md
+  - ../../docs/adr/adr-010-sites-locais-por-http.md
+  - ../../docs/adr/adr-011-copia-local-das-fotos.md
+  - ../../docs/adr/adr-015-busca-por-agentes-de-ia.md
+
+description: >
+  Escopo infra: requisitos de hospedagem, imagem OCI, Docker Compose de
+  produção e de desenvolvimento, variáveis e segredos, migrações, backup,
+  atualização, CI, publicação e verificação da documentação. A documentação
+  descreve requisitos e não cita provedores de hospedagem pelo nome. Todas as
+  seções de layout, imagem, Compose, ambiente e CI foram implementadas pelo
+  esqueleto (#3); a publicação da imagem, pela #93; a imagem de demonstração,
+  pela #108, e a publicação dela, pela #109; a landing page, pela #107; e as
+  releases pelo Release Please, pela #151. Os demais artefatos da versão e a operação (#11) seguem planned.
+
+# ─────────────────────────────────────────────────────────────────────────────
+# HOSPEDAGEM
+# ─────────────────────────────────────────────────────────────────────────────
+
+hosting_requirements:
+  status: planned # validado pela #11 (teste de volume)
+  validated_in_real_hosting: null
+  server: "Linux x86_64 ou arm64 com processo persistente (VPS, dedicado ou VM), Docker Engine 24+ e Docker Compose v2 (ADR-001, item 1)"
+  minimum: { cpu: "2 vCPU", ram: "4 GB", disk: "40 GB SSD" }
+  reference_large: { cpu: "4 vCPU", ram: "8 GB", disk: "120 GB NVMe" }
+  network: "IPv4 público, portas 80 e 443, domínio próprio; IPv6 recomendado"
+  reference_volume: "até 300 sites e 50 mil ofertas ativas, estimado; validação na #11"
+  unsupported: "hospedagem compartilhada, serverless e funções sob demanda"
+  rules:
+    - "Requisito novo ou alterado entra no README, no guia de operação e neste blueprint no mesmo PR."
+    - "Provedores não são citados pelo nome, exceto no relatório do teste de volume da #11, que registra onde a medição foi feita."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# LAYOUT DA RAIZ
+# ─────────────────────────────────────────────────────────────────────────────
+
+root_layout:
+  status: implemented # #3; itens (planned) entram nas issues indicadas
+  expected:
+    - "Dockerfile — build em estágios (deps, build, prod-deps, runtime); imagem final só com dependências de execução, usuário node"
+    - "compose.yaml — Compose de produção: db, migrate, web, worker e caddy (perfil proxy)"
+    - "compose.dev.yaml — sobreposição para desenvolvimento: imagem construída do código local, PUBLIC_URL local, db-test e o contêiner tools (perfil tools)"
+    - "Caddyfile — configuração do perfil proxy"
+    - ".env.example — todas as variáveis, com valores fictícios"
+    - "Makefile — fonte única dos comandos; o CI chama os mesmos alvos com RUN vazio"
+    - ".nvmrc — versão do Node.js (24) para o host e o CI"
+    - "package.json / package-lock.json — versões exatas"
+    - "biome.json, tsconfig.json, tsconfig.build.json, vitest.config.ts, drizzle.config.ts"
+    - ".github/workflows/ — CI e publicação da imagem (ci.yml), landing page (pages.yml) e releases (release-please.yml)"
+    - "release-please-config.json / .release-please-manifest.json — configuração e versão atual das releases (release_automation)"
+    - "scripts/image-tags.ts — tags da imagem publicada (image_publication)"
+    - "scripts/check-docs.ts — docs-check: links relativos, âncoras, links da landing page e caminhos citados nos blueprints"
+    - "scripts/ibge-localidades.ts — atualização de data/ibge/ (ADR-005)"
+    - "demo/ — receita da imagem de demonstração (demo_image); fora do contexto da imagem de produção"
+    - "site/ — landing page do projeto (landing_page); fora da imagem"
+    - "NOTICE — origem, versão e licenças dos arquivos de terceiros"
+    - "docs/desenvolvimento.md — guia de desenvolvimento local"
+    - "docs/avaliacao.md — roteiro de avaliação com a imagem de demonstração publicada"
+    - "scripts/carga/ — (planned: #11) gerador de feeds e scripts do teste de volume; ferramentas de carga só aqui"
+    - "docs/operacao/ — fotos.md (#81: disco, limpeza e backup das fotos) e publicar-plugin.md (#92); o guia de instalação e operação é planned (#11)"
+    - "docs/modelos/ — (planned: #10) modelos de política e termos; plugin/ (#92), o pacote de publicação do plugin"
+
+# ─────────────────────────────────────────────────────────────────────────────
+# IMAGEM E SERVIÇOS
+# ─────────────────────────────────────────────────────────────────────────────
+
+image:
+  status: implemented # build pela #3; publicação pela #93 (image_publication)
+  rules:
+    - "Imagem OCI única, multiarquitetura (amd64 e arm64), publicada no GitHub Container Registry (ADR-001, item 9); as tags estão em image_publication."
+    - "No build multiarquitetura, os estágios deps e build rodam na arquitetura de quem constrói (o dist/ vale para as duas); prod-deps e runtime, na arquitetura de destino."
+    - "Base Node.js 24 LTS slim (node:24.24.0-bookworm-slim); usuário node; só dependências de execução; sem ferramentas de build na imagem final."
+    - "Mesma imagem para web (node dist/web.js), worker (node dist/worker.js) e migrate (node dist/cli.js migrate)."
+    - "Sem curl na imagem: o HEALTHCHECK usa node dist/cli.js healthcheck web|worker."
+    - "A imagem não contém tema de operador, .env nem chaves."
+    - "A imagem não contém nada de demo/: nem o atalho de acesso ao painel, nem os dados fictícios (demo_image)."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# IMAGEM DE DEMONSTRAÇÃO
+# ─────────────────────────────────────────────────────────────────────────────
+
+demo_image:
+  status: implemented # #108 (montagem) e #109 (publicação, arm64 e roteiro de avaliação)
+  name: vitrine-imobiliaria-aberta-demo
+  purpose: "Avaliação na própria máquina: a vitrine e três imobiliárias fictícias já conectadas, num contêiner só. Nunca em produção nem publicada na internet."
+  layout:
+    - "demo/Dockerfile — parte da imagem de produção (VITRINE_IMAGE), da imagem da Imobiliária Aberta por digest e dos dados de demonstração dela, no commit da mesma versão"
+    - "demo/sites.ts — as três imobiliárias, os municípios fictícios e os imóveis de cada uma"
+    - "demo/build.ts — uma cópia da Imobiliária Aberta por imobiliária, com os ajustes conferidos no código compilado"
+    - "demo/connect.ts — conexão com chaves novas, primeira leitura e cópia das fotos, na montagem e a cada início"
+    - "demo/municipalities.sql — municípios fictícios, gravados só no banco da demonstração e no do piloto da busca por agentes"
+    - "demo/local-only.ts — recusa de pedidos com Host que não seja local, em todos os serviços e antes de qualquer atalho"
+    - "demo/operator.ts — entrada do painel do operador sem senha"
+    - "demo/prepare.sh, demo/start.sh, demo/common.sh — preparação dos bancos na montagem e processos do contêiner"
+    - "demo/theme/ — tema da demonstração, com o aviso de dados fictícios e a página /conectar explicativa"
+    - "demo/check.sh, demo/check.ts — conferência da imagem no ar (make demo-check)"
+  ports: { vitrine: 3000, imobiliarias: [3001, 3002, 3003] }
+  rules:
+    - "O código da vitrine é o da imagem de produção, sem mudanças: o que é só da demonstração fica em demo/ e entra por node --import, pelo tema ou pelo template do painel ajustado na montagem. Nada disso entra em src/ nem em templates/."
+    - "A versão da Imobiliária Aberta é fixa (tag, digest e commit). O código dela não é copiado para o repositório, e cada ajuste no código compilado exige o trecho exatamente uma vez: a montagem falha se ele mudar."
+    - "Dados e conexões são preparados na montagem, que falha se uma imobiliária não conectar ou não tiver ofertas. A conexão segue o contrato do protocolo (ADR-008), menos a tela de autorização; gravação direta nos bancos, só nesta imagem."
+    - "A cada início, datas contadas de hoje e chaves novas (FEED_KEYS, AUTH_SECRET e as chaves dos feeds). Nenhuma chave da montagem vale numa execução."
+    - "Só funciona em localhost: não inicia com outro PUBLIC_URL, e os quatro servidores respondem 403 a um Host que não seja desta máquina."
+    - "Todas as páginas avisam que as imobiliárias, os imóveis e as imagens são fictícios. Os municípios usam códigos que o IBGE não usa e só existem nesta imagem."
+    - "A restauração de 2 em 2 horas da Imobiliária Aberta continua, sem apagar a conexão com a vitrine. Cada imobiliária tem o próprio prefixo de cookies."
+    - "MariaDB com innodb_buffer_pool_size_max limitado e innodb_use_native_aio desligado, para funcionar sob emulação."
+    - "Funciona com 2 GB de memória. Se um serviço parar, o contêiner termina e mostra qual foi, o processador, a memória e o fim do log dele."
+    - "Nada fica guardado entre execuções, e conectar outro site não faz parte da demonstração."
+
+compose:
+  status: implemented # #3
+  services:
+    db:
+      image: "postgres:18 com a versão maior fixada"
+      rules:
+        - "Porta não publicada; acessível só pela rede interna do Compose."
+        - "Volume nomeado para os dados (db-data em /var/lib/postgresql); shared_buffers por POSTGRES_SHARED_BUFFERS, padrão 1GB (ADR-001); shm_size 256mb."
+        - "Healthcheck com pg_isready."
+    migrate:
+      rules:
+        - "Execução única; depende de db saudável."
+        - "web e worker dependem dele com condition: service_completed_successfully."
+    media-init:
+      rules:
+        - "Execução única (ADR-011): chown node:node na pasta das fotos, que o Docker cria como root e o make com o usuário do host. Roda como root só com a capacidade CHOWN, sem rede, com read_only; o worker depende dele com condition: service_completed_successfully."
+    web:
+      rules:
+        - "Porta publicada só em 127.0.0.1:${WEB_PORT:-3000}, para o proxy do operador."
+        - "Com perfil proxy, o Caddy fala com ele pela rede interna; a porta em 127.0.0.1 continua publicada, porque o Compose não remove porta por perfil, e não fica exposta para fora do servidor."
+        - "THEME_DIR montado somente leitura (./theme:/theme:ro)."
+        - "Fotos montadas somente leitura (./media:/media:ro), com MEDIA_DIR=/media."
+        - "restart: unless-stopped; healthcheck node dist/cli.js healthcheck web (/healthz)."
+        - "DATABASE_URL=postgres://db:5432, sem credenciais; o Compose passa POSTGRES_USER, POSTGRES_PASSWORD e POSTGRES_DB como PGUSER, PGPASSWORD e PGDATABASE (também no worker e no migrate), para que a senha não precise de codificação na URL."
+    worker:
+      rules:
+        - "restart: unless-stopped; healthcheck node dist/cli.js healthcheck worker, pelo batimento em worker_state (ADR-001, item 4)."
+        - "Não monta o tema e não publica porta."
+        - "Único com escrita na pasta das fotos (./media:/media), com MEDIA_DIR=/media."
+    caddy:
+      profile: proxy
+      rules:
+        - "caddy:2.11; HTTPS automático para o domínio de PUBLIC_URL (endereço do site no Caddyfile); portas 80, 443 e 443/udp."
+        - "Volume para certificados."
+  hardening:
+    - "web, worker e migrate: read_only: true, tmpfs em /tmp, cap_drop: [ALL], security_opt: [no-new-privileges:true]."
+    - "Logs do Docker com rotação: driver local, max-size 10m, max-file 5 (ADR-003)."
+    - "Segredos por arquivo: FEED_KEYS_FILE (lido desde a #33) e OIDC_CLIENT_SECRET_FILE com secrets do Docker são a forma recomendada; as variáveis diretas continuam aceitas."
+    - "Restringir /painel por IP é opcional e fica no proxy; o guia mostra como (ADR-002)."
+
+environment:
+  status: implemented # #3
+  compose_only: [POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB, POSTGRES_SHARED_BUFFERS, VITRINE_IMAGE, WEB_PORT]
+  rules:
+    - ".env.example documenta todas as variáveis do blueprint de backend (config.variables) e as do Compose, com valores fictícios e a indicação de obrigatória, padrão ou da issue que passa a lê-la."
+    - "O Compose exige .env e POSTGRES_PASSWORD; o Makefile cria o .env a partir do .env.example quando ele falta."
+    - ".env não é versionado; o repositório não contém segredo nenhum."
+    - "PUBLIC_URL com https:// em produção; a aplicação recusa iniciar sem ela."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# FOTOS COPIADAS (ADR-011)
+# ─────────────────────────────────────────────────────────────────────────────
+
+media_storage:
+  status: implemented # ADR-011. A #118 implementou o volume, o dono da pasta e as variáveis; a #119, o worker que exige a pasta e as fotos da demonstração; a #81, o guia de operação (docs/operacao/fotos.md)
+  rules:
+    - "Volume ./media em /media (MEDIA_DIR=/media): escrita no worker, somente leitura no web (./media:/media:ro). O migrate não o monta."
+    - "A pasta pertence ao usuário node da imagem (uid 1000): o serviço media-init do compose.yaml troca o dono a cada subida, qualquer que seja o usuário do host. O make up a cria antes do Docker, como a ./theme. ./media fica no .gitignore e no .dockerignore. O CI confere que o worker grava e o web não."
+    - "MEDIA_DIR, PHOTOS_MAX_PER_OFFER e PHOTOS_MAX_BYTES estão no .env.example e em config.variables do blueprint de backend."
+    - "Numa instalação antiga, o compose.yaml precisa ser atualizado junto com a imagem: sem a pasta, o worker não inicia e diz o que falta. Entra na nota da versão."
+    - "Demonstração: pasta própria (/dados/fotos-vitrine, demo/common.sh). As fotos são copiadas pela fila do worker na montagem, e a imagem só fica pronta depois de conferir que nenhuma falta."
+    - "Disco: cerca de 1,3 GB para cada mil ofertas com 10 fotos, e 2,5 GB com 20. O limite padrão de 20 GB cabe no mínimo de 40 GB; quem o aumentar precisa de disco para ele, mais 20 GB para o sistema, o banco e os backups locais."
+    - "Backup opcional: as fotos se refazem a partir dos sites. Depois de restaurar só o banco, o worker as põe de novo na fila, e as ofertas com foto voltam aos poucos. Se entrarem no backup, o prazo é o dos dumps, no máximo 30 dias (ADR-003)."
+    - "Com uma CDN na frente, a foto retirada pode continuar no cache dela: o operador precisa limpá-lo."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# OPERAÇÃO
+# ─────────────────────────────────────────────────────────────────────────────
+
+operations:
+  status: planned # guia em docs/operacao/ (#11)
+  install:
+    - "Baixar compose.yaml e .env.example da versão, preencher o .env, gerar a chave mestra (generate-key), subir com ou sem o perfil proxy."
+    - "Criar o primeiro admin com create-admin e ativar pelo link (ADR-002)."
+  backup:
+    - "Banco: pg_dump em formato custom, diário, copiado para fora do servidor; restauração com pg_restore testada."
+    - "Chave mestra: backup separado do banco; sem ela, as chaves do feed e os segredos TOTP ficam ilegíveis e os corretores precisam autorizar a conexão de novo (ADR-001, ADR-002, ADR-008)."
+    - "Prazo dos dumps recomendado: no máximo 30 dias (ADR-003)."
+    - "Tema: o diretório ./theme entra no backup do operador."
+  update:
+    - "Trocar a tag da imagem, docker compose pull e docker compose up -d; migrate aplica as migrações antes de web e worker."
+    - "Backup do banco antes de atualizar."
+    - "Conferir no log e no painel o aviso de tema incompatível (ADR-006)."
+  postgres_major_upgrade:
+    - "Só numa versão da vitrine com nota de atualização; por dump e restauração, com roteiro no guia."
+  key_rotation:
+    - "Acrescentar chave em FEED_KEYS, apontar FEED_KEY_ACTIVE, reiniciar, rodar reencrypt-keys, retirar a chave antiga e reiniciar."
+  account_recovery:
+    - "reset-access <usuario> pelo CLI quando nenhum admin consegue entrar (ADR-002)."
+    - "Modo oidc: se o IdP estiver fora do ar, AUTH_MODE=local, reiniciar o web, reset-access <usuario> e voltar para oidc depois do incidente (ADR-007)."
+  connections:
+    - "A vitrine precisa de PUBLIC_URL em https público: a instalação do corretor busca o documento do cliente em PUBLIC_URL/oauth/client.json, e o corretor chega por PUBLIC_URL/conectar (ADR-008)."
+    - "CONNECTION_APPROVAL=manual (padrão): o operador aprova cada site no painel; auto só para quem aceita publicar sem moderação. Atrás de um proxy, TRUST_PROXY precisa estar certo, senão o limite por IP de /conectar atinge todos os visitantes."
+    - "A vitrine pede a Imobiliária Aberta v0.11.0 ou superior (ADR-011). A v0.10.0 ainda conecta, mas as ofertas dela aparecem sem foto; /conectar recusa as anteriores (ADR-009)."
+  agent_search: # ADR-015; a #133 trouxe AGENT_SEARCH_ENABLED e a capacidade; a #134, os avisos e o painel; a #88, o servidor em /mcp; a #92, o guia de publicação do plugin
+    - "AGENT_SEARCH_ENABLED=false (padrão). Antes de ligar, o operador atualiza a política de privacidade e publica uma versão nova do termo de adesão, no painel ou no tema. Depois de ligar, cada corretor já conectado precisa autorizar de novo, num site com a Imobiliária Aberta v0.12.0 ou superior."
+    - "POST /mcp é público, sem chave. Os limites ficam na aplicação: 120 pedidos por minuto por IP, que dependem de TRUST_PROXY atrás de um proxy, e AGENT_SEARCH_HOURLY_LIMIT buscas por hora no total (padrão 1200). Restringir /mcp às faixas de IP publicadas pelo serviço do assistente é opcional e fica no proxy."
+    - "Piloto: instalação separada, só com dados fictícios, com a busca ligada só durante os testes."
+    - "Publicação do plugin (opcional, docs/operacao/publicar-plugin.md): vitrine no domínio definitivo; OPENAI_APPS_CHALLENGE_TOKEN para verificar o domínio, sem o proxy bloquear /.well-known; AGENT_SEARCH_ASSISTANT_URI só depois de publicado."
+  auth_mode:
+    - "AUTH_MODE=local (padrão) ou oidc, escolhido na instalação; roteiros para Keycloak e Google e para a troca de modo numa vitrine em uso no guia (#11)."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# DESENVOLVIMENTO LOCAL
+# ─────────────────────────────────────────────────────────────────────────────
+
+local_environment:
+  status: implemented # #3
+  command: "make up — cria o .env se faltar, constrói a imagem, sobe db, migrate, web e worker e espera os healthchecks; a página inicial responde em http://localhost:3000"
+  tools: "contêiner tools (perfil tools, node:24.24.0-bookworm-slim, usuário do host, projeto montado em /app); RUN do Makefile"
+  test_database: "db-test (perfil tools, postgres:18 sem volume), TEST_DATABASE_URL no tools"
+  rules:
+    - "Um único comando documentado sobe o ambiente e a página inicial responde."
+    - "Portas publicadas só em 127.0.0.1."
+    - "Nada roda no host além de docker, make e git."
+    - "FEED_ALLOW_PRIVATE=true (modo local, ADR-010) só no ambiente local, na avaliação e nos testes: lê sites em endereços privados e conecta sites locais por http (localhost, 127.0.0.1, *.localhost e *.test)."
+    - "Teste de ponta a ponta com uma instalação real: os dois lados precisam de https público (túnel), porque a instalação só aceita endereço privado nos dublês de teste dela e busca o client.json da vitrine pela internet (ADR-008, item 9); o roteiro vai para o guia de desenvolvimento (#33)."
+    - "Banco de testes separado do banco de desenvolvimento."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# CI E PUBLICAÇÃO
+# ─────────────────────────────────────────────────────────────────────────────
+
+ci:
+  status: implemented # #3, .github/workflows/ci.yml
+  triggers: "pull_request para develop, main e wip/** (branches de épico); push para develop e tags v*"
+  jobs:
+    checks: "npm ci, make lint, make typecheck, make docs-check"
+    test: "serviço postgres:18, npm ci, make test"
+    image: "make up, curl em / e /healthz, make clean"
+    demo: "só em PR: make demo e make demo-check, em amd64 e arm64, cada um no próprio runner, sem publicar; falha se faltar a oferta de algum anunciante"
+    publish: "só em push, depois de checks, test e image; ver image_publication"
+    demo-build: "só em push, depois de publish, em amd64 e arm64: monta, confere e envia a demonstração sem tag; ver demo_image_publication"
+    demo-publish: "só em push, depois de demo-build: junta as duas arquiteturas e aplica as tags"
+  coverage: "70% global (linhas, funções, instruções, ramos); 90% (ramos 85%) em src/crypto/, src/net/, src/feed/, src/auth/ e src/authz/; entradas web.ts, worker.ts e cli.ts fora da conta"
+  on_pull_request_to_develop:
+    - "lint e formatação (Biome)"
+    - "verificação de tipos (tsc --noEmit)"
+    - "testes com cobertura contra PostgreSQL real (serviço postgres:18 no job)"
+    - "metas de cobertura próprias para src/crypto/, src/net/, src/feed/, src/photos/, src/auth/, src/authz/ e src/sites/"
+    - "build da imagem (sem publicar) com fumaça do Compose"
+    - "docs-check: links relativos dos Markdown, âncoras e caminhos citados nos blueprints"
+  rules:
+    - "O CI chama os mesmos alvos do Makefile que o desenvolvedor usa."
+    - "Ações do GitHub fixadas por SHA; permissões do GITHUB_TOKEN mínimas por job."
+    - "Dependências atualizadas por PR automático, com o CI verde."
+
+image_publication:
+  status: implemented # #93, job publish do .github/workflows/ci.yml
+  repository: ghcr.io/angelojrp/vitrine-imobiliaria-aberta
+  platforms: [linux/amd64, linux/arm64]
+  tags:
+    push_develop: "sha-<commit completo> (fixa) e develop (móvel)"
+    git_tag_vX_Y_Z: "X.Y.Z (fixa), X.Y, X e latest (móveis); sem a tag 0 antes da 1.0.0"
+    git_tag_prerelease: "vX.Y.Z-rc.1 publica só X.Y.Z-rc.1"
+  rules:
+    - "Publica só em push no develop e nas tags v*, depois de checks, test e image passarem. PR, inclusive de fork, nunca publica."
+    - "Só os jobs de publicação (publish, demo-build e demo-publish) têm packages: write; os demais ficam com contents: read."
+    - "As tags são calculadas por scripts/image-tags.ts. Uma tag móvel não volta para trás: develop só aponta para o último commit da branch, e X.Y, X e latest, para a maior versão de cada faixa."
+    - "O job publish roda uma execução por vez (concurrency com queue: max, que não descarta as que esperam), para a conferência das refs e a troca das tags móveis não se misturarem entre execuções."
+    - "A tag fixa é publicada primeiro; as móveis só mudam depois de a imagem iniciar nas duas arquiteturas."
+    - "Uma tag do git fora de vX.Y.Z (ou vX.Y.Z-sufixo) falha o job e não publica nada."
+    - "A tag da versão vem do Release Please (release_automation). O mantenedor mantém o pacote público, para o docker pull funcionar sem login."
+
+demo_image_publication:
+  status: implemented # #109, jobs demo-build e demo-publish do .github/workflows/ci.yml
+  repository: ghcr.io/angelojrp/vitrine-imobiliaria-aberta-demo
+  platforms: [linux/amd64, linux/arm64]
+  tags: "as mesmas da imagem de produção, fixas e móveis, pelas mesmas regras (image_publication.tags)"
+  rules:
+    - "Publica nos mesmos pushes da imagem de produção, depois dela e a partir do digest que ela acabou de publicar. PR, inclusive de fork, só monta e confere."
+    - "Cada arquitetura é montada e conferida num runner dela, nunca por QEMU: a montagem inicia o MariaDB, que falha sob emulação."
+    - "A imagem só é enviada ao registro depois de make demo-check, com as camadas conferidas e sem tag. As tags são aplicadas no fim, com as duas arquiteturas prontas: primeiro a fixa, depois as móveis."
+    - "Uma falha na demonstração não impede nem desfaz a publicação da imagem de produção: o job publish não depende dos jobs dela."
+    - "O job demo-publish roda uma execução por vez (concurrency com queue: max), no próprio grupo."
+    - "O mantenedor mantém o pacote público. O tamanho, a memória e o tempo até ficar pronta saem no fim de make demo-check e ficam em docs/avaliacao.md."
+
+landing_page:
+  status: implemented # #107, .github/workflows/pages.yml
+  url: https://angelojrp.github.io/vitrine-imobiliaria-aberta/
+  audience: "desenvolvedores, agências e profissionais de TI que querem montar a vitrine da região"
+  layout:
+    - "site/index.html — a página, única"
+    - "site/tokens.css, site/landing.css — cópia fiel da landing da Imobiliária Aberta; a versão de origem está no NOTICE"
+    - "site/vitrine.css — só o que esta página acrescenta"
+    - "site/brand/, site/fonts/, site/icons/ — símbolo, fonte Inter e ícones, com as licenças ao lado"
+    - "site/img/ — capturas da demonstração, as mesmas de docs/imagens/"
+    - "test/site.test.ts — contraste AA, CSP, recursos só do próprio site, metadados, comando e capturas"
+  triggers: "push no develop que mude site/ ou o workflow publica; PR só confere; workflow_dispatch publica de novo, só a partir do develop"
+  rules:
+    - "A identidade visual é a do projeto Imobiliária Aberta e vale só para esta página: o tema padrão e o painel não mudam."
+    - "HTML e CSS estáticos, sem JavaScript, sem etapa de montagem e sem recurso de outro domínio; CSP por meta com default-src 'none'. Caminhos relativos, porque o Pages publica numa subpasta."
+    - "Cores, fonte e medidas só pelos tokens; um par novo de texto e fundo entra em test/site.test.ts."
+    - "O texto descreve só o que existe e diz o que falta. As capturas são da demonstração, com o aviso de dados fictícios e imagens geradas por IA."
+    - "pages: write e id-token: write só no job publish. Os links para arquivos deste repositório são conferidos por make docs-check; os demais, pela rede no job check, que só avisa."
+    - "site/ fica fora da imagem (.dockerignore e os COPY explícitos do Dockerfile)."
+    - "O mantenedor liga o Pages com a fonte GitHub Actions e põe o endereço na página do repositório."
+
+release_automation:
+  status: implemented # #151, .github/workflows/release-please.yml
+  trigger: "push na main, só no repositório original; um push no develop não abre PR de release"
+  flow: "PR develop → main (decisão do mantenedor) → PR de release na main → tag, release e imagens → PR de back-merge main → develop"
+  layout:
+    - ".github/workflows/release-please.yml — mantém o PR de release e, depois da mescla dele, cria a tag e a release e abre o back-merge"
+    - "release-please-config.json — tipo node, tag sem o nome do pacote, seções do CHANGELOG.md em português"
+    - ".release-please-manifest.json — última versão lançada; só o PR de release a muda"
+  versioning:
+    tag: "vX.Y.Z, o formato que scripts/image-tags.ts aceita"
+    first: "0.1.0, por initial-version, que só vale enquanto não há release"
+    before_1_0_0: "mudança incompatível e feat sobem a versão menor; fix, a de correção"
+    from_1_0_0: "SemVer: incompatível sobe a maior; feat, a menor; fix, a de correção"
+    override: "rodapé Release-As num commit, que vale só para uma release; nunca release-as na configuração"
+  secret:
+    name: RELEASE_PLEASE_TOKEN
+    access: "token fine-grained só deste repositório, com escrita em Contents, Pull requests e Issues"
+    reason: "com o GITHUB_TOKEN, o PR de release não roda o CI e a tag não dispara o ci.yml"
+  rules:
+    - "O mantenedor cria e renova o token e mescla os PRs develop → main, de release e de back-merge; um agente não faz nada disso. O valor não entra em issue, PR, commit nem log."
+    - "Os três PRs entram com merge commit, nunca com squash nem rebase, para a main e o develop não divergirem."
+    - "O GITHUB_TOKEN do workflow não tem permissão nenhuma, e o RELEASE_PLEASE_TOKEN não é usado em outro workflow."
+    - "package.json, package-lock.json, CHANGELOG.md e o manifesto só mudam de versão pelo PR de release."
+    - "Uma tag vX.Y.Z não é criada à mão, movida nem reaproveitada. Se a publicação da imagem falhar por causa do código, a correção sai numa versão nova."
+
+release:
+  status: planned # épico #30; a imagem e a release já são publicadas (image_publication, release_automation)
+  rules:
+    - "Commits e títulos de PR no padrão tipo(escopo): descrição, como já usado no repositório."
+    - "Cada versão publica a imagem multiarquitetura, o compose.yaml e o .env.example, e notas com as seções de segurança, migrações, configuração e templates do tema que mudaram (ADR-006)."
+    - "Mudança incompatível da API do tema exige versão maior da vitrine (ADR-006)."

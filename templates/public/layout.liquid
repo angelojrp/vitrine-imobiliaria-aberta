@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ page.seo.title }} | {{ page.site.name }}</title>
+  {{ page.seo.headHtml | raw }}
+  {%- for href in page.site.stylesheetUrls %}
+  <link rel="stylesheet" href="{{ href }}">
+  {%- endfor %}
+  {%- if page.site.faviconUrl %}
+  <link rel="icon" href="{{ page.site.faviconUrl }}">
+  {%- endif %}
+</head>
+<body>
+  <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
+  {% render "partials/header", page: page %}
+  <main id="conteudo" class="container" tabindex="-1">
+    {% block content %}{% endblock %}
+  </main>
+  {% render "partials/footer", page: page %}
+</body>
+</html>

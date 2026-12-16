@@ -1,0 +1,7 @@
+{
+  "purpose": "sale",
+  "type": "apartment",
+  "locality": "Porto Seguro",
+  "maxPrice": 700000,
+  "minBedrooms": 2
+}

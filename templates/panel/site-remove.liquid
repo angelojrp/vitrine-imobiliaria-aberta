@@ -1,0 +1,13 @@
+{% layout "layout" %}
+{% block content %}
+<p><a href="{{ site.url }}">{{ site.host }}</a></p>
+<h1>Remover o registro de {{ site.host }}?</h1>
+<div class="notice notice-warning" role="status">
+  <p>A conexão está {{ site.statusLabel | downcase }}. Remover apaga o registro do site, as ofertas, os marcadores e o histórico de leituras. A auditoria guarda só o id e o domínio. Não dá para desfazer: para voltar, o corretor conecta o site de novo.</p>
+</div>
+<form action="{{ action }}" method="post" class="inline-form">
+  <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+  <button type="submit" class="danger">Remover o registro</button>
+  <a href="{{ site.url }}">Cancelar</a>
+</form>
+{% endblock %}

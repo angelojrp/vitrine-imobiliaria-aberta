@@ -1,0 +1,146 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1796845904656,
+      "tag": "0000_extensions",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796845905744,
+      "tag": "0001_schema_inicial",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796845949611,
+      "tag": "0002_ibge_localidades",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796935135879,
+      "tag": "0003_conexoes_dos_sites",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796939460526,
+      "tag": "0004_painel_contas_e_auditoria",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796944154261,
+      "tag": "0005_revogacao_sem_sucesso",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796950546917,
+      "tag": "0006_ofertas",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796950551483,
+      "tag": "0007_busca_vitrine_pt",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796955943220,
+      "tag": "0008_leituras",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797083114013,
+      "tag": "0009_feed_v2_passadas",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797084213484,
+      "tag": "0010_avisos_de_mudanca",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797135497486,
+      "tag": "0011_fotos_das_ofertas",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797136697986,
+      "tag": "0012_copia_das_fotos",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797138947314,
+      "tag": "0013_conferencia_das_fotos",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797191260520,
+      "tag": "0014_termo_de_adesao",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1797192235827,
+      "tag": "0015_publicacao_por_municipio",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797193026669,
+      "tag": "0016_entrada_por_oidc",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797195322727,
+      "tag": "0017_chaves_da_api",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797260081183,
+      "tag": "0018_quartos_da_oferta",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797260082494,
+      "tag": "0019_marca_para_agentes",
+      "breakpoints": true
+    }
+  ]
+}

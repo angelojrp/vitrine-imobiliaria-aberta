@@ -1,0 +1,309 @@
+# CI: lint, tipos, docs-check, testes com PostgreSQL real e build da imagem com o teste
+# de fumaça do Compose. Em PR, monta e confere a imagem de demonstração em amd64 e arm64,
+# sem publicar. Em push no develop e nas tags v*, depois de tudo passar, o job `publish`
+# publica a imagem no GHCR; em seguida, `demo-build` e `demo-publish` publicam a de
+# demonstração, com as mesmas tags. Os jobs chamam os mesmos alvos do Makefile que o
+# desenvolvedor usa; `RUN=` roda os comandos direto no Node.js do job.
+name: CI
+
+on:
+  pull_request:
+    branches: [develop, main, "wip/**"]
+  push:
+    branches: [develop]
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+# Só a execução anterior do mesmo PR é cancelada: cada push no develop publica a sua
+# imagem, então as execuções de push não se cancelam.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+env:
+  RUN: ""
+
+jobs:
+  checks:
+    name: Lint, tipos e docs-check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: make lint
+      - run: make typecheck
+      - run: make docs-check
+
+  test:
+    name: Testes (PostgreSQL 18)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: vitrine
+          POSTGRES_PASSWORD: vitrine-teste
+          POSTGRES_DB: vitrine_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U vitrine -d vitrine_test"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      TEST_DATABASE_URL: postgres://vitrine:vitrine-teste@localhost:5432/vitrine_test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: make test
+
+  image:
+    name: Imagem e fumaça do Compose
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Sobe o ambiente local (build da imagem, migrate, web e worker)
+        run: make up
+      - name: A página inicial e o /healthz respondem
+        run: |
+          curl -fsS http://127.0.0.1:3000/ | grep -q "<h1>"
+          curl -fsS http://127.0.0.1:3000/healthz
+      # O runner tem outro uid, então isto confere que o media-init deu a pasta ao node.
+      - name: Só o worker grava na pasta das fotos
+        run: |
+          compose="docker compose -f compose.yaml -f compose.dev.yaml"
+          $compose exec -T worker touch /media/.fumaca-worker
+          if $compose exec -T web touch /media/.fumaca-web; then
+            echo "o web não pode gravar na pasta das fotos"
+            exit 1
+          fi
+      - name: Logs dos serviços
+        if: failure()
+        run: |
+          make ps
+          docker compose -f compose.yaml -f compose.dev.yaml logs
+      - name: Derruba o ambiente
+        if: always()
+        run: make clean
+
+  demo:
+    name: Imagem de demonstração (${{ matrix.arch }})
+    if: github.event_name == 'pull_request'
+    # Cada arquitetura no próprio runner: a montagem inicia o MariaDB, que falha sob QEMU.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Monta a imagem, com as três imobiliárias conectadas
+        run: make demo
+      - name: Sobe a demonstração e confere as ofertas dos três anunciantes
+        run: make demo-check
+
+  publish:
+    name: Publica a imagem no GHCR
+    needs: [checks, test, image]
+    # Nunca a partir de PR, nem nos forks (que não escrevem neste pacote).
+    if: github.event_name == 'push' && github.repository == 'angelojrp/vitrine-imobiliaria-aberta'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Uma publicação por vez, sem descartar as que esperam: a conferência das refs e a
+    # troca das tags móveis não se misturam com as de outra execução.
+    concurrency:
+      group: publish-image
+      queue: max
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      tag: ${{ steps.fixed.outputs.tag }}
+      digest: ${{ steps.build.outputs.digest }}
+    env:
+      IMAGE: ghcr.io/angelojrp/vitrine-imobiliaria-aberta
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - name: Tag fixa desta publicação (sha-<commit> ou a versão)
+        id: fixed
+        run: |
+          tag="$(node scripts/image-tags.ts fixed)"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          platforms: arm64
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build e push para amd64 e arm64
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: runtime
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ env.IMAGE }}:${{ steps.fixed.outputs.tag }}
+          labels: |
+            org.opencontainers.image.title=Vitrine Imobiliária Aberta
+            org.opencontainers.image.source=https://github.com/angelojrp/vitrine-imobiliaria-aberta
+            org.opencontainers.image.licenses=Apache-2.0
+            org.opencontainers.image.version=${{ steps.fixed.outputs.tag }}
+            org.opencontainers.image.revision=${{ github.sha }}
+      - name: A imagem publicada inicia nas duas arquiteturas
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          for platform in linux/amd64 linux/arm64; do
+            docker run --rm --pull always --platform "$platform" "$IMAGE@$DIGEST" \
+              node dist/cli.js generate-key > /dev/null
+          done
+      # Por último: develop, latest, 1.2 e 1 só mudam para uma imagem que iniciou.
+      - name: Move as tags móveis
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          tags="$(node scripts/image-tags.ts moving)"
+          for tag in $tags; do
+            docker buildx imagetools create --tag "$IMAGE:$tag" "$IMAGE@$DIGEST"
+          done
+
+  # A demonstração vem depois da imagem de produção e parte dela, pelo digest. Uma falha
+  # daqui em diante não desfaz nada do que o job `publish` já publicou.
+  demo-build:
+    name: Monta, confere e envia a demonstração (${{ matrix.arch }})
+    needs: [publish]
+    if: github.event_name == 'push' && github.repository == 'angelojrp/vitrine-imobiliaria-aberta'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    # Cada arquitetura preenche só a sua saída.
+    outputs:
+      amd64: ${{ steps.digest.outputs.amd64 }}
+      arm64: ${{ steps.digest.outputs.arm64 }}
+    env:
+      IMAGE: ghcr.io/angelojrp/vitrine-imobiliaria-aberta-demo
+      VITRINE_IMAGE: ghcr.io/angelojrp/vitrine-imobiliaria-aberta@${{ needs.publish.outputs.digest }}
+      DEMO_IMAGE: vitrine-imobiliaria-aberta-demo:ci
+      LABELS: |
+        org.opencontainers.image.title=Vitrine Imobiliária Aberta - demonstração
+        org.opencontainers.image.source=https://github.com/angelojrp/vitrine-imobiliaria-aberta
+        org.opencontainers.image.version=${{ needs.publish.outputs.tag }}
+        org.opencontainers.image.revision=${{ github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Monta a imagem, com as três imobiliárias conectadas
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: demo
+          load: true
+          tags: ${{ env.DEMO_IMAGE }}
+          build-args: VITRINE_IMAGE=${{ env.VITRINE_IMAGE }}
+          labels: ${{ env.LABELS }}
+      - name: Sobe a demonstração e confere as ofertas dos três anunciantes
+        run: make demo-check
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # As camadas são as que acabaram de ser conferidas: saem do cache deste builder. Vai
+      # sem tag; quem dá as tags é o `demo-publish`, com as duas arquiteturas prontas.
+      - name: Envia a imagem conferida, sem tag
+        id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: demo
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          build-args: VITRINE_IMAGE=${{ env.VITRINE_IMAGE }}
+          labels: ${{ env.LABELS }}
+      - name: Digest desta arquitetura
+        id: digest
+        env:
+          ARCH: ${{ matrix.arch }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: echo "$ARCH=$DIGEST" >> "$GITHUB_OUTPUT"
+
+  demo-publish:
+    name: Publica as tags da demonstração
+    needs: [publish, demo-build]
+    if: github.event_name == 'push' && github.repository == 'angelojrp/vitrine-imobiliaria-aberta'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Uma por vez, como no job publish, para as tags móveis não voltarem.
+    concurrency:
+      group: publish-demo-image
+      queue: max
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/angelojrp/vitrine-imobiliaria-aberta-demo
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Tag fixa e, por último, as tags móveis
+        env:
+          TAG: ${{ needs.publish.outputs.tag }}
+          AMD64: ${{ needs.demo-build.outputs.amd64 }}
+          ARM64: ${{ needs.demo-build.outputs.arm64 }}
+        run: |
+          moving="$(node scripts/image-tags.ts moving)"
+          for tag in "$TAG" $moving; do
+            docker buildx imagetools create --tag "$IMAGE:$tag" \
+              "$IMAGE@${AMD64:?sem digest}" "$IMAGE@${ARM64:?sem digest}"
+          done

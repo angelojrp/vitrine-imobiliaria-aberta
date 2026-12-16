@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "Gerado por npm run marketplace:schema a partir de src/marketplace/agent-search.ts (ADR-026).",
+  "title": "Entrada da busca de ofertas para agentes de IA · contrato 1.0.0",
+  "type": "object",
+  "properties": {
+    "purpose": {
+      "enum": ["sale", "rent"],
+      "description": "Finalidade: sale (venda) ou rent (aluguel mensal)."
+    },
+    "type": {
+      "enum": ["house", "apartment", "land", "commercial", "rural"],
+      "description": "Tipo: house (casa), apartment (apartamento), land (terreno), commercial (comercial) ou rural."
+    },
+    "locality": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100,
+      "description": "Trecho do município, do bairro ou da referência, sem diferença de acento ou maiúscula. Um lugar por busca."
+    },
+    "state": {
+      "enum": [
+        "AC",
+        "AL",
+        "AM",
+        "AP",
+        "BA",
+        "CE",
+        "DF",
+        "ES",
+        "GO",
+        "MA",
+        "MG",
+        "MS",
+        "MT",
+        "PA",
+        "PB",
+        "PE",
+        "PI",
+        "PR",
+        "RJ",
+        "RN",
+        "RO",
+        "RR",
+        "RS",
+        "SC",
+        "SE",
+        "SP",
+        "TO"
+      ],
+      "description": "Sigla da UF, para separar municípios de mesmo nome. Refina; não basta sozinha."
+    },
+    "maxPrice": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 10000000000,
+      "description": "Preço máximo em reais: total na venda, mensal no aluguel. Combine com purpose, para não comparar o preço de venda com o aluguel."
+    },
+    "minBedrooms": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100,
+      "description": "Mínimo de quartos."
+    },
+    "acceptsFinancing": {
+      "type": "boolean",
+      "description": "true: só vendas que aceitam financiamento."
+    },
+    "acceptsPets": {
+      "type": "boolean",
+      "description": "true: só aluguéis que aceitam animais."
+    },
+    "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 50,
+      "description": "Ofertas por resposta; padrão 10."
+    },
+    "offset": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 49,
+      "description": "Quantas ofertas pular, para ler a página seguinte. Cada busca só mostra as 50 primeiras: para ver outras, refine os filtros."
+    }
+  },
+  "additionalProperties": false
+}

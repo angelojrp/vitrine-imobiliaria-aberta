@@ -1,0 +1,14 @@
+.git
+.github
+node_modules
+dist
+coverage
+.env
+*.log
+theme
+media
+docs
+!docs/modelos/termo-de-adesao.md
+architecture
+demo
+site

@@ -1,0 +1,489 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Vitrine Imobiliária Aberta · O portal de imóveis da sua região</title>
+    <meta name="description" content="Software livre para desenvolvedores e agências montarem o portal de imóveis da sua região, com as ofertas dos corretores que usam a Imobiliária Aberta." />
+    <link rel="canonical" href="https://angelojrp.github.io/vitrine-imobiliaria-aberta/" />
+    <link rel="icon" href="favicon.ico" sizes="32x32" />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+    <link rel="manifest" href="site.webmanifest" />
+    <meta name="theme-color" content="#4338ca" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="pt_BR" />
+    <meta property="og:site_name" content="Vitrine Imobiliária Aberta" />
+    <meta property="og:title" content="Vitrine Imobiliária Aberta · O portal de imóveis da sua região" />
+    <meta property="og:description" content="Software livre para desenvolvedores e agências montarem o portal de imóveis da sua região, com as ofertas dos corretores que usam a Imobiliária Aberta." />
+    <meta property="og:url" content="https://angelojrp.github.io/vitrine-imobiliaria-aberta/" />
+    <meta property="og:image" content="https://angelojrp.github.io/vitrine-imobiliaria-aberta/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Vitrine Imobiliária Aberta, o portal de imóveis da sua região" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="stylesheet" href="tokens.css" />
+    <link rel="stylesheet" href="landing.css" />
+    <link rel="stylesheet" href="vitrine.css" />
+  </head>
+  <body>
+    <a class="skip" href="#conteudo">Pular para o conteúdo</a>
+    <header class="top">
+      <div class="wrap top-in">
+        <a class="logo" href="./">
+          <img src="brand/symbol-color.svg" width="32" height="32" alt="" />
+          <span>Vitrine Imobiliária <strong>Aberta</strong></span>
+        </a>
+        <nav aria-label="Principal">
+          <a href="#como-funciona">Como funciona</a>
+          <a href="#recursos">Recursos</a>
+          <a href="#instalar">Instalar</a>
+          <a href="#perguntas">Perguntas</a>
+        </nav>
+        <a class="btn btn-main" href="#avaliar">Avaliar</a>
+      </div>
+    </header>
+    <main id="conteudo" tabindex="-1">
+      <section class="hero">
+        <div class="wrap">
+          <p class="pill">Para desenvolvedores, agências e TI</p>
+          <h1>Monte o portal de imóveis <em>da sua região</em>.</h1>
+          <p class="lead">
+            A Vitrine Imobiliária Aberta é um <strong>software livre</strong> que reúne, num portal com a sua marca, as
+            ofertas dos corretores que têm um site feito com a Imobiliária Aberta. Você instala no seu servidor e mantém.
+          </p>
+          <p class="row center">
+            <a class="btn btn-main btn-big" href="#avaliar">Avaliar no seu computador</a>
+            <a class="btn btn-alt btn-big" href="#instalar">Instalar</a>
+          </p>
+          <p class="note">
+            Versão inicial, em desenvolvimento: já dá para avaliar, mas ainda não há versão recomendada para produção.
+          </p>
+          <figure class="stage">
+            <div class="window">
+              <div class="bar" aria-hidden="true"><span></span><span></span><span></span></div>
+              <img src="img/busca.webp" width="1280" height="800" alt="Busca da vitrine com 19 imóveis de três imobiliárias, em cartões com foto, preço, bairro, quartos e área" />
+            </div>
+            <div class="phone">
+              <img src="img/oferta-celular.webp" width="585" height="1266" alt="Página de um sobrado no celular, com preço, fotos e o botão do WhatsApp fixo no rodapé" />
+            </div>
+            <figcaption>Telas reais da demonstração. Imobiliárias, pessoas e imóveis são fictícios, e as imagens dos imóveis foram geradas por IA.</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section class="sec alt" id="como-funciona">
+        <div class="wrap">
+          <div class="head">
+            <p class="eyebrow">Como funciona</p>
+            <h2>O corretor cadastra uma vez, no próprio site</h2>
+            <p class="lead">A vitrine só mostra o que ele autorizou e leva o visitante de volta a ele.</p>
+          </div>
+          <ol class="steps gap-none">
+            <li>
+              <h3>O corretor autoriza</h3>
+              <p>Ele conecta o site à sua vitrine e autoriza no painel dele. Pode revogar quando quiser.</p>
+            </li>
+            <li>
+              <h3>A vitrine lê as ofertas</h3>
+              <p>Depois da sua aprovação, os imóveis entram na busca. Se o preço muda no site, muda na vitrine.</p>
+            </li>
+            <li>
+              <h3>O contato vai direto para ele</h3>
+              <p>O visitante fala com o corretor pelo WhatsApp ou pelo site dele, sem intermediação da vitrine.</p>
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="sec" id="recursos">
+        <div class="wrap">
+          <div class="head">
+            <p class="eyebrow">O que você recebe</p>
+            <h2>Um portal pronto para receber a sua marca</h2>
+          </div>
+          <section class="feature">
+            <div class="txt">
+              <p class="chip">Busca</p>
+              <h3>Todos os imóveis da região num lugar só</h3>
+              <p>O visitante procura nas ofertas de todos os sites conectados de uma vez.</p>
+              <ul class="list">
+                <li>
+                  <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#check" /></svg>
+                  <span>Filtros por município, tipo e preço, e busca por texto</span>
+                </li>
+                <li>
+                  <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#check" /></svg>
+                  <span>Feita também para o celular</span>
+                </li>
+                <li>
+                  <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#check" /></svg>
+                  <span>Endereços, metadados e sitemap para os buscadores</span>
+                </li>
+              </ul>
+            </div>
+            <div class="media">
+              <div class="phone">
+                <img src="img/busca-celular.webp" width="585" height="1266" loading="lazy" alt="Busca no celular, com filtros, ordenação e o cartão de uma casa à venda" />
+              </div>
+            </div>
+          </section>
+          <section class="feature">
+            <div class="txt">
+              <p class="chip">Oferta</p>
+              <h3>Quem anuncia aparece com destaque</h3>
+              <p>Cada imóvel tem a própria página, com tudo o que o corretor publicou.</p>
+              <ul class="list">
+                <li>
+                  <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#check" /></svg>
+                  <span>Fotos, descrição, características e custos</span>
+                </li>
+                <li>
+                  <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#check" /></svg>
+                  <span>Nome e CRECI do responsável</span>
+                </li>
+                <li>
+                  <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#check" /></svg>
+                  <span>Botões para o WhatsApp e para o site do anunciante</span>
+                </li>
+              </ul>
+            </div>
+            <div class="media">
+              <div class="window">
+                <div class="bar" aria-hidden="true"><span></span><span></span><span></span></div>
+                <img src="img/oferta.webp" width="1280" height="1350" loading="lazy" alt="Página de um sobrado, com fotos, descrição, preço, nome e CRECI do responsável e botões de contato" />
+              </div>
+            </div>
+          </section>
+          <section class="feature">
+            <div class="txt">
+              <p class="chip">Moderação</p>
+              <h3>Você decide quem entra</h3>
+              <p>No painel do operador, você acompanha cada site conectado.</p>
+              <ul class="list">
+                <li>
+                  <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#check" /></svg>
+                  <span>Aprovar, recusar, suspender e reativar sites</span>
+                </li>
+                <li>
+                  <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#check" /></svg>
+                  <span>Histórico das leituras de cada site</span>
+                </li>
+                <li>
+                  <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#check" /></svg>
+                  <span>Contas com papéis, verificação em duas etapas e auditoria</span>
+                </li>
+              </ul>
+            </div>
+            <div class="media">
+              <div class="window">
+                <div class="bar" aria-hidden="true"><span></span><span></span><span></span></div>
+                <img src="img/painel.webp" width="1280" height="800" loading="lazy" alt="Lista de sites no painel, com três sites aprovados, o número de ofertas e a última leitura de cada um" />
+              </div>
+            </div>
+          </section>
+          <section class="feature">
+            <div class="txt">
+              <p class="chip">Tema</p>
+              <h3>O nome, o logo e as cores são seus</h3>
+              <p>O visual muda por um tema, sem mexer no código, e continua o mesmo depois das atualizações.</p>
+              <ul class="list">
+                <li>
+                  <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#check" /></svg>
+                  <span>Paletas prontas, com contraste conferido</span>
+                </li>
+                <li>
+                  <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#check" /></svg>
+                  <span>CSS e templates próprios, se você quiser ir além</span>
+                </li>
+                <li>
+                  <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#check" /></svg>
+                  <span><a href="https://github.com/angelojrp/vitrine-imobiliaria-aberta/blob/develop/docs/tema.md">Como criar e manter um tema</a></span>
+                </li>
+              </ul>
+            </div>
+            <div class="media">
+              <div class="window">
+                <div class="bar" aria-hidden="true"><span></span><span></span><span></span></div>
+                <pre class="code"><code>{
+  &quot;themeApi&quot;: &quot;1.1&quot;,
+  &quot;name&quot;: &quot;Imóveis do Vale Fictício&quot;,
+  &quot;colors&quot;: {
+    &quot;primary&quot;: &quot;#0f5132&quot;,
+    &quot;primaryContrast&quot;: &quot;#ffffff&quot;,
+    &quot;accent&quot;: &quot;#9a3412&quot;,
+    &quot;background&quot;: &quot;#fbfaf7&quot;,
+    &quot;text&quot;: &quot;#1c1917&quot;
+  },
+  &quot;logo&quot;: &quot;logo.svg&quot;
+}</code></pre>
+              </div>
+            </div>
+          </section>
+          <p class="note">Telas reais da demonstração. Imobiliárias, pessoas e imóveis são fictícios, e as imagens dos imóveis foram geradas por IA.</p>
+        </div>
+      </section>
+
+      <section class="sec band" id="por-que">
+        <div class="wrap">
+          <div class="head">
+            <p class="eyebrow">Por que ter uma vitrine</p>
+            <h2>Mais um serviço para os corretores que você atende</h2>
+          </div>
+          <ul class="grid3">
+            <li>
+              <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#house" /></svg>
+              <h3>Presença na região</h3>
+              <p>Quem contrata você para ter um site também aparece no portal da cidade, sem cadastrar nada de novo.</p>
+            </li>
+            <li>
+              <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#wallet" /></svg>
+              <h3>A cobrança é sua</h3>
+              <p>Instalação, manutenção, personalização: você define o que cobra e quanto. O projeto não fica com nenhuma parte.</p>
+            </li>
+            <li>
+              <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#users" /></svg>
+              <h3>Cresce a cada adesão</h3>
+              <p>Cada corretor que entra traz mais ofertas e torna a vitrine mais útil para o próximo.</p>
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="sec" id="avaliar">
+        <div class="wrap narrow">
+          <div class="head">
+            <p class="eyebrow">Avaliar no seu computador</p>
+            <h2>Um comando, três imobiliárias fictícias conectadas</h2>
+            <p class="lead">Com o Docker instalado, rode no terminal:</p>
+          </div>
+          <div class="try">
+            <pre class="code"><code>docker run --rm --name vitrine-demo -p 127.0.0.1:3000-3003:3000-3003 ghcr.io/angelojrp/vitrine-imobiliaria-aberta-demo:develop</code></pre>
+            <p class="note">
+              Espere a mensagem <strong>Demonstração pronta</strong> e abra <code>http://localhost:3000</code>.
+            </p>
+          </div>
+          <div class="two">
+            <div class="card">
+              <h3>O que experimentar</h3>
+              <ul class="list">
+                <li>
+                  <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#check" /></svg>
+                  <span>Buscar imóveis das três imobiliárias</span>
+                </li>
+                <li>
+                  <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#check" /></svg>
+                  <span>Abrir uma oferta e seguir para o site do anunciante</span>
+                </li>
+                <li>
+                  <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#check" /></svg>
+                  <span>Mudar um preço no site do corretor e ver a vitrine acompanhar</span>
+                </li>
+                <li>
+                  <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#check" /></svg>
+                  <span>Suspender e reativar um site no painel do operador</span>
+                </li>
+              </ul>
+            </div>
+            <div class="card">
+              <h3>O que você precisa</h3>
+              <ul class="list">
+                <li>
+                  <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#check" /></svg>
+                  <span>Docker no Linux, no macOS ou no Windows</span>
+                </li>
+                <li>
+                  <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#check" /></svg>
+                  <span>2 GB de memória e 2 GB de disco livres</span>
+                </li>
+                <li>
+                  <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#check" /></svg>
+                  <span>Portas 3000 a 3003 livres</span>
+                </li>
+                <li>
+                  <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#check" /></svg>
+                  <span>Só na sua máquina: os painéis abrem sem senha, então não publique a demonstração na internet</span>
+                </li>
+              </ul>
+            </div>
+          </div>
+          <p class="row center gap-top">
+            <a class="btn btn-alt btn-big" href="https://github.com/angelojrp/vitrine-imobiliaria-aberta/blob/develop/docs/avaliacao.md">Abrir o roteiro de 10 minutos</a>
+          </p>
+        </div>
+      </section>
+
+      <section class="sec alt" id="instalar">
+        <div class="wrap">
+          <div class="head">
+            <p class="eyebrow">Instalar</p>
+            <h2>O que ter em mãos para a instalação real</h2>
+            <p class="lead">A vitrine roda com Docker Compose, num servidor seu.</p>
+          </div>
+          <ul class="grid2">
+            <li class="card">
+              <h3>Um servidor Linux</h3>
+              <p>
+                No mínimo 2 vCPU, 4 GB de memória e 40 GB de SSD, com Docker Engine 24 ou superior e Docker Compose v2.
+                Hospedagem compartilhada não serve.
+              </p>
+            </li>
+            <li class="card">
+              <h3>Um domínio com HTTPS</h3>
+              <p>Sem um endereço público em <code>https</code>, os sites dos corretores não conseguem se conectar.</p>
+            </li>
+            <li class="card">
+              <h3>Corretores com o site no ar</h3>
+              <p>
+                Cada um com a <a href="https://github.com/angelojrp/imobiliaria-aberta/releases/tag/v0.11.0">Imobiliária Aberta v0.11.0</a> ou superior, instalada
+                por ele ou por você.
+              </p>
+            </li>
+            <li class="card">
+              <h3>Política de privacidade e termo de adesão</h3>
+              <p>
+                Sem os dois publicados, ninguém se conecta. Há
+                <a href="https://github.com/angelojrp/vitrine-imobiliaria-aberta/blob/develop/docs/modelos/README.md">modelos</a>, que pedem a revisão de um profissional habilitado.
+              </p>
+            </li>
+          </ul>
+          <p class="row center gap-top">
+            <a class="btn btn-main btn-big" href="https://github.com/angelojrp/vitrine-imobiliaria-aberta#instalar">Ver como instalar</a>
+            <a href="https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/11">Acompanhar o guia passo a passo</a>
+          </p>
+          <p class="note gap-top">
+            O guia passo a passo ainda não foi publicado, e o servidor mínimo ainda não passou por teste de carga.
+          </p>
+        </div>
+      </section>
+
+      <section class="sec" id="responsabilidades">
+        <div class="wrap">
+          <div class="head">
+            <p class="eyebrow">Antes de instalar</p>
+            <h2>A vitrine é sua, e cuidar dela também</h2>
+          </div>
+          <div class="two">
+            <div class="card">
+              <h3>Fica com você</h3>
+              <ul class="list">
+                <li>
+                  <span><strong>O servidor:</strong> segurança, atualizações e backup</span>
+                </li>
+                <li>
+                  <span><strong>Os dados pessoais:</strong> pela LGPD, o controlador é quem opera a vitrine</span>
+                </li>
+                <li>
+                  <span><strong>O termo com o corretor:</strong> ele aceita antes de conectar o site</span>
+                </li>
+                <li>
+                  <span><strong>O atendimento</strong> aos corretores da sua vitrine</span>
+                </li>
+              </ul>
+            </div>
+            <div class="card">
+              <h3>O projeto não oferece</h3>
+              <ul class="list">
+                <li>
+                  <span><strong>Suporte garantido:</strong> a ajuda é da comunidade, sem prazo</span>
+                </li>
+                <li>
+                  <span><strong>Hospedagem:</strong> o servidor e o domínio são seus</span>
+                </li>
+                <li>
+                  <span><strong>Corretores ou ofertas:</strong> quem convida os corretores é você</span>
+                </li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="sec alt" id="perguntas">
+        <div class="wrap narrow">
+          <div class="head">
+            <p class="eyebrow">Perguntas</p>
+            <h2>Dúvidas frequentes</h2>
+          </div>
+          <div class="faq">
+            <details>
+              <summary><h3>Quanto custa?</h3></summary>
+              <p>O software é gratuito. Você paga o servidor e o domínio e dedica o seu tempo de operação.</p>
+            </details>
+            <details>
+              <summary><h3>Já posso usar em produção?</h3></summary>
+              <p>Ainda não há versão lançada. Use a demonstração para avaliar e veja no repositório <a href="https://github.com/angelojrp/vitrine-imobiliaria-aberta#status-e-limites">o que funciona e o que falta</a>.</p>
+            </details>
+            <details>
+              <summary><h3>O corretor precisa ter um site?</h3></summary>
+              <p>Sim, feito com a <a href="https://angelojrp.github.io/imobiliaria-aberta/">Imobiliária Aberta</a>, na versão v0.11.0 ou superior. Ele não precisa de conta na vitrine.</p>
+            </details>
+            <details>
+              <summary><h3>A vitrine copia imóveis de outros portais?</h3></summary>
+              <p>Não. Ela só lê sites que o corretor autorizou e que você aprovou.</p>
+            </details>
+            <details>
+              <summary><h3>O corretor pode sair quando quiser?</h3></summary>
+              <p>Pode. Ele revoga a autorização no próprio site, e a vitrine perde o acesso às ofertas dele.</p>
+            </details>
+            <details>
+              <summary><h3>Posso usar o meu nome e a minha marca?</h3></summary>
+              <p>Deve: a sua vitrine tem nome próprio. Você pode dizer que ela é feita com a Imobiliária Aberta, mas não apresentá-la como site oficial do projeto.</p>
+            </details>
+            <details>
+              <summary><h3>Quem me ajuda se algo der errado?</h3></summary>
+              <p>A comunidade, sem prazo garantido, no <a href="https://github.com/angelojrp/vitrine-imobiliaria-aberta/discussions">canal de dúvidas</a>. As mensagens são públicas: não inclua senhas, chaves nem dados pessoais.</p>
+            </details>
+          </div>
+          <p class="row center gap-top"><a href="https://github.com/angelojrp/vitrine-imobiliaria-aberta/discussions">Fazer outra pergunta no canal de dúvidas</a></p>
+        </div>
+      </section>
+
+      <section class="sec">
+        <div class="wrap">
+          <div class="cta">
+            <h2>Veja a vitrine funcionando</h2>
+            <p>Um comando no seu computador, sem conta e sem servidor.</p>
+            <p class="row center">
+              <a class="btn btn-alt btn-big" href="#avaliar">Avaliar no seu computador</a>
+              <a class="light" href="#instalar">Ver o que a instalação pede</a>
+            </p>
+          </div>
+        </div>
+      </section>
+    </main>
+    <footer class="foot">
+      <div class="wrap">
+        <div class="foot-in">
+          <div>
+            <p class="logo">
+              <img src="brand/symbol-on-dark.svg" width="32" height="32" alt="" />
+              <span>Vitrine Imobiliária <strong>Aberta</strong></span>
+            </p>
+            <p>Software livre para montar o portal de imóveis da sua região.</p>
+          </div>
+          <nav aria-label="Vitrine">
+            <h2>Vitrine</h2>
+            <ul>
+              <li><a href="https://github.com/angelojrp/vitrine-imobiliaria-aberta">Repositório do código</a></li>
+              <li><a href="https://github.com/angelojrp/vitrine-imobiliaria-aberta/blob/develop/docs/avaliacao.md">Roteiro de avaliação</a></li>
+              <li><a href="https://github.com/angelojrp/vitrine-imobiliaria-aberta/discussions">Canal de dúvidas</a></li>
+              <li><a href="https://github.com/angelojrp/vitrine-imobiliaria-aberta/blob/develop/LICENSE">Licença Apache 2.0</a></li>
+            </ul>
+          </nav>
+          <nav aria-label="Imobiliária Aberta">
+            <h2>Imobiliária Aberta</h2>
+            <ul>
+              <li><a href="https://angelojrp.github.io/imobiliaria-aberta/">O site do corretor</a></li>
+              <li><a href="https://github.com/angelojrp/imobiliaria-aberta">Repositório do código</a></li>
+            </ul>
+          </nav>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>

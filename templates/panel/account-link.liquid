@@ -1,0 +1,9 @@
+{% layout "layout" %}
+{% block content %}
+<h1>Link de ativação</h1>
+<div class="notice notice-success" role="status">
+  <p>{% if reason == "reset" %}O acesso de <strong>{{ account.username }}</strong> foi redefinido.{% else %}A conta <strong>{{ account.username }}</strong> foi criada.{% endif %} Entregue o link abaixo à pessoa, por um canal confiável. Ele vale por 24 horas, só pode ser usado uma vez e <strong>não aparece de novo</strong>.</p>
+</div>
+<p class="activation-link"><code>{{ link }}</code></p>
+<p><a href="{{ account.url }}">Ir para a conta</a> · <a href="/painel/contas">Voltar às contas</a></p>
+{% endblock %}

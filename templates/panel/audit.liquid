@@ -1,0 +1,51 @@
+{% layout "layout" %}
+{% block content %}
+<h1>Auditoria</h1>
+<form action="{{ filters.action }}" method="get" class="filters">
+  <label for="auditoria-ator">Ator</label>
+  <select id="auditoria-ator" name="ator">
+    <option value="">Todos</option>
+    {%- for actor in filters.actors %}
+    <option value="{{ actor.value }}"{% if actor.value == filters.actor %} selected{% endif %}>{{ actor.label }}</option>
+    {%- endfor %}
+  </select>
+  <label for="auditoria-acao">Ação</label>
+  <select id="auditoria-acao" name="acao">
+    <option value="">Todas</option>
+    {%- for item in filters.actions %}
+    <option value="{{ item.value }}"{% if item.value == filters.actionValue %} selected{% endif %}>{{ item.label }}</option>
+    {%- endfor %}
+  </select>
+  <label for="auditoria-alvo-tipo">Tipo do alvo</label>
+  <input id="auditoria-alvo-tipo" name="alvo_tipo" type="text" maxlength="40" value="{{ filters.targetType }}">
+  <label for="auditoria-alvo">Id do alvo</label>
+  <input id="auditoria-alvo" name="alvo" type="text" maxlength="100" value="{{ filters.targetId }}">
+  <button type="submit">Filtrar</button>
+</form>
+{%- if rows.size == 0 %}
+<p>Nenhum registro.</p>
+{%- else %}
+<div class="table-wrap">
+<table>
+  <thead>
+    <tr><th scope="col">Quando</th><th scope="col">Ator</th><th scope="col">Ação</th><th scope="col">Alvo</th><th scope="col">IP</th><th scope="col">Detalhes</th></tr>
+  </thead>
+  <tbody>
+    {%- for row in rows %}
+    <tr>
+      <td>{{ row.at }}</td>
+      <td>{{ row.actor }}</td>
+      <td>{{ row.action }}</td>
+      <td>{% if row.targetUrl %}<a href="{{ row.targetUrl }}">{{ row.target }}</a>{% elsif row.target %}{{ row.target }}{% else %}—{% endif %}</td>
+      <td>{% if row.ip %}{{ row.ip }}{% else %}—{% endif %}</td>
+      <td>{{ row.details }}</td>
+    </tr>
+    {%- endfor %}
+  </tbody>
+</table>
+</div>
+{%- endif %}
+{%- if nextUrl %}
+<p><a href="{{ nextUrl }}">Registros mais antigos</a></p>
+{%- endif %}
+{% endblock %}

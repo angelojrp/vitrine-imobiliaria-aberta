@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Status da conexão · protocolo de conexão a marketplaces 1",
+  "description": "Status da conexão informado pelo marketplace. Campos desconhecidos são ignorados; valor de status desconhecido conta como falha da verificação. Publicado em <connection_status_endpoint>. Gerado por npm run marketplace:schema a partir de src/marketplace/protocol.ts.",
+  "type": "object",
+  "required": ["status", "updated_at"],
+  "properties": {
+    "status": {
+      "enum": ["pending", "approved", "suspended", "rejected", "ended"],
+      "description": "pending, approved, suspended, rejected ou ended. Com rejected ou ended, a instalação revoga a chave."
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Quando o status mudou pela última vez (RFC 3339)."
+    },
+    "message": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500,
+      "description": "Texto livre do marketplace, mostrado como texto simples ao dono."
+    },
+    "action_url": {
+      "type": "string",
+      "pattern": "^https://[^\\s]+$",
+      "maxLength": 2000,
+      "description": "Página do marketplace onde o dono conclui ou resolve algo, na origem do client_id."
+    }
+  }
+}

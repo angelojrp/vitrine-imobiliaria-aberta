@@ -1,0 +1,37 @@
+{% layout "layout" %}
+{% block content %}
+<p><a href="{{ editUrl }}">Termo de adesão</a></p>
+<h1>Revisar e publicar</h1>
+{% render "partials/error", message: error %}
+{%- if placeholders.size > 0 %}
+<div class="notice notice-warning" role="status">
+  <p><strong>O termo ainda não pode ser publicado.</strong> Preencha ou apague os campos entre colchetes:</p>
+  <ul>
+    {%- for placeholder in placeholders %}
+    <li>{{ placeholder }}</li>
+    {%- endfor %}
+  </ul>
+  <p>Se algum deles é um link, confira o endereço: só valem <code>https://</code>, <code>mailto:</code> e caminhos desta vitrine, sem espaços.</p>
+</div>
+{%- elsif unchanged %}
+<div class="notice notice-warning" role="status"><p>O rascunho é igual ao termo publicado: não há o que publicar.</p></div>
+{%- endif %}
+<p>Assim o corretor vai ver o texto. Rascunho salvo {% render "partials/time", value: draft.updatedAt %}{% if draft.updatedBy %} por {{ draft.updatedBy }}{% endif %}.</p>
+<div class="terms-text">
+{{ contentHtml | raw }}
+</div>
+{%- if canPublish %}
+<form action="{{ action }}" method="post" class="panel-form action-card">
+  <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+  <input type="hidden" name="base" value="{{ draft.base }}">
+  <p class="hint">Publicar cria uma versão nova, que vale na hora em <code>/conectar</code> e não pode ser alterada depois.{% if inForce %} Ela substitui a versão {{ inForce.version }}.{% endif %} Quem já conectou o site continua com a versão que aceitou.</p>
+  <p>
+    <input id="termo-revisado" name="reviewed" type="checkbox" value="1" required>
+    <label for="termo-revisado">O texto foi revisado por um profissional habilitado e vale para a minha vitrine.</label>
+  </p>
+  <p class="inline-form"><button type="submit">Publicar</button> <a href="{{ editUrl }}">Voltar e editar</a></p>
+</form>
+{%- else %}
+<p><a class="button" href="{{ editUrl }}">Voltar e editar</a></p>
+{%- endif %}
+{% endblock %}

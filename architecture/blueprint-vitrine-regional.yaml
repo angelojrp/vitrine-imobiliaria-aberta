@@ -1,0 +1,149 @@
+blueprintName: vitrine-regional
+version: "0.1.0"
+kind: index
+
+description: >
+  Índice do blueprint vitrine-regional da Vitrine Imobiliária Aberta. A vitrine
+  lê o feed v2 público dos sites Imobiliária Aberta autorizados, guarda as
+  ofertas no PostgreSQL e as mostra por município, tipo e preço, levando o
+  visitante ao site ou ao WhatsApp do corretor. Roda em contêineres Docker numa
+  VPS: um serviço web (páginas públicas e painel), um worker (leitura dos feeds
+  e limpeza) e um serviço de migração, todos da mesma imagem.
+
+  Este arquivo é só o ÍNDICE: guarda as variáveis compartilhadas e aponta para
+  os documentos de escopo (blueprint/) e para os handbooks (handbook/). O
+  esqueleto (#3) implementou o layout, a imagem, o Compose, o ambiente local e
+  o CI; as seções com status planned são preenchidas pelas issues que as
+  implementam.
+
+# ─────────────────────────────────────────────────────────────────────────────
+# VARIÁVEIS COMPARTILHADAS
+# ─────────────────────────────────────────────────────────────────────────────
+
+variables:
+  projectName: vitrine-imobiliaria-aberta
+  nodeVersion: "24 LTS (imagem, local e CI)"
+  typescript: "estrito"
+  fastifyVersion: "5"
+  templates: "LiquidJS, outputEscape: escape"
+  database: "PostgreSQL >= 17 (Compose oficial: 18, versão fixada)"
+  orm: "drizzle-orm com o driver postgres (postgres.js)"
+  moduleSystem: "ESM (NodeNext)"
+  feedContract: "feed v2 da Imobiliária Aberta (v0.11.0 ou superior, feed 2.1; o 2.0 ainda é lido, e o 2.2, da v0.12.0, traz a marca para agentes), GET /api/marketplace/v2/offers e /lookup — ADR-009 e ADR-011"
+  feedContractRef: "https://github.com/angelojrp/imobiliaria-aberta/blob/v0.12.0/docs/api/marketplace-feed-v2.openapi.json"
+  themeApiVersion: "1.0 (ADR-006)"
+  services: [web, worker, migrate, db, "caddy (perfil proxy, opcional)"]
+  roles: [admin, operator]
+  authModes: "local (padrão) | oidc (ADR-007)"
+  agentSearchContract: "contrato da busca para agentes de IA 1.0 da Imobiliária Aberta (v0.12.0), opcional: capacidade agents.search, marca shareWithAgents do feed 2.2 e ferramenta MCP search_offers — ADR-015"
+  agentSearchContractRef: "https://github.com/angelojrp/imobiliaria-aberta/blob/v0.12.0/docs/api/marketplace/agent-search/README.md"
+  connectionProtocol: "protocolo de marketplace v1 da Imobiliária Aberta (OAuth 2.0, cliente público) — ADR-008"
+  connectionProtocolRef: "https://github.com/angelojrp/imobiliaria-aberta/blob/v0.12.0/docs/api/marketplace/README.md"
+  language:
+    docs: "português do Brasil"
+    identifiers: "inglês (código, banco, contratos, campos dos modelos de visão)"
+    public_paths: "português (/busca, /imovel, /<uf>/<municipio>), ADR-004"
+
+decisions:
+  - ../docs/adr/adr-001-hospedagem-e-stack.md
+  - ../docs/adr/adr-002-autenticacao-e-papeis-do-painel.md
+  - ../docs/adr/adr-003-retencao-dos-dados-das-ofertas-e-dos-sites.md
+  - ../docs/adr/adr-004-urls-canonica-e-indexacao.md
+  - ../docs/adr/adr-005-municipios-pela-tabela-do-ibge.md
+  - ../docs/adr/adr-006-contrato-do-tema.md
+  - ../docs/adr/adr-007-autenticacao-local-ou-oidc.md
+  - ../docs/adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md
+  - ../docs/adr/adr-009-leitura-pelo-feed-v2.md
+  - ../docs/adr/adr-010-sites-locais-por-http.md
+  - ../docs/adr/adr-011-copia-local-das-fotos.md
+  - ../docs/adr/adr-012-termo-de-adesao-no-painel.md
+  - ../docs/adr/adr-013-publicacao-por-municipio.md
+  - ../docs/adr/adr-014-api-de-leitura.md
+  - ../docs/adr/adr-015-busca-por-agentes-de-ia.md
+  - ../docs/adr/adr-016-cards-das-ofertas-na-conversa.md
+
+# ─────────────────────────────────────────────────────────────────────────────
+# DOCUMENTOS DE ESCOPO (fonte da verdade normativa)
+# ─────────────────────────────────────────────────────────────────────────────
+
+documents:
+  backend:
+    file: blueprint/blueprint-backend.yaml
+    handbook: handbook/handbook-backend.md
+    summary: >-
+      Layout de src/, configuração, banco e modelo das ofertas, cifragem das
+      chaves, leitura segura do feed, worker e fila, conexão e moderação dos
+      sites (protocolo de marketplace v1), autenticação,
+      papéis e auditoria, municípios, visibilidade e retenção, busca, página
+      da oferta, SEO, busca por agentes de IA (MCP), renderização e modelos de
+      visão, segurança HTTP, logs, CLI e testes.
+
+  infra:
+    file: blueprint/blueprint-infra.yaml
+    handbook: handbook/handbook-infra.md
+    summary: >-
+      Requisitos de hospedagem, imagem OCI, Docker Compose de produção e de
+      desenvolvimento, variáveis de ambiente e segredos, migrações, backup,
+      atualização, CI, publicação e verificação da documentação.
+
+  tema:
+    file: blueprint/blueprint-tema.yaml
+    handbook: handbook/handbook-tema.md
+    summary: >-
+      Contrato do tema (API versionada): estrutura do THEME_DIR, theme.json,
+      catálogo de templates, modelos de visão, filtros Liquid, estáticos,
+      limites de segurança e acessibilidade do tema padrão.
+
+handbooks:
+  index: handbook/README.md
+  by_scope:
+    backend: handbook/handbook-backend.md
+    infra: handbook/handbook-infra.md
+    tema: handbook/handbook-tema.md
+
+# ─────────────────────────────────────────────────────────────────────────────
+# COMPONENTES DA PRIMEIRA VERSÃO (épico #13) E ONDE ESTÃO AS REGRAS
+# ─────────────────────────────────────────────────────────────────────────────
+
+components:
+  skeleton:          { issue: 3,  scopes: [infra, backend] }
+  sites_and_auth:    { issue: 4,  scopes: [backend], sections: [feed_keys, safe_fetch, auth, authorization, audit] }
+  connections:       { issue: 33, scopes: [backend, tema], sections: [connections, sites], note: "ADR-008; o status e a moderação vieram com a #34" }
+  feed_reading:      { issue: 5,  scopes: [backend], sections: [feed_contract, worker_queue, offers_model, places, retention] }
+  feed_v2:           { issue: 75, scopes: [backend], sections: [feed_contract, worker_queue, database, connections, sites], note: "ADR-009, épico #73; a busca por ids e a fila de avisos vieram com a #94; a rota do aviso e o painel, com a #95" }
+  local_photos:      { issue: 79, scopes: [backend, infra, tema], sections: [photo_storage, photo_copy, photo_serving, photo_check, media_storage, local_photos], note: "ADR-011, épico #77; a #118 trouxe o contrato 2.1, a tabela, o armazenamento e o volume; a #119, a cópia no worker e a visibilidade; a #80, a rota /fotos, o tema 1.5 e a CSP; a #81, a conferência do disco e o espaço no painel" }
+  adhesion_terms:    { issue: 82, scopes: [backend, tema], sections: [adhesion_terms, connections, authorization], note: "ADR-012, épico #28" }
+  city_publication:  { issue: 131, scopes: [backend], sections: [city_publication, visibility, authorization, audit], note: "ADR-013, épico #28" }
+  city_publication_panel: { issue: 132, scopes: [backend], sections: [city_publication, authorization, audit], note: "tela do painel, contagens e limite" }
+  read_api:          { issue: 128, scopes: [backend], sections: [read_api, authorization, audit], note: "ADR-014, épico #28; contrato em docs/api/" }
+  agent_search:      { issue: 88, scopes: [backend, infra, tema], sections: [agent_search, agent_visibility, connections], note: "ADR-015, épico #84; a #133 trouxe a variável, a capacidade, a marca, a situação por site e a regra de visibilidade; a #134, os avisos ao corretor, o painel e os modelos; a #88, o servidor MCP e a ferramenta" }
+  search:            { issue: 6,  scopes: [backend, tema], sections: [visibility, search] }
+  offer_page:        { issue: 7,  scopes: [backend, tema], sections: [offer_page, visibility] }
+  seo:               { issue: 8,  scopes: [backend, tema], sections: [seo] }
+  theme:             { issue: 9,  scopes: [tema, backend], sections: [rendering] }
+  legal_templates:   { issue: 10, scopes: [], note: "documentos em docs/modelos/; regras de retenção do ADR-003 e auditoria do ADR-002" }
+  operations_guide:  { issue: 11, scopes: [infra] }
+  community:         { issue: 12, scopes: [], note: "CONTRIBUTING, SECURITY, templates do GitHub" }
+
+# ─────────────────────────────────────────────────────────────────────────────
+# COMO USAR
+# ─────────────────────────────────────────────────────────────────────────────
+
+usage:
+  precedence: >-
+    Em caso de conflito, os documentos de escopo em blueprint/ prevalecem sobre
+    os handbooks. Os ADRs registram o porquê; quando um ADR muda uma regra, o
+    blueprint e o handbook mudam no mesmo PR.
+  workflow:
+    - "1. Identifique o escopo da tarefa (backend, infra, tema)."
+    - "2. Leia o handbook do escopo antes de codificar."
+    - "3. Consulte o blueprint do escopo para as regras normativas."
+    - "4. Para mudanças que cruzam escopos, leia os handbooks de cada escopo afetado."
+    - "5. Decisão nova que afeta outros componentes: registre um ADR (docs/adr/_ADR-TEMPLATE.md) antes de codificar."
+    - "6. Ao implementar uma seção planned, siga a regra, preencha os detalhes reais e mude o status para implemented no mesmo PR."
+  status_values:
+    planned: "Regra decidida, ainda sem código."
+    implemented: "Regra com código no repositório; o blueprint descreve o código real."
+  consistency_check: >-
+    docs-check (a criar na #3) valida links relativos dos Markdown, os caminhos
+    citados nos blueprints e as âncoras, também no CI.

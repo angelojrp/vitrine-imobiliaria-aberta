@@ -1,0 +1,52 @@
+{% layout "layout" %}
+{% block content %}
+<h1>Chaves da API</h1>
+{%- if notice %}
+<div class="notice notice-success" role="status"><p>{{ notice }}</p></div>
+{%- endif %}
+{% render "partials/error", message: error %}
+<p>Uma chave deixa outro sistema seu ler os números por município e os sites conectados, sem mudar nada. Ela não dá acesso às ofertas nem ao painel. Sem nenhuma chave, a API fica desligada.</p>
+{%- if keys.size == 0 %}
+<p>Nenhuma chave em vigor.</p>
+{%- else %}
+<div class="table-wrap" role="region" aria-label="Chaves em vigor" tabindex="0">
+<table>
+  <thead>
+    <tr><th scope="col">Nome</th><th scope="col">Acesso</th><th scope="col">Criada em</th><th scope="col">Criada por</th><th scope="col">Último uso</th><th scope="col"><span class="visually-hidden">Ação</span></th></tr>
+  </thead>
+  <tbody>
+    {%- for key in keys %}
+    <tr>
+      <th scope="row">{{ key.name }}</th>
+      <td>{{ key.scopes }}</td>
+      <td>{{ key.createdAt }}</td>
+      <td>{% if key.createdBy %}{{ key.createdBy }}{% else %}—{% endif %}</td>
+      <td>{% if key.lastUsed %}{% render "partials/time", value: key.lastUsed %}{% else %}Nunca usada{% endif %}</td>
+      <td><a href="{{ key.revokeUrl }}">Revogar<span class="visually-hidden"> {{ key.name }}</span></a></td>
+    </tr>
+    {%- endfor %}
+  </tbody>
+</table>
+</div>
+{%- endif %}
+<section class="panel-card">
+  <h2>Nova chave</h2>
+  <p class="hint">Crie uma chave para cada sistema: assim você revoga uma sem parar os outros.</p>
+  <form action="{{ form.action }}" method="post" class="panel-form">
+    <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+    <label for="chave-nome">Nome do sistema</label>
+    <input id="chave-nome" name="name" type="text" maxlength="{{ form.maxName }}" required value="{{ form.name }}">
+    <fieldset>
+      <legend>O que a chave pode ler</legend>
+      {%- for scope in form.scopes %}
+      <p>
+        <input id="chave-{{ scope.field }}" name="{{ scope.field }}" type="checkbox" value="1"{% if scope.checked %} checked{% endif %}>
+        <label for="chave-{{ scope.field }}">{{ scope.label }}</label>: {{ scope.hint }}.
+      </p>
+      {%- endfor %}
+    </fieldset>
+    <p class="hint">O acesso a conexões leva dados de contato dos corretores para o outro sistema. Antes de usá-lo, confira se o seu termo de adesão avisa sobre isso.</p>
+    <button type="submit">Criar a chave</button>
+  </form>
+</section>
+{% endblock %}

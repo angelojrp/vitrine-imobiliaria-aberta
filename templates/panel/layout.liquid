@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>{{ shell.title }} | Painel | {{ shell.siteName }}</title>
+  <link rel="stylesheet" href="{{ shell.cssUrl }}">
+  <link rel="icon" href="{{ shell.faviconUrl }}">
+</head>
+<body>
+  <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
+  {%- if shell.account %}
+  <div class="panel-shell">
+    <aside class="panel-side">
+      <p class="panel-brand">{{ shell.siteName }} <span>Painel</span></p>
+      <nav class="panel-menu" aria-label="Painel">
+        {%- for group in shell.nav %}
+        <div class="panel-menu-group">
+          {%- if group.label %}
+          <p class="panel-menu-label" id="menu-grupo-{{ forloop.index }}">{{ group.label }}</p>
+          {%- endif %}
+          <ul{% if group.label %} aria-labelledby="menu-grupo-{{ forloop.index }}"{% endif %}>
+            {%- for item in group.items %}
+            <li><a href="{{ item.url }}"{% if item.current %} aria-current="page"{% endif %}>{{ item.label }}</a></li>
+            {%- endfor %}
+          </ul>
+        </div>
+        {%- endfor %}
+      </nav>
+      <div class="panel-side-foot">
+        <p class="panel-account"><strong>{{ shell.account.displayName }}</strong><span>{{ shell.account.roleLabel }}</span></p>
+        <ul>
+          <li><a href="{{ shell.storefrontUrl }}">Ver a vitrine</a></li>
+          <li>
+            <form action="/painel/sair" method="post">
+              <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+              <button type="submit" class="menu-button">Sair</button>
+            </form>
+          </li>
+        </ul>
+      </div>
+    </aside>
+    <main id="conteudo" class="panel-main" tabindex="-1">
+      {%- if shell.localMode %}
+      <div class="notice notice-warning" role="status">
+        <p><strong>Modo local ligado.</strong> <code>FEED_ALLOW_PRIVATE=true</code> aceita sites desta máquina por <code>http</code> e endereços privados. Use só para avaliar ou desenvolver, nunca numa vitrine publicada.</p>
+      </div>
+      {%- endif %}
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+  {%- else %}
+  <header class="panel-top">
+    <p class="panel-brand">{{ shell.siteName }} <span>Painel</span></p>
+  </header>
+  <main id="conteudo" class="panel-main panel-main-plain" tabindex="-1">
+    {% block content %}{% endblock %}
+  </main>
+  {%- endif %}
+</body>
+</html>

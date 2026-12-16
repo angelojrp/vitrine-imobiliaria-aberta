@@ -1,0 +1,71 @@
+# Releases com o Release Please, só a partir da main. O trabalho se acumula no develop; para
+# lançar, o mantenedor mescla o develop na main, e este workflow abre o PR de release. Depois
+# que ele é mesclado, a execução seguinte cria a tag vX.Y.Z e a release e abre o PR de
+# back-merge da main para o develop. A tag dispara o ci.yml, que publica as imagens.
+# O processo está no handbook de infra, seção 6.
+# Pré-requisito no repositório: o secret RELEASE_PLEASE_TOKEN.
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+# O GITHUB_TOKEN não é usado: o que ele cria não dispara outros workflows, então o PR de
+# release ficaria sem CI e a tag não publicaria as imagens.
+permissions: {}
+
+# Uma execução por vez, sem interromper a que já começou a criar a release.
+concurrency:
+  group: release-please
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    name: PR de release, tag e release
+    if: github.repository == 'angelojrp/vitrine-imobiliaria-aberta'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      release_created: ${{ steps.rp.outputs.release_created }}
+      tag_name: ${{ steps.rp.outputs.tag_name }}
+    steps:
+      - name: O secret RELEASE_PLEASE_TOKEN existe
+        env:
+          TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::error::Falta o secret RELEASE_PLEASE_TOKEN. Veja a seção 6 do handbook de infra."
+            exit 1
+          fi
+      - id: rp
+        uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759 # v5.0.3
+        with:
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+          # Explícito: a branch padrão do repositório é o develop.
+          target-branch: main
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  # Leva de volta ao develop o commit da release (versões e CHANGELOG.md). A própria main é a
+  # origem do PR, então ele precisa de merge commit: um squash deixaria as duas divergentes.
+  back-merge:
+    name: PR da main para o develop
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Abre o PR, se ainda não houver um
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.release-please.outputs.tag_name }}
+        run: |
+          open="$(gh pr list --base develop --head main --state open --json url --jq '.[].url')"
+          if [ -n "$open" ]; then
+            echo "Já aberto: $open"
+            exit 0
+          fi
+          gh pr create --base develop --head main \
+            --title "chore(release): back-merge da $TAG no develop" \
+            --body "Leva de volta ao \`develop\` o commit da release $TAG (versões e CHANGELOG.md). **Mescle com merge commit, sem squash:** um squash deixaria a \`main\` e o \`develop\` divergentes."
