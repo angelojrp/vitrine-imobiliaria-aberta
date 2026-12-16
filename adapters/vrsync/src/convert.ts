@@ -88,9 +88,13 @@ export interface ConvertOptions {
   /** Endereço do anúncio quando o arquivo não o traz, com `{id}` no lugar do ListingID. */
   listingUrlTemplate: string | null;
   maxPhotos: number;
+  /** Momento da carga: vale como data do arquivo quando o `PublishDate` não dá para ler. */
+  now: Date;
 }
 
 export interface Converted {
+  /** O `PublishDate` falta ou está num formato desconhecido. */
+  publishDateUnreadable: boolean;
   drafts: Draft[];
   skipped: { listingId: string; reason: SkipReason }[];
 }
@@ -137,28 +141,63 @@ export function stableUuid(text: string): string {
  */
 export function toUtc(raw: string): string | null {
   const match =
-    /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2}:\d{2})(?:\.\d+)?)?(Z|[+-]\d{2}:\d{2})?$/.exec(
+    /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2})(:\d{2})?(?:\.\d+)?)?\s*(?:(Z)|([+-]\d{2}):?(\d{2}))?$/i.exec(
       raw.trim(),
     );
   if (!match) return null;
-  const date = new Date(`${match[1]}T${match[2] ?? "00:00:00"}${match[3] ?? "-03:00"}`);
+  const [, day, time = "00:00", seconds = ":00", utc, hours, minutes] = match;
+  const zone = utc ? "Z" : hours ? `${hours}:${minutes}` : "-03:00";
+  const date = new Date(`${day}T${time}${seconds}${zone}`);
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 
-const ENTITIES: Readonly<Record<string, string>> = {
-  amp: "&",
-  lt: "<",
-  gt: ">",
-  quot: '"',
-  apos: "'",
-  nbsp: " ",
-  bull: "•",
-};
+/** As entidades de HTML de U+00A0 a U+00FF, em ordem: todas as letras do português. */
+const LATIN1 =
+  "nbsp iexcl cent pound curren yen brvbar sect uml copy ordf laquo not shy reg macr deg plusmn sup2 sup3 acute micro para middot cedil sup1 ordm raquo frac14 frac12 frac34 iquest Agrave Aacute Acirc Atilde Auml Aring AElig Ccedil Egrave Eacute Ecirc Euml Igrave Iacute Icirc Iuml ETH Ntilde Ograve Oacute Ocirc Otilde Ouml times Oslash Ugrave Uacute Ucirc Uuml Yacute THORN szlig agrave aacute acirc atilde auml aring aelig ccedil egrave eacute ecirc euml igrave iacute icirc iuml eth ntilde ograve oacute ocirc otilde ouml divide oslash ugrave uacute ucirc uuml yacute thorn yuml".split(
+    " ",
+  );
+
+const ENTITIES: ReadonlyMap<string, string> = new Map([
+  ...LATIN1.map((name, i): [string, string] => [name, String.fromCharCode(0xa0 + i)]),
+  ["nbsp", " "],
+  ["shy", ""],
+  ["amp", "&"],
+  ["lt", "<"],
+  ["gt", ">"],
+  ["quot", '"'],
+  ["apos", "'"],
+  ["bull", "•"],
+  ["ndash", "–"],
+  ["mdash", "—"],
+  ["hellip", "…"],
+  ["lsquo", "‘"],
+  ["rsquo", "’"],
+  ["ldquo", "“"],
+  ["rdquo", "”"],
+  ["euro", "€"],
+  ["trade", "™"],
+]);
+
+/** Caractere de uma entidade numérica; vazio para controle, substituto ou fora do Unicode. */
+function fromCodePoint(code: number): string {
+  if (code === 9 || code === 10 || code === 13) return String.fromCodePoint(code);
+  const valid = code >= 32 && code <= 0x10ffff && !(code >= 0x7f && code <= 0x9f);
+  return valid && !(code >= 0xd800 && code <= 0xdfff) ? String.fromCodePoint(code) : "";
+}
+
+const decodeEntities = (text: string) =>
+  text.replace(
+    /&(?:#(\d{1,7})|#x([0-9a-f]{1,6})|([a-z][a-z0-9]{1,9}));/gi,
+    (whole, decimal?: string, hex?: string, name?: string) => {
+      if (decimal) return fromCodePoint(Number(decimal));
+      if (hex) return fromCodePoint(Number.parseInt(hex, 16));
+      return ENTITIES.get(name ?? "") ?? whole;
+    },
+  );
 
 /** Texto simples: a descrição pode trazer HTML, que a vitrine mostraria como está. */
 export function plainText(raw: string): string {
-  return raw
-    .replace(/&(amp|lt|gt|quot|apos|nbsp|bull);/g, (_, name: string) => ENTITIES[name] ?? "")
+  return decodeEntities(raw)
     .replace(/<\s*(br|\/p|\/li|\/div)\b[^>]*>/gi, "\n")
     .replace(/<\/?[a-z][^>]*>/gi, "")
     .replace(/\r\n?/g, "\n")
@@ -176,9 +215,12 @@ const cents = (value: number) => Math.round(value * 100);
 
 const wholeNumber = (raw: string) => (/^\d{1,6}$/.test(raw) ? Number(raw) : null);
 
-/** Área em m², com até uma casa decimal; zero quer dizer "não informado". */
+/**
+ * Área em m², com até uma casa decimal; zero quer dizer "não informado". "1.200" pode ser mil e
+ * duzentos ou um e dois décimos: ambíguo, fica sem a área.
+ */
 function area(raw: string): number | null {
-  const value = /^\d{1,9}([.,]\d+)?$/.test(raw) ? Number(raw.replace(",", ".")) : 0;
+  const value = /^\d{1,9}([.,]\d{1,2})?$/.test(raw) ? Number(raw.replace(",", ".")) : 0;
   return value > 0 ? Math.round(value * 10) / 10 : null;
 }
 
@@ -186,6 +228,24 @@ function coordinate(raw: string, limit: number): number | null {
   if (!/^-?\d{1,3}(\.\d+)?$/.test(raw)) return null;
   const value = Number(raw);
   return Math.abs(value) <= limit && value !== 0 ? value : null;
+}
+
+const UNIT =
+  "ap|apt|apto|apartamento|casa|bloco|bl|torre|sala|loja|lote|lt|quadra|qd|conjunto|cj|andar|fundos";
+
+/**
+ * Só o nome da rua. O `Address` deveria vir sem o número, mas muitos sistemas mandam o endereço
+ * inteiro nele. Sai tudo depois da vírgula e o número no fim ou antes de um complemento; o que
+ * faz parte do nome fica ("Rua 7 de Setembro", "Rua 15").
+ */
+export function streetName(raw: string): string {
+  const street = (raw.split(/[,;(\n]/)[0] ?? "")
+    .replace(/\s+(n|nº|n°|no|num|número|numero)\.?\s*\d.*$/i, "")
+    .replace(/\s+[-–]\s*(\d|s\/?n\b).*$/i, "")
+    .replace(new RegExp(`(\\s+\\d+\\w?)?\\s+(${UNIT})\\.?\\s*\\d.*$`, "i"), "")
+    .trim();
+  const withoutNumber = street.replace(/\s+\d+(?:[/-]\w{1,5}|\s?[a-z])?$/i, "");
+  return withoutNumber.includes(" ") ? withoutNumber : street;
 }
 
 /**
@@ -202,7 +262,7 @@ function locationOf(listing: VrsyncListing): Offer["location"] {
       .join(", ") || null;
   const display = listing.displayAddress.toLowerCase();
   const shows = display === "all" ? 2 : display === "street" ? 1 : 0;
-  const reference = shows >= 1 && listing.address !== "" ? cut(listing.address, 500) : null;
+  const reference = (shows >= 1 && cut(streetName(listing.address), 500)) || null;
   const latitude = shows === 2 ? coordinate(listing.latitude, 90) : null;
   const longitude = shows === 2 ? coordinate(listing.longitude, 180) : null;
   const hasPoint = latitude !== null && longitude !== null;
@@ -302,7 +362,10 @@ export function convert(document: VrsyncDocument, options: ConvertOptions): Conv
   const drafts: Draft[] = [];
   const skipped: Converted["skipped"] = [];
   const seen = new Set<string>();
-  const availabilityCheckedAt = availabilityFrom(document.publishDate);
+  const published = availabilityFrom(document.publishDate);
+  // Sem a data, o arquivo entregue agora é a confirmação: com null, as ofertas sumiriam da
+  // vitrine 30 dias depois da publicação.
+  const availabilityCheckedAt = published ?? availabilityFrom(options.now.toISOString());
   const { origin } = new URL(options.siteUrl);
 
   for (const listing of document.listings) {
@@ -380,5 +443,5 @@ export function convert(document: VrsyncDocument, options: ConvertOptions): Conv
       });
     }
   }
-  return { drafts, skipped };
+  return { drafts, skipped, publishDateUnreadable: published === null };
 }

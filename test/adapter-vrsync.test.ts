@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
-import { mkdtemp, readdir, rm } from "node:fs/promises";
-import { createServer, type Server } from "node:http";
+import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { createServer, get as httpGet, type Server } from "node:http";
 import { createRequire } from "node:module";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -14,9 +14,11 @@ import {
   plainText,
   propertyTypeOf,
   stableUuid,
+  streetName,
   toUtc,
 } from "../adapters/vrsync/src/convert.ts";
 import { DownloadError, download, isPublicAddress } from "../adapters/vrsync/src/download.ts";
+import { storePhoto } from "../adapters/vrsync/src/photos.ts";
 import { createFeedServer, FEED_PATH } from "../adapters/vrsync/src/server.ts";
 import { parseVrsync } from "../adapters/vrsync/src/vrsync.ts";
 import { checkFeedOffers, parseFeedPage } from "../src/feed/contract.js";
@@ -34,7 +36,12 @@ const XML = readFileSync(new URL("./fixtures/vrsync/catalogo.xml", import.meta.u
 const SITE = "https://imobiliaria-vrsync.test";
 const ADAPTER = "http://adaptador-vrsync:8080";
 const KEY = "chave-ficticia-do-adaptador-0001";
-const OPTIONS: ConvertOptions = { siteUrl: SITE, listingUrlTemplate: null, maxPhotos: 20 };
+const OPTIONS: ConvertOptions = {
+  siteUrl: SITE,
+  listingUrlTemplate: null,
+  maxPhotos: 20,
+  now: new Date("2026-12-10T12:00:00Z"),
+};
 
 // O sharp é dependência do adaptador, não da vitrine.
 const sharp = createRequire(new URL("../adapters/vrsync/package.json", import.meta.url))(
@@ -163,6 +170,54 @@ describe("conversão do VRSync", () => {
     expect(stableUuid("a")).toBe(stableUuid("a"));
   });
 
+  it("lê as variações de data e, sem a do arquivo, usa a da carga", () => {
+    expect(toUtc("2026-12-16T08:00")).toBe("2026-12-16T11:00:00.000Z");
+    expect(toUtc("2026-12-16T08:00:00-0300")).toBe("2026-12-16T11:00:00.000Z");
+    expect(toUtc("2026-12-16T08:00:00.123Z")).toBe("2026-12-16T08:00:00.000Z");
+    const good = convert(parseVrsync(XML), OPTIONS);
+    expect(good.publishDateUnreadable).toBe(false);
+    const bad = convert({ ...parseVrsync(XML), publishDate: "ontem" }, OPTIONS);
+    expect(bad.publishDateUnreadable).toBe(true);
+    expect(bad.drafts[0]?.offer.availabilityCheckedAt).toBe("2026-12-10T00:00:00.000Z");
+  });
+
+  it("não publica a área ambígua", () => {
+    const land = (area: string) =>
+      convert(
+        listing(SALE + HOUSE.replace("<ListPrice>", `<LotArea>${area}</LotArea><ListPrice>`)),
+        OPTIONS,
+      ).drafts[0]?.offer.property.landArea;
+    expect([land("1.200"), land("1200"), land("92,5"), land("0")]).toEqual([
+      null,
+      1200,
+      92.5,
+      null,
+    ]);
+  });
+
+  it("tira o número e o complemento da rua, sem estragar o nome", () => {
+    const cases: [string, string][] = [
+      ["Rua Inventada, 123, ap 45", "Rua Inventada"],
+      ["Rua Inventada 123", "Rua Inventada"],
+      ["Rua Inventada nº 123", "Rua Inventada"],
+      ["Rua Inventada - 123", "Rua Inventada"],
+      ["Rua Inventada 123 apto 45", "Rua Inventada"],
+      ["Rua Inventada 123-A", "Rua Inventada"],
+      ["Rua 7 de Setembro", "Rua 7 de Setembro"],
+      ["Rua 15", "Rua 15"],
+      ["Rua 15 200", "Rua 15"],
+      ["Avenida Norte", "Avenida Norte"],
+    ];
+    for (const [raw, expected] of cases) expect(streetName(raw), raw).toBe(expected);
+  });
+
+  it("decodifica as entidades de HTML da descrição", () => {
+    expect(plainText("<p>Localiza&ccedil;&atilde;o &oacute;tima &#8211; 50&#xB2;</p>")).toBe(
+      "Localização ótima – 50²",
+    );
+    expect(plainText("a&#0;b&#xD800;c &naoexiste; d")).toBe("abc &naoexiste; d");
+  });
+
   it("recusa XML cortado, outro formato e entidade desconhecida", () => {
     expect(() => parseVrsync(XML.slice(0, XML.length / 2))).toThrow(/malformado/);
     expect(() => parseVrsync("<outro/>")).toThrow(/não é um VRSync/);
@@ -188,6 +243,7 @@ describe("carga e feed servido", () => {
   let source: () => Promise<Buffer>;
   let photoFails: boolean;
   let photoRequests: string[];
+  let duringPhoto: () => void;
   let logs: string[];
   let clock: Date;
 
@@ -203,6 +259,7 @@ describe("carga e feed servido", () => {
       fetchSource: () => source(),
       fetchPhoto: async (url: string) => {
         photoRequests.push(url);
+        duringPhoto();
         if (photoFails) throw new DownloadError("HTTP 404");
         return image(1600, 1066);
       },
@@ -215,6 +272,7 @@ describe("carga e feed servido", () => {
     source = async () => Buffer.from(XML);
     photoFails = false;
     photoRequests = [];
+    duringPhoto = () => {};
     logs = [];
     clock = new Date("2026-12-10T12:00:00Z");
     catalog = open();
@@ -327,13 +385,55 @@ describe("carga e feed servido", () => {
     expect(nextRefreshMs(false, false, 3_600_000)).toBe(60_000);
   });
 
-  it("a foto que falha fica de fora e é tentada na próxima carga", async () => {
+  it("a foto que falha fica de fora e é tentada depois da espera", async () => {
     photoFails = true;
     await catalog.refresh();
     expect(catalog.current()?.flatMap((offer) => offer.photos)).toEqual([]);
     photoFails = false;
     await catalog.refresh();
+    expect(photoRequests).toHaveLength(2);
+    clock = new Date("2026-12-10T13:00:00Z");
+    await catalog.refresh();
     expect(catalog.current()?.filter((offer) => offer.photos.length === 2)).toHaveLength(2);
+  });
+
+  it("preços novos não esperam as fotos, e as que nunca falharam vêm antes", async () => {
+    photoFails = true;
+    await catalog.refresh();
+    photoFails = false;
+    const item = (name: string) =>
+      `<Item medium="image">https://fotos.example.com/${name}.jpg</Item>`;
+    source = async () => Buffer.from(XML.replace("</Media>", `${item("nova")}</Media>`));
+    clock = new Date("2026-12-10T13:00:00Z");
+    photoRequests.length = 0;
+    await catalog.refresh();
+    expect(photoRequests[0]).toContain("nova.jpg");
+
+    const changed = XML.replace("250000", "240000").replace("</Media>", `${item("lenta")}</Media>`);
+    source = async () => Buffer.from(changed);
+    let seen: number[] = [];
+    duringPhoto = () => {
+      seen = (catalog.current() ?? []).map((offer) => offer.priceCents);
+    };
+    await catalog.refresh();
+    expect(seen).toContain(24_000_000);
+  });
+
+  it("recomeça com o state.json estragado, e o guarda ao lado", async () => {
+    await writeFile(path.join(dir, "state.json"), '{"offers":');
+    expect(await catalog.refresh()).toBe(true);
+    expect(await readdir(dir)).toContain("state.json.bad");
+    expect(logs.join()).toContain("state.json estragado");
+  });
+
+  it("gera também a versão com a largura exata da foto", async () => {
+    const stored = await storePhoto(dir, "a".repeat(32), await image(800, 600));
+    expect(stored.variants).toEqual([
+      { width: 480, height: 360 },
+      { width: 800, height: 600 },
+    ]);
+    const small = await storePhoto(dir, "b".repeat(32), await image(300, 200));
+    expect(small.variants).toEqual([{ width: 300, height: 200 }]);
   });
 
   it("apaga a foto que saiu do arquivo, alguns dias depois", async () => {
@@ -361,6 +461,18 @@ describe("carga e feed servido", () => {
     expect((await fetch(`${base}/photos/..%2Fstate.json`)).status).toBe(404);
     expect((await fetch(`${base}/healthz`)).status).toBe(200);
   });
+
+  it("um caminho que não forma um endereço recebe 400, sem derrubar o processo", async () => {
+    const { port } = server.address() as AddressInfo;
+    const status = await new Promise((resolve, reject) => {
+      httpGet({ host: "127.0.0.1", port, path: "//" }, (response) => {
+        response.resume();
+        resolve(response.statusCode);
+      }).on("error", reject);
+    });
+    expect(status).toBe(400);
+    expect((await fetch(`${base}/healthz`)).status).toBe(200);
+  });
 });
 
 describe("download do adaptador", () => {
@@ -368,6 +480,8 @@ describe("download do adaptador", () => {
     const local = createServer((request, response) => {
       if (request.url === "/volta") response.writeHead(302, { location: "/ok" }).end();
       else if (request.url === "/laco") response.writeHead(302, { location: "/laco" }).end();
+      else if (request.url === "/outra")
+        response.writeHead(302, { location: `http://localhost:${port}/ok` }).end();
       else if (request.url === "/404") response.writeHead(404).end();
       else response.end("x".repeat(100));
     });
@@ -381,6 +495,8 @@ describe("download do adaptador", () => {
         await expect(download(`http://${host}:${port}/ok`, untrusted)).rejects.toThrow(/privado/);
       }
       expect((await download(`http://127.0.0.1:${port}/volta`, trusted)).length).toBe(100);
+      // O arquivo é do operador, mas o destino do redirecionamento, não.
+      await expect(download(`http://127.0.0.1:${port}/outra`, trusted)).rejects.toThrow(/privado/);
       await expect(download(`http://127.0.0.1:${port}/laco`, trusted)).rejects.toThrow(/demais/);
       await expect(download(`http://127.0.0.1:${port}/404`, trusted)).rejects.toThrow(/404/);
       await expect(
@@ -433,6 +549,9 @@ describe("configuração do adaptador", () => {
       expect(message).toContain(name);
     }
     expect(message).not.toContain("curta");
+    expect(() => loadConfig({ ...env, REFRESH_MINUTES: "1440", MAX_AGE_HOURS: "12" })).toThrow(
+      /MAX_AGE_HOURS: use pelo menos o dobro/,
+    );
     expect(() => loadConfig({})).toThrow(/VRSYNC_URL: obrigatória/);
     expect(() => loadConfig({ ...env, FEED_KEY_FILE: "/nao/existe" })).toThrow(/FEED_KEY_FILE/);
   });

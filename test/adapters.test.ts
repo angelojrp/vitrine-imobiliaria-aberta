@@ -356,6 +356,15 @@ describe("leitura, fotos e fim da conexão", () => {
     });
   });
 
+  it("com e sem www. é o mesmo corretor, nos dois sentidos", async () => {
+    const www = SITE.replace("https://", "https://www.");
+    const { id } = await register();
+    const site = await connectSite(ctx, { origin: www });
+    expect(site.id).toBe(id);
+    expect(await row(id)).toMatchObject({ kind: "oauth", baseUrl: www });
+    await expect(register()).rejects.toMatchObject({ code: "site_exists" });
+  });
+
   it("um site conectado por OAuth não aponta fotos para o adaptador", async () => {
     const site = await connectSite(ctx, { origin: SITE, approval: "auto" });
     ctx.agent

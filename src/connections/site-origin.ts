@@ -15,6 +15,17 @@ export interface SiteOrigin {
   host: string;
 }
 
+/**
+ * As duas formas da mesma origem, com e sem "www.": o contrato do feed trata as duas como o
+ * mesmo site (checkOfferUrl).
+ */
+export function sameSiteOrigins(origin: string): [string, string] {
+  const url = new URL(origin);
+  const other = new URL(origin);
+  other.hostname = url.hostname.startsWith("www.") ? url.hostname.slice(4) : `www.${url.hostname}`;
+  return [url.origin, other.origin];
+}
+
 const MAX_INPUT = 2000;
 
 export function normalizeSiteOrigin(

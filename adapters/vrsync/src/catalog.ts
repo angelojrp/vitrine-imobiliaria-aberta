@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, open, readFile, rename } from "node:fs/promises";
 import path from "node:path";
 import {
   type Converted,
@@ -41,6 +41,8 @@ export interface CatalogOptions {
 interface State {
   offers: Record<string, { firstSeen: string; hash: string; updatedAt: string; lastSeen: string }>;
   photos: Record<string, StoredPhoto & { lastSeen: string }>;
+  /** Fotos que não deram certo, com a espera até a próxima tentativa. */
+  failures: Record<string, { attempts: number; nextAt: string }>;
 }
 
 const DAY_MS = 86_400_000;
@@ -54,6 +56,9 @@ const OFFER_MEMORY_MS = 30 * DAY_MS;
 /** Teto das fotos novas por carga; as que faltam entram na próxima. */
 const PHOTOS_BUDGET_MS = 15 * 60_000;
 const PHOTO_CONCURRENCY = 4;
+
+/** Espera da foto que falhou: 30 minutos, dobrando até um dia. */
+const photoWait = (attempts: number) => Math.min(DAY_MS, 30 * 60_000 * 2 ** (attempts - 1));
 
 const SOURCE_LIMITS = { maxBytes: 200 * 1024 * 1024, timeoutMs: 120_000, publicOnly: false };
 const PHOTO_LIMITS = { maxBytes: 10 * 1024 * 1024, timeoutMs: 20_000, publicOnly: true };
@@ -119,8 +124,11 @@ export class Catalog {
     const { options } = this;
     const source = options.fetchSource ?? (() => download(options.sourceUrl, SOURCE_LIMITS));
     const document = parseVrsync(decodeXml(await source()));
-    const converted = convert(document, options);
+    const converted = convert(document, { ...options, now: this.now() });
     this.logSkipped(converted);
+    if (converted.publishDateUnreadable) {
+      options.log("PublishDate ausente ou ilegível: vale a data desta carga");
+    }
     // Um arquivo vazio é quase sempre um erro do CRM, e tiraria tudo do ar.
     if (converted.drafts.length === 0) throw new DownloadError("nenhuma oferta aproveitada");
 
@@ -128,14 +136,21 @@ export class Catalog {
     const { state } = this;
     const now = this.now();
     const images = new Set(converted.drafts.flatMap((draft) => draft.images));
-    await this.preparePhotos(state, [...images], now);
-    const offers = converted.drafts.map((draft) => this.finish(state, draft, now));
-    offers.sort((a, b) => (a.id < b.id ? -1 : 1));
+    // Preço e retirada não esperam as fotos novas. Só a primeira carga de todas espera, para as
+    // ofertas não estrearem sem foto.
+    if (Object.keys(state.photos).length > 0) this.publish(state, converted, now);
+    await this.preparePhotos(state, images, now);
+    this.publish(state, converted, now);
     await this.forget(state, now);
     await this.writeState(state);
-    this.offers = offers;
+    options.log(`catálogo carregado: ${this.offers.length} ofertas`);
+  }
+
+  private publish(state: State, { drafts }: Converted, now: Date): void {
+    this.offers = drafts
+      .map((draft) => this.finish(state, draft, now))
+      .sort((a, b) => (a.id < b.id ? -1 : 1));
     this.loadedAt = now;
-    options.log(`catálogo carregado: ${offers.length} ofertas`);
   }
 
   private logSkipped({ skipped }: Converted): void {
@@ -147,13 +162,22 @@ export class Catalog {
     }
   }
 
-  private async preparePhotos(state: State, urls: string[], now: Date): Promise<void> {
+  private async preparePhotos(state: State, urls: ReadonlySet<string>, now: Date): Promise<void> {
     const fetchPhoto = this.options.fetchPhoto ?? ((url: string) => download(url, PHOTO_LIMITS));
     const missing: string[] = [];
     for (const url of urls) {
       const known = state.photos[photoKey(url)];
       if (known) known.lastSeen = now.toISOString();
-      else missing.push(url);
+      else if (!(Date.parse(state.failures[photoKey(url)]?.nextAt ?? "") > now.getTime())) {
+        missing.push(url);
+      }
+    }
+    // As que nunca falharam primeiro: um servidor travado não impede as outras de entrar.
+    const attempts = (url: string) => state.failures[photoKey(url)]?.attempts ?? 0;
+    missing.sort((a, b) => attempts(a) - attempts(b));
+    const keys = new Set([...urls].map(photoKey));
+    for (const key of Object.keys(state.failures)) {
+      if (!keys.has(key)) delete state.failures[key];
     }
     const deadline = Date.now() + PHOTOS_BUDGET_MS;
     const failures = new Map<string, number>();
@@ -165,8 +189,12 @@ export class Catalog {
         try {
           const photo = await storePhoto(this.photosDir, key, await fetchPhoto(url));
           state.photos[key] = { ...photo, lastSeen: now.toISOString() };
+          delete state.failures[key];
         } catch (err) {
           const reason = failureReason(err);
+          const tries = attempts(url) + 1;
+          const nextAt = new Date(now.getTime() + photoWait(tries)).toISOString();
+          state.failures[key] = { attempts: tries, nextAt };
           failures.set(reason, (failures.get(reason) ?? 0) + 1);
         }
       }
@@ -174,7 +202,7 @@ export class Catalog {
     await Promise.all(Array.from({ length: PHOTO_CONCURRENCY }, lane));
     for (const [reason, total] of failures) {
       this.options.log(
-        `${total} fotos não aproveitadas (${reason}); nova tentativa na próxima carga`,
+        `${total} fotos não aproveitadas (${reason}); nova tentativa depois de uma espera`,
       );
     }
     if (missing.length > 0) {
@@ -234,18 +262,40 @@ export class Catalog {
     return path.join(this.options.dataDir, "state.json");
   }
 
+  /**
+   * Sem o arquivo, ou com ele estragado, começa do zero: as datas recomeçam e as fotos são
+   * baixadas de novo, o que é melhor do que parar. O estragado fica ao lado, para conferência.
+   */
   private async readState(): Promise<State> {
+    const empty = (): State => ({ offers: {}, photos: {}, failures: {} });
+    let text: string;
     try {
-      return JSON.parse(await readFile(this.stateFile, "utf8")) as State;
+      text = await readFile(this.stateFile, "utf8");
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === "ENOENT") return { offers: {}, photos: {} };
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") return empty();
       throw err;
     }
+    try {
+      const { offers, photos, failures } = JSON.parse(text) as Partial<State>;
+      if (offers && photos) return { offers, photos, failures: failures ?? {} };
+    } catch {
+      // Tratado abaixo, como a forma errada.
+    }
+    this.options.log("state.json estragado: guardado como state.json.bad, e o estado recomeça");
+    await rename(this.stateFile, `${this.stateFile}.bad`);
+    return empty();
   }
 
   private async writeState(state: State): Promise<void> {
     await mkdir(this.options.dataDir, { recursive: true });
-    await writeFile(`${this.stateFile}.tmp`, JSON.stringify(state));
+    const file = await open(`${this.stateFile}.tmp`, "w");
+    try {
+      await file.writeFile(JSON.stringify(state));
+      // Antes da troca do nome, para uma queda de energia não deixar o arquivo vazio.
+      await file.sync();
+    } finally {
+      await file.close();
+    }
     await rename(`${this.stateFile}.tmp`, this.stateFile);
   }
 }

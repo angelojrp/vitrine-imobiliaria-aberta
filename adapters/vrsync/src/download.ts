@@ -73,7 +73,10 @@ const publicLookup: LookupFunction = (hostname, options, callback) => {
 export interface DownloadOptions {
   maxBytes: number;
   timeoutMs: number;
-  /** Só endereços públicos: para o que vem do arquivo, e não do operador. */
+  /**
+   * Só endereços públicos: para o que vem do arquivo, e não do operador. Vale sempre para um
+   * redirecionamento a outra origem.
+   */
   publicOnly: boolean;
 }
 
@@ -136,8 +139,11 @@ export async function download(raw: string, options: DownloadOptions): Promise<B
   if (!URL.canParse(raw)) throw new DownloadError("endereço inválido");
   const signal = AbortSignal.timeout(options.timeoutMs);
   let url = new URL(raw);
+  const { origin } = url;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-    const result = await once(url, options, signal);
+    // Só a origem pedida é de confiança: para onde ela redireciona é escolha de terceiros.
+    const publicOnly = options.publicOnly || url.origin !== origin;
+    const result = await once(url, { ...options, publicOnly }, signal);
     if ("body" in result) return result.body;
     if (!URL.canParse(result.redirect, url.href))
       throw new DownloadError("redirecionamento inválido");

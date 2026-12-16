@@ -84,6 +84,10 @@ export function loadConfig(env: NodeJS.ProcessEnv): AdapterConfig {
     dataDir: text("DATA_DIR") ?? "/data",
     port: number("PORT", 8080, 1, 65_535),
   };
+  // O catálogo não pode vencer antes de a carga seguinte ter a chance de terminar.
+  if (config.maxAgeMs < 2 * config.refreshMs) {
+    problems.push("MAX_AGE_HOURS: use pelo menos o dobro de REFRESH_MINUTES");
+  }
   if (problems.length > 0) {
     throw new ConfigError(`configuração inválida:\n  ${problems.join("\n  ")}`);
   }

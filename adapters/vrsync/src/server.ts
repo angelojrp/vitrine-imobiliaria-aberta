@@ -99,7 +99,11 @@ export function createFeedServer(options: ServerOptions): Server {
   };
 
   return createServer((request, response) => {
-    const url = new URL(request.url ?? "/", "http://adaptador.invalid");
+    // "//" e outros caminhos que não formam um endereço: um erro aqui derrubaria o processo.
+    const base = "http://adaptador.invalid";
+    const target = request.url ?? "/";
+    if (!URL.canParse(target, base)) return sendJson(response, 400, { error: "invalid_request" });
+    const url = new URL(target, base);
     if (request.method !== "GET") {
       return sendJson(response, 405, { error: "method_not_allowed" }, { allow: "GET" });
     }

@@ -59,7 +59,7 @@ As ofertas de um adaptador **nunca vão a agentes de IA**, mesmo que o feed trag
 
 ### 6. Duplicidade
 
-- Uma conexão por origem já impede os dois caminhos ao mesmo tempo. Cadastrar um adaptador para um site que já tem conexão é recusado.
+- Uma conexão por origem já impede os dois caminhos ao mesmo tempo. Cadastrar um adaptador para um site que já tem conexão é recusado. O endereço com e sem `www.` conta como o mesmo site.
 - **O OAuth prevalece.** Se o corretor conecta o próprio site, a conexão do adaptador passa a ser `oauth`, na mesma linha e com o mesmo estado, e a auditoria registra a troca. A primeira passada traz as ofertas do site e retira as do adaptador.
 
 ### 7. Campos obrigatórios
@@ -71,7 +71,7 @@ Os do feed v2, sem regra própria. O contato mínimo da página da oferta é o l
 - Fica em [`adapters/vrsync/`](../../adapters/vrsync/README.md), como pacote separado, com dependências próprias e sem importar nada de `src/`. A imagem da vitrine não o contém.
 - Um contêiner atende um corretor. Quem opera o constrói pelo Compose a partir do repositório; o projeto testa e constrói a imagem no CI, mas não a publica.
 - O VRSync só traz a foto original, e a vitrine só copia versões reduzidas. Por isso ele baixa, reduz e serve as fotos.
-- Os endereços das fotos vêm do arquivo de terceiros: o adaptador recusa os privados, para não virar uma porta para a rede interna.
+- Os endereços das fotos vêm do arquivo de terceiros: o adaptador recusa os privados, e também um redirecionamento do arquivo para outra origem que seja privada, para não virar uma porta para a rede interna.
 
 ---
 

@@ -1,8 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { eq, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { recordAudit } from "../audit/log.js";
 import type { ConnectionApproval } from "../config.js";
-import { normalizeSiteOrigin, type SiteInputError } from "../connections/site-origin.js";
+import {
+  normalizeSiteOrigin,
+  type SiteInputError,
+  sameSiteOrigins,
+} from "../connections/site-origin.js";
 import { initialStatus, keyHint, statusAfterReconnect } from "../connections/store.js";
 import type { Keyring } from "../crypto/keyring.js";
 import type { Db } from "../db/client.js";
@@ -130,6 +134,12 @@ export async function addAdapter(
   const id = randomUUID();
   const status = initialStatus(deps.approval);
   return deps.db.transaction(async (tx) => {
+    const [existing] = await tx
+      .select({ id: siteConnections.id })
+      .from(siteConnections)
+      .where(inArray(siteConnections.baseUrl, sameSiteOrigins(site.origin)))
+      .limit(1);
+    if (existing) throw new AdapterError("site_exists");
     const inserted = await tx
       .insert(siteConnections)
       .values({

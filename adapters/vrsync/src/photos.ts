@@ -34,7 +34,7 @@ export async function storePhoto(dir: string, key: string, original: Buffer): Pr
   const open = () => sharp(original, { limitInputPixels: MAX_PIXELS });
   // As dimensões já com a orientação da câmera aplicada.
   const { width, height } = (await open().metadata()).autoOrient;
-  const widths = WIDTHS.filter((target) => target < width);
+  const widths = WIDTHS.filter((target) => target <= width);
   // Menor que a menor versão: serve a foto inteira, regravada.
   if (widths.length === 0) widths.push(width);
   await mkdir(dir, { recursive: true });
