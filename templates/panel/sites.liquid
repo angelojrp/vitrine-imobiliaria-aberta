@@ -10,6 +10,9 @@
 {%- else %}
 <p class="hint">Os corretores conectam os sites em /conectar. Uma conexão nova aguarda a sua aprovação: as ofertas são lidas, mas só aparecem na vitrine depois de aprovadas.</p>
 {%- endif %}
+{%- if adapterUrl %}
+<p><a href="{{ adapterUrl }}">Cadastrar um adaptador</a> <span class="hint">para um corretor que usa outro formato.</span></p>
+{%- endif %}
 <nav aria-label="Estado da conexão">
   <ul class="status-tabs">
     {%- for tab in tabs %}
@@ -28,7 +31,7 @@
   <tbody>
     {%- for site in sites %}
     <tr>
-      <td><a href="{{ site.url }}">{{ site.host }}</a></td>
+      <td><a href="{{ site.url }}">{{ site.host }}</a>{% if site.adapter %} <span class="hint">(adaptador)</span>{% endif %}</td>
       <td>{% if site.advertiserName %}{{ site.advertiserName }}{% else %}—{% endif %}</td>
       <td><span class="badge badge-{{ site.status }}">{{ site.statusLabel }}</span> <span class="hint">{{ site.statusAge }}</span>{% if site.revocationPending %}<br><strong>Revogação pendente</strong>{% endif %}</td>
       <td>{{ site.offerCount }}</td>

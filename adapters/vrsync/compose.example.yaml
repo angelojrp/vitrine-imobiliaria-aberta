@@ -1,0 +1,31 @@
+# Exemplo: o adaptador ao lado da vitrine. Copie para compose.override.yaml, na pasta do
+# compose.yaml da vitrine, e troque os dados fictícios. Um serviço por corretor.
+#
+# No .env da vitrine: ADAPTER_ORIGINS=http://adaptador-vrsync:8080
+services:
+  adaptador-vrsync:
+    # Fixe a versão, a mesma da vitrine: troque "develop" pela tag (ex.: v0.2.0).
+    build: https://github.com/angelojrp/vitrine-imobiliaria-aberta.git#develop:adapters/vrsync
+    environment:
+      VRSYNC_URL: https://crm.example.com/exportacao/vrsync.xml
+      SITE_URL: https://imobiliaria.example.com
+      # Só se o arquivo não trouxer DetailViewUrl.
+      # LISTING_URL_TEMPLATE: https://imobiliaria.example.com/imovel/{id}
+      ADAPTER_URL: http://adaptador-vrsync:8080
+      ADVERTISER_NAME: Imobiliária Exemplo
+      ADVERTISER_WHATSAPP: "5571900000000"
+      ADVERTISER_CRECI: CRECI-BA 00000-J
+      FEED_KEY: ${VRSYNC_FEED_KEY:?gere com openssl rand -hex 32}
+    volumes:
+      - adaptador-vrsync:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+volumes:
+  adaptador-vrsync:

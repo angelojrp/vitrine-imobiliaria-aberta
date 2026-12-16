@@ -56,7 +56,7 @@ O guia de instalação passo a passo ainda não foi publicado ([issue #11](https
 
 - **Um servidor** Linux com Docker, nos [requisitos mínimos](#custos-e-requisitos).
 - **Um domínio** apontado para ele, com `https` público. Sem isso, nenhum site de corretor consegue se conectar.
-- **Corretores ou imobiliárias** com um site Imobiliária Aberta [**v0.11.0**](https://github.com/angelojrp/imobiliaria-aberta/releases/tag/v0.11.0) ou superior, também em `https`, instalado por eles ou por você. O projeto não traz corretores: a adesão é trabalho seu.
+- **Corretores ou imobiliárias** com um site Imobiliária Aberta [**v0.11.0**](https://github.com/angelojrp/imobiliaria-aberta/releases/tag/v0.11.0) ou superior, também em `https`, instalado por eles ou por você. Quem exporta VRSync entra por um [adaptador](docs/operacao/adaptadores.md). O projeto não traz corretores: a adesão é trabalho seu.
 - **Política de privacidade e termo de adesão** publicados. O termo é editado e publicado no painel, que cuida da versão; a política fica no tema. Sem eles, a conexão de sites fica indisponível. Há [modelos](docs/modelos/README.md), que pedem revisão de um profissional habilitado.
 
 ## Personalizar
@@ -119,6 +119,7 @@ A vitrine roda em **contêineres Docker num servidor Linux com processo persiste
 - Painel com contas, papéis, verificação em duas etapas e auditoria. A entrada é por senha ou por um provedor OIDC, como Keycloak ou Google.
 - Publicação por município: você aprova o site agora e abre cada cidade quando houver ofertas suficientes, com as contagens no painel.
 - Termo de adesão editado e publicado no painel, com versões e histórico do que cada site aceitou.
+- Adaptadores para corretores que usam outro sistema, com um pronto para o VRSync ([guia](docs/operacao/adaptadores.md)).
 - API de leitura opcional, protegida por chave, para levar os números por município e os sites conectados aos seus outros sistemas ([guia](docs/api/README.md)).
 - Tema próprio, imagem para amd64 e arm64 e demonstração local.
 
@@ -166,6 +167,7 @@ A documentação de arquitetura tem três camadas:
 - **[Decisões (ADRs)](docs/adr/README.md):** o porquê de cada escolha, como a [hospedagem e a stack](docs/adr/adr-001-hospedagem-e-stack.md), o [acesso ao painel](docs/adr/adr-002-autenticacao-e-papeis-do-painel.md) (com [login local ou por OIDC](docs/adr/adr-007-autenticacao-local-ou-oidc.md), como Keycloak ou Google), a [retenção dos dados](docs/adr/adr-003-retencao-dos-dados-das-ofertas-e-dos-sites.md), as [URLs e a indexação](docs/adr/adr-004-urls-canonica-e-indexacao.md), os [municípios](docs/adr/adr-005-municipios-pela-tabela-do-ibge.md) e o [contrato do tema](docs/adr/adr-006-contrato-do-tema.md).
 - **[Blueprints](architecture/blueprint-vitrine-regional.yaml):** as regras normativas por escopo ([backend](architecture/blueprint/blueprint-backend.yaml), [infra](architecture/blueprint/blueprint-infra.yaml) e [tema](architecture/blueprint/blueprint-tema.yaml)).
 - **[Handbooks](architecture/handbook/README.md):** passos, checklists e "faça / não faça" para quem vai codificar ou criar um tema.
+- **[Como escrever um adaptador](docs/adaptadores.md):** o que servir para a vitrine ler outro formato.
 - **[Como criar e manter um tema](docs/tema.md):** nome, logo, cores e textos da vitrine sem mudar o código-fonte.
 
 Antes de contribuir com código, leia o [`AGENTS.md`](AGENTS.md) e o handbook do escopo da sua tarefa.

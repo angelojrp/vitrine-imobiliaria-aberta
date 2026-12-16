@@ -61,6 +61,7 @@ decisions:
   - ../docs/adr/adr-014-api-de-leitura.md
   - ../docs/adr/adr-015-busca-por-agentes-de-ia.md
   - ../docs/adr/adr-016-cards-das-ofertas-na-conversa.md
+  - ../docs/adr/adr-017-adaptadores-de-outros-formatos.md
 
 # ─────────────────────────────────────────────────────────────────────────────
 # DOCUMENTOS DE ESCOPO (fonte da verdade normativa)

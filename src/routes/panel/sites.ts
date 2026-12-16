@@ -22,6 +22,7 @@ import { listNotices } from "../../sites/notices.js";
 import { listReads } from "../../sites/reads.js";
 import { type RevocationOutcome, revokeSiteKey } from "../../sites/revocation.js";
 import {
+  ADAPTER_PATH,
   agentSearchView,
   noticeEntryView,
   PHOTO_WARNINGS_SHOWN,
@@ -62,6 +63,8 @@ const NOTICES: Record<string, string> = {
   reativada: "Conexão reativada. A leitura foi agendada para agora.",
   recusada: "Conexão recusada.",
   encerrada: "Conexão encerrada.",
+  adaptador: "Adaptador cadastrado. A primeira leitura foi agendada para agora.",
+  "adaptador-alterado": "Adaptador alterado. A leitura foi agendada para agora.",
   leitura: "Leitura agendada. O worker lê o site no próximo ciclo.",
 };
 
@@ -172,6 +175,10 @@ export async function siteRoutes(app: FastifyInstance, ctx: PanelContext) {
       tabs: statusTabs(counts, current),
       sites: rows.map((row) => ({ ...siteRow(row, now), agents: agents?.get(row.id) ?? null })),
       agentSearch: agents !== null,
+      adapterUrl:
+        ctx.adapterOrigins.length > 0 && hasPermission(role(request), "sites:adapters")
+          ? ADAPTER_PATH
+          : null,
       autoApproval: ctx.approval === "auto",
       pendingUrl: `${SITES_PATH}?estado=${STATUS_SLUGS.pending}`,
       notice: query.removido === "1" ? "Registro do site removido." : null,

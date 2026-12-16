@@ -50,6 +50,7 @@ describe("loadConfig", () => {
       masterKeys: [{ id: "k1", key: masterKey }],
       masterKeyActive: "k1",
       feedAllowPrivate: false,
+      adapterOrigins: [],
       feed: { timeoutMs: 30_000, maxResponseBytes: 20 * 1024 * 1024, maxOfferBytes: 256 * 1024 },
       queue: { readIntervalMs: 4 * 3_600_000, concurrency: 4 },
       retention: {
@@ -376,6 +377,20 @@ describe("loadConfig", () => {
       "FEED_MAX_RESPONSE_BYTES: use de 1KB a 512MB (ex.: 20MB)",
       "FEED_MAX_OFFER_BYTES: use de 1KB a 16MB (ex.: 256KB)",
     ]);
+  });
+
+  it("ADAPTER_ORIGINS aceita só origens, inclusive http e de rede interna", () => {
+    const value =
+      "http://adaptador-vrsync:8080, https://feed.example.com/,http://adaptador-vrsync:8080";
+    expect(loadConfig({ ...base, ADAPTER_ORIGINS: value }).adapterOrigins).toEqual([
+      "http://adaptador-vrsync:8080",
+      "https://feed.example.com",
+    ]);
+    for (const bad of ["adaptador:8080", "http://a:8080/feed", "http://u:p@a", "ftp://a", "*"]) {
+      const [problem, ...others] = problemsOf({ ...base, ADAPTER_ORIGINS: bad });
+      expect(problem).toMatch(/^ADAPTER_ORIGINS: use só origens/);
+      expect(others).toEqual([]);
+    }
   });
 
   it("TRUST_PROXY aceita endereços e faixas", () => {

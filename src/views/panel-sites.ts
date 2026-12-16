@@ -29,6 +29,56 @@ export { formatAge };
 
 export const SITES_PATH = "/painel/sites";
 
+/** Cadastro de um adaptador (ADR-017). */
+export const ADAPTER_PATH = `${SITES_PATH}/adaptador`;
+
+/** O que volta à tela num formulário recusado. A chave nunca volta. */
+export interface AdapterFormFields {
+  site?: string | undefined;
+  endpoint?: string | undefined;
+  authorization?: string | undefined;
+}
+
+export interface AdapterFormView {
+  action: string;
+  backUrl: string;
+  /** Alteração de uma conexão existente: o site não muda. */
+  editing: boolean;
+  site: string;
+  endpoint: string;
+  authorization: string;
+  /** Pode ficar vazia, para manter a guardada. */
+  keyOptional: boolean;
+  /** ADAPTER_ORIGINS; vazia, o formulário dá lugar à orientação. */
+  origins: readonly string[];
+  /** Termo em vigor; null se não há, e nada pode ser cadastrado. */
+  terms: { version: string; url: string } | null;
+  maxAuthorization: number;
+}
+
+export function adapterForm(
+  fields: AdapterFormFields,
+  options: {
+    site: { id: string; hasKey: boolean } | null;
+    origins: readonly string[];
+    terms: { version: string; url: string } | null;
+  },
+): AdapterFormView {
+  const { site } = options;
+  return {
+    action: site ? `${SITES_PATH}/${site.id}/adaptador` : ADAPTER_PATH,
+    backUrl: site ? `${SITES_PATH}/${site.id}` : SITES_PATH,
+    editing: site !== null,
+    site: fields.site ?? "",
+    endpoint: fields.endpoint ?? "",
+    authorization: fields.authorization ?? "",
+    keyOptional: site?.hasKey ?? false,
+    origins: options.origins,
+    terms: options.terms,
+    maxAuthorization: MAX_STATUS_MESSAGE,
+  };
+}
+
 /** Ordem das abas da lista: primeiro o que pede decisão. */
 export const STATUS_ORDER: readonly ConnectionStatus[] = [
   "pending",
@@ -66,6 +116,8 @@ export interface SiteRowView {
   id: string;
   url: string;
   host: string;
+  /** Veio de um adaptador do operador, e não do consentimento no site (ADR-017). */
+  adapter: boolean;
   status: ConnectionStatus;
   statusLabel: string;
   statusSince: string | null;
@@ -85,6 +137,7 @@ export function siteRow(site: SiteSummary, now: Date): SiteRowView {
     id: site.id,
     url: `${SITES_PATH}/${site.id}`,
     host: new URL(site.baseUrl).host,
+    adapter: site.kind === "adapter",
     status: site.status,
     statusLabel: STATUS_LABELS[site.status],
     statusSince: formatDate(site.statusChangedAt),
@@ -130,6 +183,7 @@ export interface SiteActionsView {
   endUrl: string | null;
   readNowUrl: string | null;
   removeUrl: string | null;
+  editAdapterUrl: string | null;
   any: boolean;
 }
 
@@ -150,12 +204,16 @@ export function siteActions(site: SiteDetail, role: Role): SiteActionsView {
       CLOSED_STATUSES.includes(site.status) && !site.revocationPending,
       "remover",
     ),
+    editAdapterUrl: can("sites:adapters", site.kind === "adapter", "adaptador"),
   };
   return { ...actions, any: Object.values(actions).some((url) => url !== null) };
 }
 
 export interface SiteDetailView extends SiteRowView {
   origin: string;
+  /** Endereço do feed no adaptador; null num site conectado por OAuth. */
+  adapterEndpoint: string | null;
+  authorizationNote: string | null;
   statusMessage: string | null;
   offersShown: boolean;
   /** As ofertas que a publicação por município esconde (ADR-013); null se não há nenhuma. */
@@ -226,6 +284,8 @@ export function siteDetail(
   return {
     ...siteRow(site, now),
     origin: site.baseUrl,
+    adapterEndpoint: site.kind === "adapter" ? site.feedEndpoint : null,
+    authorizationNote: site.authorizationNote,
     statusMessage: site.statusMessage,
     offersShown: shown && !allUnpublished,
     unpublished: unpublishedText(offers),
@@ -273,12 +333,18 @@ const CONNECTION_OUT: Readonly<Record<Exclude<ConnectionStatus, "approved">, Age
  * `agentOffers`, contado pela regra única de visibilidade; o resto só explica a ausência.
  */
 export function agentSearchView(
-  site: Pick<SiteSummary, "baseUrl" | "status" | "agentsAuthorized" | "lastSuccessAt">,
+  site: Pick<SiteSummary, "kind" | "baseUrl" | "status" | "agentsAuthorized" | "lastSuccessAt">,
   agentOffers: number,
   now: Date,
   staleAfterMs: number,
 ): AgentSearchView {
   if (site.status !== "approved") return CONNECTION_OUT[site.status];
+  if (site.kind === "adapter") {
+    return outside(
+      "Fora: adaptador",
+      "As ofertas de um adaptador não vão a agentes: só o corretor autoriza isso, conectando o próprio site.",
+    );
+  }
   if (agentOffers > 0) {
     return {
       inSearch: true,
@@ -434,6 +500,7 @@ const PHOTO_REASON_LABELS: Readonly<Record<Exclude<PhotoFailureCode, `http_${num
   too_large: "arquivo grande demais",
   redirect: "o endereço redireciona para outro",
   blocked_address: "endereço privado ou reservado",
+  not_listed: "a origem do adaptador não está em ADAPTER_ORIGINS",
   not_https: "endereço sem https",
   invalid_url: "endereço inválido",
   content_type: "o site não entregou um JPEG",

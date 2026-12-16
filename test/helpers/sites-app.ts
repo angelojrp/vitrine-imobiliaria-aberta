@@ -33,6 +33,8 @@ export async function sitesApp(
   databaseUrl: string,
   options: {
     approval?: ConnectionApproval;
+    /** ADAPTER_ORIGINS (padrão: nenhuma). */
+    adapterOrigins?: string[];
     /** SEARCH_TEXT_ENABLED (padrão ligado). */
     searchText?: boolean;
     /** AVAILABILITY_MAX_AGE em ms (padrão: 30 dias). */
@@ -104,6 +106,7 @@ export async function sitesApp(
       now: clock.now,
       safeFetch,
       approval,
+      adapterOrigins: options.adapterOrigins ?? [],
       ...(options.availabilityMaxAgeMs !== undefined
         ? { availabilityMaxAgeMs: options.availabilityMaxAgeMs }
         : {}),

@@ -1,7 +1,12 @@
 import { asc, eq, inArray, sql } from "drizzle-orm";
 import { type Actor, type AuditAction, recordAudit } from "../audit/log.js";
 import type { Db } from "../db/client.js";
-import { adhesionTerms, type ConnectionStatus, siteConnections } from "../db/schema.js";
+import {
+  adhesionTerms,
+  type ConnectionKind,
+  type ConnectionStatus,
+  siteConnections,
+} from "../db/schema.js";
 import { retireAllSiteOffers } from "../offers/store.js";
 import { discardPendingNotices } from "./notices.js";
 import { CLOSED_STATUSES, isReadable, MAX_STATUS_MESSAGE } from "./states.js";
@@ -87,6 +92,7 @@ async function lockSite(tx: Tx, id: string) {
     .select({
       id: siteConnections.id,
       baseUrl: siteConnections.baseUrl,
+      kind: siteConnections.kind,
       status: siteConnections.status,
       leaseUntil: siteConnections.leaseUntil,
       hasKey: sql<boolean>`${siteConnections.keyCiphertext} is not null`,
@@ -129,6 +135,8 @@ export async function changeStatus(
     if (!site) throw new SiteError("not_found");
     if (!transition.from.includes(site.status)) throw new SiteError("invalid_state");
     const closing = CLOSED_STATUSES.includes(transition.to);
+    // Um adaptador não tem revogação: a chave é do operador, e a vitrine só apaga a cópia.
+    const revoke = closing && site.hasKey && site.kind === "oauth";
     await tx
       .update(siteConnections)
       .set({
@@ -141,7 +149,8 @@ export async function changeStatus(
               nextReadAt: null,
               retryAt: null,
               leaseUntil: null,
-              revocationPending: site.hasKey,
+              revocationPending: revoke,
+              ...(site.kind === "adapter" ? { keyCiphertext: null, keyLast4: null } : {}),
               revocationAttempts: 0,
               revocationFailedAt: null,
             }
@@ -169,7 +178,7 @@ export async function changeStatus(
       origin: site.baseUrl,
       previous: site.status,
       status: transition.to,
-      revoke: closing && site.hasKey,
+      revoke,
     };
   });
 }
@@ -240,6 +249,7 @@ export async function deleteSite(
 
 export interface SiteSummary {
   id: string;
+  kind: ConnectionKind;
   baseUrl: string;
   status: ConnectionStatus;
   statusChangedAt: Date;
@@ -255,6 +265,7 @@ export interface SiteSummary {
 
 const summaryColumns = {
   id: siteConnections.id,
+  kind: siteConnections.kind,
   baseUrl: siteConnections.baseUrl,
   status: siteConnections.status,
   statusChangedAt: siteConnections.statusChangedAt,
@@ -294,6 +305,9 @@ export async function countByStatus(db: Db): Promise<Record<ConnectionStatus, nu
 }
 
 export interface SiteDetail extends SiteSummary {
+  /** Endereço do feed, mostrado só no adaptador (é da rede do operador). */
+  feedEndpoint: string;
+  authorizationNote: string | null;
   statusMessage: string | null;
   keyLast4: string | null;
   hasKey: boolean;
@@ -318,6 +332,8 @@ export async function getSite(db: Db, id: string): Promise<SiteDetail | null> {
   const [row] = await db
     .select({
       ...summaryColumns,
+      feedEndpoint: siteConnections.feedEndpoint,
+      authorizationNote: siteConnections.authorizationNote,
       statusMessage: siteConnections.statusMessage,
       keyLast4: siteConnections.keyLast4,
       hasKey: sql<boolean>`${siteConnections.keyCiphertext} is not null`,

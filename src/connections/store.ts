@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { recordAudit } from "../audit/log.js";
 import type { ConnectionApproval } from "../config.js";
 import { type Keyring, sha256Hex } from "../crypto/keyring.js";
@@ -7,6 +7,7 @@ import type { Db } from "../db/client.js";
 import { type ConnectionStatus, offers, siteConnections } from "../db/schema.js";
 import { discardPendingNotices } from "../sites/notices.js";
 import type { InstallationMetadata } from "./installation.js";
+import { sameSiteOrigins } from "./site-origin.js";
 
 /**
  * Gravação da conexão depois da troca do código (ADR-008, itens 4 e 5): uma conexão
@@ -76,6 +77,10 @@ export async function saveConnection(
 ): Promise<SavedConnection> {
   const tokenHash = sha256Hex(grant.connectionToken);
   const credentials = (id: string) => ({
+    // O consentimento do corretor substitui o cadastro do operador: a conexão que era de um
+    // adaptador passa a ser do site (ADR-017, item 6).
+    kind: "oauth" as const,
+    authorizationNote: null,
     keyCiphertext: keyring.encrypt(grant.key, `site:${id}`),
     keyLast4: keyHint(grant.key),
     connectionTokenHash: tokenHash,
@@ -95,6 +100,25 @@ export async function saveConnection(
   });
 
   return db.transaction(async (tx) => {
+    // O adaptador do mesmo site pode estar na outra forma do endereço, com ou sem "www.": a
+    // linha dele passa para a origem do site e segue como uma reconexão (ADR-017, item 6).
+    const known = await tx
+      .select({
+        id: siteConnections.id,
+        kind: siteConnections.kind,
+        baseUrl: siteConnections.baseUrl,
+      })
+      .from(siteConnections)
+      .where(inArray(siteConnections.baseUrl, sameSiteOrigins(grant.origin)))
+      .for("update");
+    const adapter = known.find((site) => site.kind === "adapter");
+    if (adapter && known.length === 1 && adapter.baseUrl !== grant.origin) {
+      await tx
+        .update(siteConnections)
+        .set({ baseUrl: grant.origin })
+        .where(eq(siteConnections.id, adapter.id));
+    }
+
     const id = randomUUID();
     const status = initialStatus(approval);
     const inserted = await tx
@@ -128,7 +152,11 @@ export async function saveConnection(
     // (especificação v1, "Token"). Por isso uma revogação pendente da chave anterior
     // também deixa de ser necessária.
     const [current] = await tx
-      .select({ id: siteConnections.id, status: siteConnections.status })
+      .select({
+        id: siteConnections.id,
+        status: siteConnections.status,
+        kind: siteConnections.kind,
+      })
       .from(siteConnections)
       .where(eq(siteConnections.baseUrl, grant.origin))
       .for("update");
@@ -164,6 +192,7 @@ export async function saveConnection(
         previousStatus: current.status,
         status: next,
         termsVersion: grant.termsVersion,
+        ...(current.kind === "adapter" ? { replacedAdapter: true } : {}),
       },
       at: now,
     });

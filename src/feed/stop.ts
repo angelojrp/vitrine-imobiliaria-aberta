@@ -94,7 +94,7 @@ async function recordFailure(
   return deps.db.transaction(async (tx) => {
     const locked = await lockLeased(tx, session.lease);
     if (locked.loss === "not_found") return { retryAt: null, gaveUp: 0 };
-    const error = failureMessage(stop.code, stop.httpStatus);
+    const error = failureMessage(stop.code, stop.httpStatus, claim.kind);
     let retryAt: Date | null = null;
     let gaveUp = 0;
     if (locked.loss === null) {
@@ -157,6 +157,7 @@ async function endByFeed(
   now: Date,
 ): Promise<{ ended: true; offersRemoved: number } | { ended: false; reason: LeaseLoss }> {
   const { deps, claim } = session;
+  const error = failureMessage("unauthorized", 401, claim.kind);
   return deps.db.transaction(async (tx) => {
     const locked = await lockLeased(tx, session.lease);
     if (locked.loss !== null) {
@@ -186,7 +187,7 @@ async function endByFeed(
         leaseUntil: null,
         lastReadAt: now,
         lastResult: "unauthorized",
-        lastError: failureMessage("unauthorized"),
+        lastError: error,
         updatedAt: now,
       })
       .where(eq(siteConnections.id, claim.id));
@@ -209,7 +210,7 @@ async function endByFeed(
       tx,
       session,
       now,
-      { result: "unauthorized", httpStatus: 401, error: failureMessage("unauthorized") },
+      { result: "unauthorized", httpStatus: 401, error },
       offersRemoved,
     );
     return { ended: true, offersRemoved } as const;

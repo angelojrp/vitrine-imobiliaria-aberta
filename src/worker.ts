@@ -37,11 +37,16 @@ async function main() {
   const safeFetch = createSafeFetch({ allowPrivate: config.feedAllowPrivate });
   if (config.feedAllowPrivate)
     log.warn("FEED_ALLOW_PRIVATE=true: endereços privados e sites locais por http liberados");
+  // Cliente à parte: a exceção de rede vale só para os adaptadores do operador (ADR-017).
+  const adapterFetch = createSafeFetch({ onlyOrigins: config.adapterOrigins });
+  if (config.adapterOrigins.length > 0)
+    log.info({ origins: config.adapterOrigins }, "adaptadores liberados por ADAPTER_ORIGINS");
   const queue = createFeedQueue({
     deps: {
       db: database.db,
       keyring,
       safeFetch,
+      adapterFetch,
       limits: config.feed,
       readIntervalMs: config.queue.readIntervalMs,
       maxPhotosPerOffer: config.photos.maxPerOffer,
@@ -57,6 +62,7 @@ async function main() {
     deps: {
       db: database.db,
       safeFetch,
+      adapterFetch,
       storage,
       space: createPhotoSpace({
         db: database.db,

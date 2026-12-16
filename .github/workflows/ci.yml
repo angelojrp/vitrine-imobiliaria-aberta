@@ -97,6 +97,11 @@ jobs:
             echo "o web não pode gravar na pasta das fotos"
             exit 1
           fi
+      # Sem configuração, ele sai dizendo o que falta: basta para saber que a imagem inicia.
+      - name: Imagem do adaptador do VRSync
+        run: |
+          make adapter-image
+          docker run --rm vitrine-adaptador-vrsync:dev 2>&1 | grep -q "VRSYNC_URL: obrigatória"
       - name: Logs dos serviços
         if: failure()
         run: |

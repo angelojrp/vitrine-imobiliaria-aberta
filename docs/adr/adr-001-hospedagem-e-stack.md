@@ -4,7 +4,7 @@
 - **Data:** 2026-12-09
 - **Deciders:** angelojrp (dono do produto)
 - **Escopo:** transversal
-- **Relacionado:** issue [#2](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/2), épico [#13](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/13), [guia do feed v1](https://github.com/angelojrp/imobiliaria-aberta/blob/develop/docs/api/README.md), [ADR-002 do Imobiliária Aberta](https://github.com/angelojrp/imobiliaria-aberta/blob/develop/docs/adr/adr-002-stack-da-aplicacao.md). A conexão dos sites segue o [ADR-008](adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md), que ajusta os itens 4, 5 e 6. A leitura passa a ser a do feed v2 pelo [ADR-009](adr-009-leitura-pelo-feed-v2.md), que ajusta os itens 3 e 4. O [ADR-011](adr-011-copia-local-das-fotos.md) substitui o item 8 (fotos) e ajusta os itens 1 e 9.
+- **Relacionado:** issue [#2](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/2), épico [#13](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/13), [guia do feed v1](https://github.com/angelojrp/imobiliaria-aberta/blob/develop/docs/api/README.md), [ADR-002 do Imobiliária Aberta](https://github.com/angelojrp/imobiliaria-aberta/blob/develop/docs/adr/adr-002-stack-da-aplicacao.md). A conexão dos sites segue o [ADR-008](adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md), que ajusta os itens 4, 5 e 6. A leitura passa a ser a do feed v2 pelo [ADR-009](adr-009-leitura-pelo-feed-v2.md), que ajusta os itens 3 e 4. O [ADR-011](adr-011-copia-local-das-fotos.md) substitui o item 8 (fotos) e ajusta os itens 1 e 9. O [ADR-017](adr-017-adaptadores-de-outros-formatos.md) acrescenta ao item 6 um segundo cliente, só para os adaptadores do operador.
 
 ---
 

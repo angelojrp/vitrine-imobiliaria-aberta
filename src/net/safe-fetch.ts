@@ -16,6 +16,8 @@ import { acceptsSiteScheme } from "./site-url.js";
  *   socket só os endereços conferidos: validar e conectar no mesmo passo evita a
  *   troca de DNS entre a conferência e a conexão. IP literal na URL é conferido antes
  *   da requisição (o Node não chama o lookup para IP).
+ * - Os adaptadores do operador têm um cliente à parte (`onlyOrigins`), que só fala com as
+ *   origens de ADAPTER_ORIGINS. O cliente dos sites nunca ganha essa exceção.
  * - Prazo total, de conexão e de resposta; o corpo é lido em fluxo e a leitura para
  *   ao passar do limite.
  */
@@ -24,6 +26,7 @@ export type SafeFetchErrorCode =
   | "invalid_url"
   | "not_https"
   | "blocked_address"
+  | "not_listed"
   | "redirect"
   | "timeout"
   | "too_large"
@@ -33,6 +36,7 @@ const MESSAGES: Record<SafeFetchErrorCode, string> = {
   invalid_url: "endereço inválido",
   not_https: "só https é aceito",
   blocked_address: "endereço privado ou reservado recusado",
+  not_listed: "origem fora da lista de adaptadores",
   redirect: "redirecionamento recusado",
   timeout: "prazo vencido",
   too_large: "resposta acima do limite",
@@ -78,6 +82,11 @@ export interface SafeFetchOptions {
    * Só desenvolvimento, testes e avaliação (ADR-010).
    */
   allowPrivate?: boolean;
+  /**
+   * Só estas origens, e nenhuma outra: os adaptadores do operador (ADAPTER_ORIGINS, ADR-017,
+   * item 3). Nelas, aceita `http:` e endereço privado. Sem isto, valem as regras dos sites.
+   */
+  onlyOrigins?: readonly string[];
   /** Dispatcher do undici; por padrão, um Agent com o lookup conferido. Testes passam um MockAgent. */
   dispatcher?: Dispatcher;
   /** Resolução de nomes; testes passam uma resolução fixa. */
@@ -177,6 +186,19 @@ function parseTarget(raw: string | URL, localMode: boolean): URL {
   return url;
 }
 
+/** Endereço numa das origens listadas. A lista é do operador: o esquema e o IP são os dela. */
+function parseListedTarget(raw: string | URL, origins: ReadonlySet<string>): URL {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new SafeFetchError("invalid_url");
+  }
+  if (url.username || url.password) throw new SafeFetchError("invalid_url");
+  if (!origins.has(url.origin)) throw new SafeFetchError("not_listed");
+  return url;
+}
+
 function toHeaders(raw: Record<string, string | string[] | undefined>): Headers {
   const headers = new Headers();
   for (const [name, value] of Object.entries(raw)) {
@@ -206,7 +228,8 @@ async function readLimited(
 
 /** Cria o cliente seguro. Um só por processo: o Agent mantém as conexões. */
 export function createSafeFetch(options: SafeFetchOptions = {}): SafeFetch {
-  const allowPrivate = options.allowPrivate ?? false;
+  const onlyOrigins = options.onlyOrigins ? new Set(options.onlyOrigins) : null;
+  const allowPrivate = onlyOrigins !== null || (options.allowPrivate ?? false);
   const connectTimeout = options.connectTimeoutMs ?? 5000;
   const dispatcher =
     options.dispatcher ??
@@ -219,7 +242,9 @@ export function createSafeFetch(options: SafeFetchOptions = {}): SafeFetch {
     });
 
   return async (req) => {
-    const url = parseTarget(req.url, allowPrivate);
+    const url = onlyOrigins
+      ? parseListedTarget(req.url, onlyOrigins)
+      : parseTarget(req.url, allowPrivate);
     const host = stripBrackets(url.hostname);
     if (isIP(host) !== 0 && !allowPrivate && isBlockedAddress(host)) {
       throw new SafeFetchError("blocked_address");

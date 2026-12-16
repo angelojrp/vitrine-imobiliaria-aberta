@@ -90,6 +90,8 @@ export interface PanelDependencies {
   oidc?: { config: OidcConfig; fetch: SafeFetch } | null;
   /** CONNECTION_APPROVAL, mostrado na lista de sites (padrão manual). */
   approval?: ConnectionApproval;
+  /** ADAPTER_ORIGINS: de onde o admin pode cadastrar um adaptador (ADR-017). */
+  adapterOrigins?: readonly string[];
   /** SITE_STALE_AFTER, para o painel dizer que as ofertas de um site parado sumiram. */
   siteStaleAfterMs?: number;
   /** MEDIA_DIR e PHOTOS_MAX_BYTES, para o aviso de espaço das fotos (ADR-011). */
@@ -484,6 +486,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
       themeLegal: theme.identity.legal,
       now: panelNow,
       approval: panel.approval ?? "manual",
+      adapterOrigins: panel.adapterOrigins ?? [],
       siteStaleAfterMs: panel.siteStaleAfterMs ?? DEFAULT_SITE_STALE_AFTER_MS,
       availabilityMaxAgeMs: panel.availabilityMaxAgeMs ?? DEFAULT_AVAILABILITY_MAX_AGE_MS,
       photos: panel.photos ?? null,

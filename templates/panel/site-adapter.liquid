@@ -1,0 +1,37 @@
+{% layout "layout" %}
+{% block content %}
+<p><a href="{{ form.backUrl }}">{% if form.editing %}Voltar ao site{% else %}Sites{% endif %}</a></p>
+<h1>{{ title }}</h1>
+{% render "partials/error", message: error %}
+<p>Um adaptador é um serviço que você instala ao lado da vitrine. Ele lê o formato do corretor e entrega as ofertas no formato que a vitrine entende. Cada cadastro vale para um corretor.</p>
+{%- if form.origins.size == 0 %}
+<div class="notice notice-warning" role="status"><p>Nenhum adaptador está liberado neste servidor. Defina <code>ADAPTER_ORIGINS</code> na configuração, com a origem do adaptador, e reinicie a vitrine.</p></div>
+{%- elsif form.terms == nil %}
+<div class="notice notice-warning" role="status"><p>Não há termo de adesão em vigor. Publique o termo antes de cadastrar um adaptador: o corretor precisa aceitá-lo.</p></div>
+{%- else %}
+<form action="{{ form.action }}" method="post" class="panel-form">
+  <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
+  {%- if form.editing %}
+  <p>Site do corretor: <code>{{ form.site }}</code></p>
+  {%- else %}
+  <label for="adaptador-site">Site do corretor</label>
+  <input id="adaptador-site" name="site" type="text" inputmode="url" maxlength="2000" required value="{{ form.site }}" aria-describedby="adaptador-site-ajuda">
+  <p class="hint" id="adaptador-site-ajuda">O endereço onde estão os anúncios. O link de cada oferta precisa estar neste domínio.</p>
+  {%- endif %}
+  <label for="adaptador-endereco">Endereço do feed no adaptador</label>
+  <input id="adaptador-endereco" name="endpoint" type="text" inputmode="url" maxlength="2048" required value="{{ form.endpoint }}" aria-describedby="adaptador-endereco-ajuda">
+  <p class="hint" id="adaptador-endereco-ajuda">Origens liberadas neste servidor: {% for origin in form.origins %}<code>{{ origin }}</code>{% unless forloop.last %}, {% endunless %}{% endfor %}.</p>
+  <label for="adaptador-chave">Chave do feed{% if form.keyOptional %} (deixe vazia para manter a atual){% endif %}</label>
+  <input id="adaptador-chave" name="key" type="password" autocomplete="off" minlength="16" maxlength="255"{% unless form.keyOptional %} required{% endunless %} aria-describedby="adaptador-chave-ajuda">
+  <p class="hint" id="adaptador-chave-ajuda">A mesma chave configurada no adaptador. Ela é guardada cifrada e não aparece de novo.</p>
+  <label for="adaptador-autorizacao">Como o corretor autorizou</label>
+  <textarea id="adaptador-autorizacao" name="authorization" maxlength="{{ form.maxAuthorization }}" required aria-describedby="adaptador-autorizacao-ajuda">{{ form.authorization }}</textarea>
+  <p class="hint" id="adaptador-autorizacao-ajuda">Por exemplo: "contrato assinado em 10/12/2026, pasta de contratos". Não cole documentos nem dados pessoais. Guarde o comprovante: aqui o corretor não autoriza pelo próprio site, e quem responde por isso é você.</p>
+  <p>
+    <input id="adaptador-termo" name="terms" type="checkbox" value="{{ form.terms.version }}" required>
+    <label for="adaptador-termo">O corretor autorizou a publicação das ofertas e aceitou o <a href="{{ form.terms.url }}">termo de adesão</a>, versão {{ form.terms.version }}.</label>
+  </p>
+  <p><button type="submit">{% if form.editing %}Salvar e ler de novo{% else %}Cadastrar o adaptador{% endif %}</button> <a href="{{ form.backUrl }}">Cancelar</a></p>
+</form>
+{%- endif %}
+{% endblock %}

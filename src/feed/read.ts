@@ -11,6 +11,7 @@ import { isReadable, READABLE_STATUSES } from "../sites/states.js";
 import { checkFeedOffers, FeedError, type FeedPage, pageUrl, parseFeedPage } from "./contract.js";
 import { type NoticesResult, readNotices, readNoticesBetweenPages } from "./notices.js";
 import {
+  adapterOrigin,
   type Claim,
   type FeedReadDependencies,
   failed,
@@ -85,6 +86,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const claimColumns = {
   id: siteConnections.id,
+  kind: siteConnections.kind,
   baseUrl: siteConnections.baseUrl,
   status: siteConnections.status,
   feedEndpoint: siteConnections.feedEndpoint,
@@ -133,6 +135,7 @@ async function claimSite(
     }
     return {
       id: site.id,
+      kind: site.kind,
       baseUrl: site.baseUrl,
       feedEndpoint: site.feedEndpoint,
       keyCiphertext: site.keyCiphertext,
@@ -198,6 +201,7 @@ export async function claimDueSites(
       );
     return due.map((site) => ({
       id: site.id,
+      kind: site.kind,
       baseUrl: site.baseUrl,
       feedEndpoint: site.feedEndpoint,
       keyCiphertext: site.keyCiphertext as string,
@@ -262,6 +266,7 @@ async function runPass(session: SiteSession): Promise<ReadResult> {
       maxOfferBytes: deps.limits.maxOfferBytes,
       now,
       localMode: deps.localMode ?? false,
+      adapterOrigin: adapterOrigin(claim),
     });
     for (const { offerId, reason } of checked.rejected) {
       deps.log.warn({ siteId: claim.id, offerId, reason }, "oferta do feed recusada");

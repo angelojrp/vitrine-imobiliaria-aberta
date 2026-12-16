@@ -36,6 +36,7 @@ const EnvSchema = Type.Object({
   FEED_KEYS_FILE: Type.Optional(Type.String()),
   FEED_KEY_ACTIVE: Type.Optional(Type.String({ pattern: "^[A-Za-z0-9_-]{1,32}$" })),
   FEED_ALLOW_PRIVATE: Type.Optional(Type.Union([Type.Literal("true"), Type.Literal("false")])),
+  ADAPTER_ORIGINS: Type.Optional(Type.String()),
   FEED_TIMEOUT: Type.Optional(Type.String()),
   FEED_MAX_RESPONSE_BYTES: Type.Optional(Type.String()),
   FEED_MAX_OFFER_BYTES: Type.Optional(Type.String()),
@@ -106,6 +107,8 @@ export interface Config {
   masterKeyActive: string;
   /** Libera endereços privados no cliente seguro; só com PUBLIC_URL local ou .test. */
   feedAllowPrivate: boolean;
+  /** Origens dos adaptadores do operador (ADR-017, item 3); vazia desliga o recurso. */
+  adapterOrigins: string[];
   /** Limites da leitura do feed (ADR-001, item 6; #44). */
   feed: FeedLimits;
   /** Fila de leitura dos feeds no worker (ADR-001, item 4; #5). */
@@ -593,6 +596,32 @@ function readOidc(env: Env, publicUrl: URL | null, problems: string[]): OidcConf
   };
 }
 
+/**
+ * Origens dos adaptadores: só esquema, host e porta. `http:` e endereço privado são aceitos,
+ * porque quem escreve a lista é o operador do servidor, e não o painel.
+ */
+function readAdapterOrigins(raw: string | undefined, problems: string[]): string[] {
+  const entries = splitList(raw);
+  const origins = entries.flatMap((entry) => {
+    const url = URL.canParse(entry) ? new URL(entry) : null;
+    const isOrigin =
+      url !== null &&
+      (url.protocol === "http:" || url.protocol === "https:") &&
+      url.pathname === "/" &&
+      !url.search &&
+      !url.hash &&
+      !url.username &&
+      !url.password;
+    return isOrigin ? [url.origin] : [];
+  });
+  if (origins.length < entries.length) {
+    problems.push(
+      "ADAPTER_ORIGINS: use só origens http:// ou https:// separadas por vírgula, sem caminho (ex.: http://adaptador-vrsync:8080)",
+    );
+  }
+  return [...new Set(origins)];
+}
+
 /** Lê e valida a configuração a partir das variáveis de ambiente. */
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const picked: Record<string, unknown> = {};
@@ -627,6 +656,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       "FEED_ALLOW_PRIVATE: só em desenvolvimento e testes (PUBLIC_URL em localhost ou .test)",
     );
   }
+  const adapterOrigins = readAdapterOrigins(parsed.ADAPTER_ORIGINS, problems);
   const feed = readFeedLimits(parsed, problems);
   const queue = readQueue(parsed, problems);
   const retention = readRetention(parsed, queue, problems);
@@ -672,6 +702,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     masterKeys: masterKeys.keys,
     masterKeyActive: masterKeys.active,
     feedAllowPrivate,
+    adapterOrigins,
     feed,
     queue,
     retention,
