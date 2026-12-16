@@ -2,7 +2,7 @@
 
 Guia prático para a imagem, o Docker Compose, a configuração, o CI e a operação. Fonte normativa: [`../blueprint/blueprint-infra.yaml`](../blueprint/blueprint-infra.yaml). Leia este handbook **antes** de mexer em `Dockerfile`, `compose*.yaml`, `Caddyfile`, `Makefile`, `.github/`, `scripts/`, `demo/` ou `site/`.
 
-> **Status:** o esqueleto (#3) implementou a imagem, o Compose, o ambiente local, os comandos e o CI; a #93, a publicação da imagem; a #108 e a #109, a imagem de demonstração e a publicação dela; e a #107, a landing page. Os demais artefatos da versão e a operação (#11) seguem *planned*.
+> **Status:** o esqueleto (#3) implementou a imagem, o Compose, o ambiente local, os comandos e o CI; a #93, a publicação da imagem; a #108 e a #109, a imagem de demonstração e a publicação dela; a #107, a landing page; e a #151, as releases pelo Release Please. Os demais artefatos da versão e a operação (#11) seguem *planned*.
 
 ---
 
@@ -119,7 +119,7 @@ O [`Makefile`](../../Makefile) é a fonte única dos comandos. A variável `RUN`
 
 ## 5. CI
 
-O workflow [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) roda em PR para `develop` e para `wip/**` (branches de épico) em push para `develop` e nas tags `v*`. O `GITHUB_TOKEN` só tem `contents: read`, menos nos jobs de publicação (`publish`, `demo-build` e `demo-publish`), e as ações são fixadas por SHA.
+O workflow [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) roda em PR para `develop`, para `main` e para `wip/**` (branches de épico), em push para `develop` e nas tags `v*`. O `GITHUB_TOKEN` só tem `contents: read`, menos nos jobs de publicação (`publish`, `demo-build` e `demo-publish`), e as ações são fixadas por SHA.
 
 | Job | Passos |
 | --- | --- |
@@ -131,7 +131,7 @@ O workflow [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) roda em 
 | `demo-build` | Só em push, depois de `publish`, em amd64 e arm64: monta a demonstração, confere e a envia sem tag |
 | `demo-publish` | Só em push, depois de `demo-build`: junta as duas arquiteturas e aplica as tags |
 
-A landing page tem o próprio workflow, o `pages.yml` ([seção 10](#10-landing-page)).
+A landing page tem o próprio workflow, o `pages.yml` ([seção 10](#10-landing-page)), e as releases também, o `release-please.yml` ([seção 6](#como-sai-uma-release)).
 
 Metas de cobertura ([`vitest.config.ts`](../../vitest.config.ts)): 70% de linhas, funções, instruções e ramos no geral; 90% (85% de ramos) em `src/crypto/`, `src/net/`, `src/feed/`, `src/photos/`, `src/auth/`, `src/authz/` e `src/sites/`. Os arquivos de entrada (`web.ts`, `worker.ts`, `cli.ts`) ficam fora da conta e são exercitados pelo job `image`.
 
@@ -156,13 +156,7 @@ O job `publish` do CI publica `ghcr.io/angelojrp/vitrine-imobiliaria-aberta` par
 - Antes da `1.0.0` não existe a tag `0`, porque uma versão menor ainda pode ser incompatível.
 - As tags móveis só mudam depois de a imagem iniciar nas duas arquiteturas.
 
-**Para publicar uma versão** (mantenedor), com o CI do `develop` verde:
-
-```sh
-git fetch origin
-git tag -a v0.1.0 -m "v0.1.0" origin/develop
-git push origin v0.1.0
-```
+A tag de versão vem do Release Please: veja [Como sai uma release](#como-sai-uma-release).
 
 Na primeira publicação, confira nas configurações do pacote no GitHub se ele está **público**. Enquanto for privado, o `docker pull` sem login falha. Para conferir, sem login no registro:
 
@@ -187,10 +181,62 @@ Se algo falhar, a execução fica vermelha, as tags da demonstração continuam 
 
 Na primeira publicação, torne este pacote **público** também e confira, sem login no registro, o comando do [roteiro de avaliação](../../docs/avaliacao.md).
 
+### Como sai uma release
+
+As mudanças se acumulam no `develop`, e **só sai release quando o mantenedor decide**, levando o `develop` para a `main`. É o mesmo modelo do projeto Imobiliária Aberta. Um merge no `develop` não abre PR de release nem muda a versão: só publica as imagens de teste `develop` e `sha-<commit>`.
+
+O workflow [`release-please.yml`](../../.github/workflows/release-please.yml) roda a cada push na `main`, só no repositório original. A configuração fica em [`release-please-config.json`](../../release-please-config.json), e a última versão lançada, em [`.release-please-manifest.json`](../../.release-please-manifest.json).
+
+1. **Para lançar**, o mantenedor abre um PR do `develop` para a `main` e o mescla com o CI verde: `gh pr create --base main --head develop --title "release: develop -> main"`.
+2. O workflow abre o **PR de release** na `main`, com a versão nova em `package.json`, `package-lock.json` e no manifesto e a entrada do `CHANGELOG.md`. O CI roda nele.
+3. O mantenedor confere a versão e as notas e mescla o PR de release. O workflow cria a tag `vX.Y.Z` e a release do GitHub.
+4. A tag dispara o `ci.yml`, que publica as duas imagens com as tags da tabela acima.
+5. O workflow abre o PR de **back-merge**, da `main` para o `develop`, que leva de volta as versões e o `CHANGELOG.md`. O mantenedor o mescla antes da próxima release.
+
+**Mescle os três PRs com merge commit, nunca com squash nem rebase.** Sem isso, a `main` e o `develop` divergem, e o PR seguinte para a `main` tem conflito. Um agente não mescla nenhum dos três.
+
+O número sai dos commits:
+
+| Commit desde a última versão | Antes da `1.0.0` | Depois |
+| --- | --- | --- |
+| `fix` e outros tipos visíveis no `CHANGELOG.md` | `0.1.0` → `0.1.1` | `1.2.0` → `1.2.1` |
+| `feat` | `0.1.0` → `0.2.0` | `1.2.0` → `1.3.0` |
+| Incompatível (`feat!:` ou rodapé `BREAKING CHANGE:`) | `0.1.0` → `0.2.0` | `1.2.0` → `2.0.0` |
+
+- Só `feat`, `fix`, `perf`, `revert` e mudanças incompatíveis entram no `CHANGELOG.md`. Se só houver `docs`, `ci`, `chore`, `test`, `refactor`, `build` ou `style` desde a última versão, o PR de release não é aberto.
+- A primeira versão é a `0.1.0`, por `initial-version`, que só vale enquanto não há release. Não use `release-as` na configuração: ele prende todas as versões seguintes.
+- Para escolher um número, como na passagem para a `1.0.0`, leve ao `develop` um commit com o rodapé `Release-As: 1.0.0` antes de abrir o PR para a `main`. Ele vale só para aquela release.
+- **Itens repetidos:** o Release Please lê os commits de dentro dos épicos e também o título do PR, que o GitHub põe no corpo do commit de merge. Quando os dois são iguais, o item aparece duas vezes nas notas. É esperado.
+
+#### O secret `RELEASE_PLEASE_TOKEN`
+
+O workflow usa um token próprio. Com o `GITHUB_TOKEN` do Actions, o PR de release não rodaria o CI e a tag não dispararia a publicação das imagens.
+
+Para **criar ou renovar** (mantenedor):
+
+1. No GitHub, em *Settings → Developer settings → Fine-grained tokens*, gere um token com acesso **só a este repositório** e, em *Repository permissions*, *Contents*, *Pull requests* e *Issues* em **Read and write**. Nenhuma outra permissão além de *Metadata*, que o GitHub inclui sozinho.
+2. Anote a data de expiração e renove antes dela.
+3. Grave o valor em *Settings → Secrets and variables → Actions* do repositório, com o nome `RELEASE_PLEASE_TOKEN`, ou rode `gh secret set RELEASE_PLEASE_TOKEN`, que pede o valor sem exibi-lo. O valor nunca vai para issue, PR, commit ou log.
+4. Rode de novo a última execução do workflow *Release* e revogue o token antigo.
+
+Sem o secret, ou com ele vencido, a execução do *Release* fica vermelha. O CI e a publicação da tag `develop` não dependem dele.
+
+#### Se algo falhar depois de mesclar o PR de release
+
+| O que aconteceu | O que fazer |
+| --- | --- |
+| A tag não foi criada | Corrija a causa (em geral, o token) e rode de novo a execução do *Release*. O PR mesclado continua com a etiqueta `autorelease: pending`, e a execução o retoma |
+| O PR de back-merge não foi aberto | Rode de novo só esse job, ou abra o PR: `gh pr create --base develop --head main` |
+| A tag existe, e o `ci.yml` falhou por algo passageiro (rede, registro) | Na execução da tag, use *Re-run failed jobs* |
+| A tag existe, e a falha está no código ou na receita | Mescle o back-merge, corrija no `develop` com um commit `fix` e faça outra release: a correção sai numa versão nova. Avise na release com falha que a imagem dela não foi publicada |
+| A imagem de produção saiu, e a de demonstração falhou | Veja [Imagem de demonstração](#imagem-de-demonstração) |
+
+**Não faça:** criar uma tag `vX.Y.Z` à mão; mover, apagar ou recriar uma tag já publicada; editar a versão no `package.json` ou no manifesto fora do PR de release.
+
 ### Demais artefatos *(planned)*
 
 - Cada versão publica o `compose.yaml` e o `.env.example`, com notas que têm as seções de segurança, migrações, configuração e **templates do tema que mudaram** ([ADR-006](../../docs/adr/adr-006-contrato-do-tema.md)).
-- Uma mudança incompatível da API do tema exige versão maior da vitrine.
+- Uma mudança incompatível da API do tema exige versão maior da vitrine. O commit dela leva `!` ou `BREAKING CHANGE:`, para o Release Please subir a versão.
 
 ---
 
@@ -227,6 +273,7 @@ Use este checklist em todo PR que toque a imagem, o Compose, o CI, a publicaçã
 - [ ] O tema é montado somente leitura e só no `web`.
 - [ ] A pasta das fotos tem escrita só no `worker`; no `web`, é somente leitura. O `media-init` roda sem rede e só com `CHOWN`.
 - [ ] As ações do GitHub estão fixadas por SHA, e o `GITHUB_TOKEN` tem permissões mínimas.
+- [ ] O `RELEASE_PLEASE_TOKEN` só é usado no `release-please.yml`, que nunca roda em PR, e só tem acesso a este repositório.
 - [ ] `FEED_ALLOW_PRIVATE` não aparece ligado em nenhum arquivo de produção (só na imagem de demonstração).
 - [ ] Nada de `demo/` entra em `src/`, em `templates/` ou na imagem de produção, e a demonstração continua recusando endereço público.
 - [ ] A rotação de logs está ativa, e o guia recomenda rotação curta no proxy (ADR-003).

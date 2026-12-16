@@ -34,6 +34,8 @@ fix(worker): ignora feed com chave revogada
 docs: corrige link do guia de desenvolvimento
 ```
 
+O tipo define a próxima versão e o que entra no `CHANGELOG.md`: `feat` e `fix` aparecem nas notas, então escreva a descrição para quem opera a vitrine. Marque uma mudança incompatível com `!` (`feat(api)!: ...`) ou com o rodapé `BREAKING CHANGE:`. Não mude a versão no `package.json`: o mantenedor lança as versões pela `main`, no [PR de release](architecture/handbook/handbook-infra.md#como-sai-uma-release).
+
 ## Rodando os testes
 
 Com Docker, `make` e `git`:

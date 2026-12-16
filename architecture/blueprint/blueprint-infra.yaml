@@ -21,8 +21,8 @@ description: >
   descreve requisitos e não cita provedores de hospedagem pelo nome. Todas as
   seções de layout, imagem, Compose, ambiente e CI foram implementadas pelo
   esqueleto (#3); a publicação da imagem, pela #93; a imagem de demonstração,
-  pela #108, e a publicação dela, pela #109; e a landing page, pela #107. Os
-  demais artefatos da versão e a operação (#11) seguem planned.
+  pela #108, e a publicação dela, pela #109; a landing page, pela #107; e as
+  releases pelo Release Please, pela #151. Os demais artefatos da versão e a operação (#11) seguem planned.
 
 # ─────────────────────────────────────────────────────────────────────────────
 # HOSPEDAGEM
@@ -57,7 +57,8 @@ root_layout:
     - ".nvmrc — versão do Node.js (24) para o host e o CI"
     - "package.json / package-lock.json — versões exatas"
     - "biome.json, tsconfig.json, tsconfig.build.json, vitest.config.ts, drizzle.config.ts"
-    - ".github/workflows/ — CI e publicação da imagem (ci.yml) e da landing page (pages.yml)"
+    - ".github/workflows/ — CI e publicação da imagem (ci.yml), landing page (pages.yml) e releases (release-please.yml)"
+    - "release-please-config.json / .release-please-manifest.json — configuração e versão atual das releases (release_automation)"
     - "scripts/image-tags.ts — tags da imagem publicada (image_publication)"
     - "scripts/check-docs.ts — docs-check: links relativos, âncoras, links da landing page e caminhos citados nos blueprints"
     - "scripts/ibge-localidades.ts — atualização de data/ibge/ (ADR-005)"
@@ -242,7 +243,7 @@ local_environment:
 
 ci:
   status: implemented # #3, .github/workflows/ci.yml
-  triggers: "pull_request para develop e wip/** (branches de épico); push para develop e tags v*"
+  triggers: "pull_request para develop, main e wip/** (branches de épico); push para develop e tags v*"
   jobs:
     checks: "npm ci, make lint, make typecheck, make docs-check"
     test: "serviço postgres:18, npm ci, make test"
@@ -279,7 +280,7 @@ image_publication:
     - "O job publish roda uma execução por vez (concurrency com queue: max, que não descarta as que esperam), para a conferência das refs e a troca das tags móveis não se misturarem entre execuções."
     - "A tag fixa é publicada primeiro; as móveis só mudam depois de a imagem iniciar nas duas arquiteturas."
     - "Uma tag do git fora de vX.Y.Z (ou vX.Y.Z-sufixo) falha o job e não publica nada."
-    - "O mantenedor cria a tag da versão e mantém o pacote público, para o docker pull funcionar sem login."
+    - "A tag da versão vem do Release Please (release_automation). O mantenedor mantém o pacote público, para o docker pull funcionar sem login."
 
 demo_image_publication:
   status: implemented # #109, jobs demo-build e demo-publish do .github/workflows/ci.yml
@@ -315,8 +316,33 @@ landing_page:
     - "site/ fica fora da imagem (.dockerignore e os COPY explícitos do Dockerfile)."
     - "O mantenedor liga o Pages com a fonte GitHub Actions e põe o endereço na página do repositório."
 
+release_automation:
+  status: implemented # #151, .github/workflows/release-please.yml
+  trigger: "push na main, só no repositório original; um push no develop não abre PR de release"
+  flow: "PR develop → main (decisão do mantenedor) → PR de release na main → tag, release e imagens → PR de back-merge main → develop"
+  layout:
+    - ".github/workflows/release-please.yml — mantém o PR de release e, depois da mescla dele, cria a tag e a release e abre o back-merge"
+    - "release-please-config.json — tipo node, tag sem o nome do pacote, seções do CHANGELOG.md em português"
+    - ".release-please-manifest.json — última versão lançada; só o PR de release a muda"
+  versioning:
+    tag: "vX.Y.Z, o formato que scripts/image-tags.ts aceita"
+    first: "0.1.0, por initial-version, que só vale enquanto não há release"
+    before_1_0_0: "mudança incompatível e feat sobem a versão menor; fix, a de correção"
+    from_1_0_0: "SemVer: incompatível sobe a maior; feat, a menor; fix, a de correção"
+    override: "rodapé Release-As num commit, que vale só para uma release; nunca release-as na configuração"
+  secret:
+    name: RELEASE_PLEASE_TOKEN
+    access: "token fine-grained só deste repositório, com escrita em Contents, Pull requests e Issues"
+    reason: "com o GITHUB_TOKEN, o PR de release não roda o CI e a tag não dispara o ci.yml"
+  rules:
+    - "O mantenedor cria e renova o token e mescla os PRs develop → main, de release e de back-merge; um agente não faz nada disso. O valor não entra em issue, PR, commit nem log."
+    - "Os três PRs entram com merge commit, nunca com squash nem rebase, para a main e o develop não divergirem."
+    - "O GITHUB_TOKEN do workflow não tem permissão nenhuma, e o RELEASE_PLEASE_TOKEN não é usado em outro workflow."
+    - "package.json, package-lock.json, CHANGELOG.md e o manifesto só mudam de versão pelo PR de release."
+    - "Uma tag vX.Y.Z não é criada à mão, movida nem reaproveitada. Se a publicação da imagem falhar por causa do código, a correção sai numa versão nova."
+
 release:
-  status: planned # épico #30; a imagem já é publicada (image_publication)
+  status: planned # épico #30; a imagem e a release já são publicadas (image_publication, release_automation)
   rules:
     - "Commits e títulos de PR no padrão tipo(escopo): descrição, como já usado no repositório."
     - "Cada versão publica a imagem multiarquitetura, o compose.yaml e o .env.example, e notas com as seções de segurança, migrações, configuração e templates do tema que mudaram (ADR-006)."
