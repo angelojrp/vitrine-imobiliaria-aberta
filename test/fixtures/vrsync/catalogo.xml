@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Arquivo fictício: nomes, endereços e telefones inventados. -->
+<ListingDataFeed xmlns="http://www.vivareal.com/schemas/1.0/VRSync" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <Header>
+    <Provider>CRM Exemplo</Provider>
+    <Email>contato@example.com</Email>
+    <ContactName>Suporte Exemplo</ContactName>
+    <PublishDate>2026-12-09T22:30:00</PublishDate>
+  </Header>
+  <Listings>
+    <Listing>
+      <ListingID>AP-1</ListingID>
+      <Title><![CDATA[Apartamento de 3 quartos & varanda]]></Title>
+      <TransactionType>Sale/Rent</TransactionType>
+      <PublicationType>STANDARD</PublicationType>
+      <DetailViewUrl>http://www.imobiliaria-vrsync.test/imovel/AP-1</DetailViewUrl>
+      <Media>
+        <Item medium="image" caption="Sala">https://fotos.example.com/ap1-sala.jpg</Item>
+        <Item medium="image" caption="Fachada" primary="true">https://fotos.example.com/ap1-fachada.jpg</Item>
+        <Item medium="video">https://video.example.com/ap1</Item>
+      </Media>
+      <Details>
+        <PropertyType>Residential / Apartment</PropertyType>
+        <Description><![CDATA[Ventilado.&lt;br&gt;<b>Perto</b> da praia.]]></Description>
+        <ListPrice currency="BRL">680000</ListPrice>
+        <RentalPrice currency="BRL" period="Monthly">3200</RentalPrice>
+        <PropertyAdministrationFee currency="BRL">650</PropertyAdministrationFee>
+        <Iptu currency="BRL" period="Yearly">1800</Iptu>
+        <LivingArea unit="square metres">92</LivingArea>
+        <Bedrooms>3</Bedrooms>
+        <Bathrooms>2</Bathrooms>
+        <Suites>1</Suites>
+        <Garage type="Parking Space">2</Garage>
+        <YearBuilt>2015</YearBuilt>
+      </Details>
+      <Location displayAddress="Neighborhood">
+        <Country abbreviation="BR">Brasil</Country>
+        <State abbreviation="BA">Bahia</State>
+        <City>Porto Seguro</City>
+        <Neighborhood>Centro</Neighborhood>
+        <Address>Rua Inventada</Address>
+        <StreetNumber>123</StreetNumber>
+        <Latitude>-16.4435</Latitude>
+        <Longitude>-39.0643</Longitude>
+      </Location>
+      <ContactInfo>
+        <Name>Pessoa Fictícia</Name>
+        <Email>pessoa.ficticia@example.com</Email>
+        <Telephone>71900000001</Telephone>
+      </ContactInfo>
+    </Listing>
+    <Listing>
+      <ListingID>TE-2</ListingID>
+      <Title>Terreno em Trancoso</Title>
+      <TransactionType>For Sale</TransactionType>
+      <DetailViewUrl>https://imobiliaria-vrsync.test/imovel/TE-2</DetailViewUrl>
+      <Details>
+        <PropertyType>Residential / Land Lot</PropertyType>
+        <Description>Terreno plano.</Description>
+        <ListPrice currency="BRL">250000</ListPrice>
+        <LotArea unit="square metres">450</LotArea>
+      </Details>
+      <Location displayAddress="All">
+        <Country abbreviation="BR">Brasil</Country>
+        <State abbreviation="BA">Bahia</State>
+        <City>Porto Seguro</City>
+        <Neighborhood>Trancoso</Neighborhood>
+        <Address>Estrada Inventada</Address>
+        <StreetNumber>45</StreetNumber>
+        <Latitude>-16.5901</Latitude>
+        <Longitude>-39.0951</Longitude>
+      </Location>
+    </Listing>
+    <Listing>
+      <ListingID>TEMP-3</ListingID>
+      <Title>Casa por temporada</Title>
+      <TransactionType>For Rent</TransactionType>
+      <DetailViewUrl>https://imobiliaria-vrsync.test/imovel/TEMP-3</DetailViewUrl>
+      <Details>
+        <PropertyType>Residential / Home</PropertyType>
+        <RentalPrice currency="BRL" period="Daily">400</RentalPrice>
+      </Details>
+      <Location><State abbreviation="BA">Bahia</State><City>Porto Seguro</City></Location>
+    </Listing>
+  </Listings>
+</ListingDataFeed>

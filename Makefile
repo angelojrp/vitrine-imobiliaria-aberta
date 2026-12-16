@@ -12,7 +12,7 @@ export HOST_GID := $(shell id -g)
 
 .DEFAULT_GOAL := help
 
-.PHONY: help up down logs ps install lint format typecheck test build docs-check site-check check image demo demo-check ibge db-generate clean
+.PHONY: help up down logs ps install lint format typecheck test build docs-check site-check check image adapter-image demo demo-check ibge db-generate clean
 
 help: ## Lista os alvos
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
@@ -49,16 +49,21 @@ node_modules: package-lock.json | .env
 	$(RUN) npm ci
 	@touch node_modules
 
+# O adaptador de referência tem as próprias dependências, fora da vitrine (ADR-017).
+adapters/vrsync/node_modules: adapters/vrsync/package-lock.json | .env
+	$(RUN) npm ci --prefix adapters/vrsync
+	@touch adapters/vrsync/node_modules
+
 lint: .env node_modules ## Lint e formatação (Biome)
 	$(RUN) npm run lint
 
 format: .env node_modules ## Corrige a formatação (Biome)
 	$(RUN) npm run format
 
-typecheck: .env node_modules ## Verificação de tipos (tsc --noEmit)
+typecheck: .env node_modules adapters/vrsync/node_modules ## Verificação de tipos (tsc --noEmit)
 	$(RUN) npm run typecheck
 
-test: .env node_modules ## Testes com cobertura contra PostgreSQL real (banco de testes separado)
+test: .env node_modules adapters/vrsync/node_modules ## Testes com cobertura contra PostgreSQL real (banco de testes separado)
 	$(RUN) npm test
 
 build: .env node_modules ## Compila para dist/
@@ -74,6 +79,9 @@ check: lint typecheck test docs-check ## Tudo o que o CI roda, menos a imagem
 
 image: ## Constrói a imagem da aplicação
 	docker build --target runtime -t vitrine-imobiliaria-aberta:dev .
+
+adapter-image: ## Constrói a imagem do adaptador de referência do VRSync
+	docker build -t vitrine-adaptador-vrsync:dev adapters/vrsync
 
 # ── Demonstração ────────────────────────────────────────────────────────────────
 

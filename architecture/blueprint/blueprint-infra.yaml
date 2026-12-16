@@ -13,6 +13,7 @@ decisions:
   - ../../docs/adr/adr-010-sites-locais-por-http.md
   - ../../docs/adr/adr-011-copia-local-das-fotos.md
   - ../../docs/adr/adr-015-busca-por-agentes-de-ia.md
+  - ../../docs/adr/adr-017-adaptadores-de-outros-formatos.md
 
 description: >
   Escopo infra: requisitos de hospedagem, imagem OCI, Docker Compose de
@@ -63,12 +64,13 @@ root_layout:
     - "scripts/check-docs.ts — docs-check: links relativos, âncoras, links da landing page e caminhos citados nos blueprints"
     - "scripts/ibge-localidades.ts — atualização de data/ibge/ (ADR-005)"
     - "demo/ — receita da imagem de demonstração (demo_image); fora do contexto da imagem de produção"
+    - "adapters/vrsync/ — adaptador de referência do VRSync (ADR-017): pacote e imagem próprios, fora da imagem da vitrine. O Node.js 24 roda o TypeScript sem build, então só sintaxe que some ao tirar os tipos (sem enum nem parameter property); o CI constrói e inicia a imagem"
     - "site/ — landing page do projeto (landing_page); fora da imagem"
     - "NOTICE — origem, versão e licenças dos arquivos de terceiros"
     - "docs/desenvolvimento.md — guia de desenvolvimento local"
     - "docs/avaliacao.md — roteiro de avaliação com a imagem de demonstração publicada"
     - "scripts/carga/ — (planned: #11) gerador de feeds e scripts do teste de volume; ferramentas de carga só aqui"
-    - "docs/operacao/ — fotos.md (#81: disco, limpeza e backup das fotos) e publicar-plugin.md (#92); o guia de instalação e operação é planned (#11)"
+    - "docs/operacao/ — fotos.md (#81: disco, limpeza e backup das fotos), publicar-plugin.md (#92) e adaptadores.md (#39); o guia de instalação e operação é planned (#11)"
     - "docs/modelos/ — (planned: #10) modelos de política e termos; plugin/ (#92), o pacote de publicação do plugin"
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -217,6 +219,10 @@ operations:
     - "POST /mcp é público, sem chave. Os limites ficam na aplicação: 120 pedidos por minuto por IP, que dependem de TRUST_PROXY atrás de um proxy, e AGENT_SEARCH_HOURLY_LIMIT buscas por hora no total (padrão 1200). Restringir /mcp às faixas de IP publicadas pelo serviço do assistente é opcional e fica no proxy."
     - "Piloto: instalação separada, só com dados fictícios, com a busca ligada só durante os testes."
     - "Publicação do plugin (opcional, docs/operacao/publicar-plugin.md): vitrine no domínio definitivo; OPENAI_APPS_CHALLENGE_TOKEN para verificar o domínio, sem o proxy bloquear /.well-known; AGENT_SEARCH_ASSISTANT_URI só depois de publicado."
+  adapters: # ADR-017, #39; guia em docs/operacao/adaptadores.md
+    - "Cada adaptador é um contêiner à parte, na rede do Compose, sem porta publicada e sem acesso ao banco nem ao .env da vitrine. Um por corretor no caso do VRSync (adapters/vrsync/compose.example.yaml)."
+    - "ADAPTER_ORIGINS lista as origens liberadas; mudar a lista exige recriar web e worker. Só entram serviços que o próprio operador instalou."
+    - "A imagem do adaptador é construída pelo operador a partir do repositório; o CI a testa e constrói, sem publicar."
   auth_mode:
     - "AUTH_MODE=local (padrão) ou oidc, escolhido na instalação; roteiros para Keycloak e Google e para a troca de modo numa vitrine em uso no guia (#11)."
 
