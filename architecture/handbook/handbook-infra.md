@@ -128,8 +128,8 @@ O workflow [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) roda em 
 | `image` | `make up` (build da imagem, migrações, web e worker saudáveis), `curl` em `/` e `/healthz`, escrita na pasta das fotos pelo `worker` e não pelo `web`, `make clean` |
 | `demo` | Só em PR: `make demo` e `make demo-check`, em amd64 e arm64, cada um no próprio runner, sem publicar ([seção 9](#9-imagem-de-demonstração)) |
 | `publish` | Só em push, depois de `checks`, `test` e `image`: publica a imagem ([seção 6](#6-publicação-de-versões)) |
-| `demo-build` | Só em push, depois de `publish`, em amd64 e arm64: monta a demonstração, confere e a envia sem tag |
-| `demo-publish` | Só em push, depois de `demo-build`: junta as duas arquiteturas e aplica as tags |
+| `demo-build` | Só nas tags `v*`, depois de `publish`, em amd64 e arm64: monta a demonstração, confere e a envia sem tag |
+| `demo-publish` | Só nas tags `v*`, depois de `demo-build`: junta as duas arquiteturas e aplica as tags |
 
 A landing page tem o próprio workflow, o `pages.yml` ([seção 10](#10-landing-page)), e as releases também, o `release-please.yml` ([seção 6](#como-sai-uma-release)).
 
@@ -171,7 +171,7 @@ docker pull --platform linux/arm64 ghcr.io/angelojrp/vitrine-imobiliaria-aberta:
 
 ### Imagem de demonstração
 
-Nos mesmos pushes, depois do `publish`, o CI publica `ghcr.io/angelojrp/vitrine-imobiliaria-aberta-demo` com **as mesmas tags** da tabela acima, fixas e móveis.
+A demonstração é publicada **só quando sai uma release**. Na tag `v*`, depois do `publish`, o CI publica `ghcr.io/angelojrp/vitrine-imobiliaria-aberta-demo` com as mesmas tags de versão da tabela acima. Um push no `develop` não a publica; nos PRs, o job `demo` a monta e confere, sem publicar. A tag `develop` dela é anterior à primeira versão e não muda mais.
 
 1. O `demo-build` monta a demonstração a partir do digest que o `publish` acabou de publicar, num runner de cada arquitetura. A montagem inicia o MariaDB, que falha sob QEMU.
 2. `make demo-check` sobe a imagem e confere as ofertas dos três anunciantes. Só depois as camadas conferidas vão para o registro, ainda sem tag.
@@ -183,7 +183,7 @@ Na primeira publicação, torne este pacote **público** também e confira, sem 
 
 ### Como sai uma release
 
-As mudanças se acumulam no `develop`, e **só sai release quando o mantenedor decide**, levando o `develop` para a `main`. É o mesmo modelo do projeto Imobiliária Aberta. Um merge no `develop` não abre PR de release nem muda a versão: só publica as imagens de teste `develop` e `sha-<commit>`.
+As mudanças se acumulam no `develop`, e **só sai release quando o mantenedor decide**, levando o `develop` para a `main`. É o mesmo modelo do projeto Imobiliária Aberta. Um merge no `develop` não abre PR de release nem muda a versão: só publica a imagem de produção com as tags de teste `develop` e `sha-<commit>`.
 
 O workflow [`release-please.yml`](../../.github/workflows/release-please.yml) roda a cada push na `main`, só no repositório original. A configuração fica em [`release-please-config.json`](../../release-please-config.json), e a última versão lançada, em [`.release-please-manifest.json`](../../.release-please-manifest.json).
 

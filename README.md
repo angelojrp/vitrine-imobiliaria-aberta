@@ -37,7 +37,7 @@ As telas são da demonstração. Imobiliárias, pessoas, imóveis e imagens são
 Com o Docker instalado, um comando abre na sua máquina uma vitrine com três imobiliárias fictícias já conectadas:
 
 ```sh
-docker run --rm --name vitrine-demo -p 127.0.0.1:3000-3003:3000-3003 ghcr.io/angelojrp/vitrine-imobiliaria-aberta-demo:develop
+docker run --rm --name vitrine-demo -p 127.0.0.1:3000-3003:3000-3003 ghcr.io/angelojrp/vitrine-imobiliaria-aberta-demo:latest
 ```
 
 Espere a mensagem **Demonstração pronta** e abra <http://localhost:3000>. Pede 2 GB de memória, 2 GB de disco e as portas 3000 a 3003 livres. Os painéis abrem sem senha: não publique a demonstração na internet.
@@ -48,7 +48,7 @@ O [roteiro de avaliação](docs/avaliacao.md), de cerca de 10 minutos, mostra a 
 
 A instalação usa o **Docker Compose** num servidor seu, com a aplicação, o worker que lê os sites, o PostgreSQL e, opcionalmente, o Caddy para o HTTPS automático. Quem já tem um proxy reverso (Nginx, Traefik) pode usá-lo no lugar do Caddy.
 
-A imagem fica em `ghcr.io/angelojrp/vitrine-imobiliaria-aberta`, para `linux/amd64` e `linux/arm64`. O [`compose.yaml`](compose.yaml) e o [`.env.example`](.env.example) estão no repositório. Ainda **não há versão lançada**: a tag `latest`, que o `compose.yaml` usa, passa a existir com a primeira. A tag `develop` acompanha o desenvolvimento e serve só para testes. As tags estão no [handbook de infra](architecture/handbook/handbook-infra.md#6-publicação-de-versões).
+A imagem fica em `ghcr.io/angelojrp/vitrine-imobiliaria-aberta`, para `linux/amd64` e `linux/arm64`. O [`compose.yaml`](compose.yaml) e o [`.env.example`](.env.example) estão no repositório. As versões e as notas estão nas [releases](https://github.com/angelojrp/vitrine-imobiliaria-aberta/releases). A tag `latest`, que o `compose.yaml` usa, é a versão mais nova; em produção, fixe um número. A tag `develop` acompanha o desenvolvimento e serve só para testes. As tags estão no [handbook de infra](architecture/handbook/handbook-infra.md#6-publicação-de-versões).
 
 O guia de instalação passo a passo ainda não foi publicado ([issue #11](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/11)).
 
@@ -124,7 +124,6 @@ A vitrine roda em **contêineres Docker num servidor Linux com processo persiste
 
 ### O que falta
 
-- Uma versão lançada.
 - O guia de instalação e operação ([#11](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/11)).
 - A validação do servidor mínimo e do volume ([#18](https://github.com/angelojrp/vitrine-imobiliaria-aberta/issues/18)).
 

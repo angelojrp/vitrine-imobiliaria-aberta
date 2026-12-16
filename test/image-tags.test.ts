@@ -95,7 +95,13 @@ describe("publicação no CI", () => {
       expect(job.permissions, name).toEqual(
         publishing.includes(name) ? { contents: "read", packages: "write" } : undefined,
       );
-      if (publishing.includes(name)) expect(job.if, name).toBe(publish.if);
+    }
+  });
+
+  it("a demonstração só é publicada numa release, e a produção, também no develop", () => {
+    expect(publish.if).not.toContain("refs/tags");
+    for (const job of [demoBuild, demoPublish]) {
+      expect(job.if).toBe(`startsWith(github.ref, 'refs/tags/v') && ${publish.if}`);
     }
   });
 
