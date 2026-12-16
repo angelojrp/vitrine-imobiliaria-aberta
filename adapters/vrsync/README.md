@@ -28,7 +28,7 @@ Para instalar, siga o [guia de operação](../../docs/operacao/adaptadores.md). 
 | `TransactionType` | `For Sale` é venda, `For Rent` é aluguel e `Sale/Rent` são duas ofertas |
 | `ListPrice`, `RentalPrice` | Preço. Só entra o aluguel com `period="Monthly"` ou sem `period` |
 | `PropertyType` | `Apartment`, `Penthouse`, `Flat`, `Kitnet`, `Loft` e `Studio` viram apartamento; `Home`, `Condo`, `Village House` e `Sobrado`, casa; `Farm Ranch` e `Agricultural`, rural; `Land Lot`, terreno; o resto de `Commercial`, comercial |
-| `displayAddress` | `All` mostra a rua e o ponto no mapa; `Street`, a rua; `Neighborhood` ou nada, só o bairro. `StreetNumber` e `Complement` nunca saem, e o número que vier dentro de `Address` é retirado |
+| `displayAddress` | `All` mostra a rua e o ponto no mapa; `Street`, a rua; `Neighborhood` ou nada, só o bairro. `StreetNumber` e `Complement` nunca saem, e o `Address` é cortado no primeiro número que não faça parte do nome da rua |
 | `PublishDate` do cabeçalho | Confirmação de disponibilidade, por dia. Sem fuso, vale o horário de Brasília. Sem a data, ou com ela ilegível, vale o dia da carga, com aviso no log |
 | `ListDate`, `LastUpdateDate` | Datas do anúncio. Sem elas, valem a primeira vez em que ele foi visto e a última mudança |
 | `Media` | Fotos, com a `primary` na frente. Vídeos ficam de fora |

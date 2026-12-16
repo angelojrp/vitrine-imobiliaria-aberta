@@ -230,22 +230,33 @@ function coordinate(raw: string, limit: number): number | null {
   return Math.abs(value) <= limit && value !== 0 ? value : null;
 }
 
-const UNIT =
-  "ap|apt|apto|apartamento|casa|bloco|bl|torre|sala|loja|lote|lt|quadra|qd|conjunto|cj|andar|fundos";
+/** Primeira palavra depois da qual um número é nome: "Rua 15", "Av. 7 de Setembro". */
+const STREET_TYPE =
+  /^(r|rua|av|avenida|tv|travessa|al|alameda|pc|pça|praça|praca|est|estrada|rod|rodovia|via|viela|largo|quadra|sq[ns]|sh[ics][ns])\.?$/i;
 
 /**
  * Só o nome da rua. O `Address` deveria vir sem o número, mas muitos sistemas mandam o endereço
- * inteiro nele. Sai tudo depois da vírgula e o número no fim ou antes de um complemento; o que
- * faz parte do nome fica ("Rua 7 de Setembro", "Rua 15").
+ * inteiro nele. Na dúvida, corta: um número só fica logo depois do tipo da rua ("Rua 15", "Rua 7
+ * de Setembro") ou na sigla de uma rodovia ("BR-367"). Qualquer outro sai, com tudo o que vier
+ * depois. Vazio quando não sobra um nome.
  */
 export function streetName(raw: string): string {
-  const street = (raw.split(/[,;(\n]/)[0] ?? "")
-    .replace(/\s+(n|nº|n°|no|num|número|numero)\.?\s*\d.*$/i, "")
-    .replace(/\s+[-–]\s*(\d|s\/?n\b).*$/i, "")
-    .replace(new RegExp(`(\\s+\\d+\\w?)?\\s+(${UNIT})\\.?\\s*\\d.*$`, "i"), "")
-    .trim();
-  const withoutNumber = street.replace(/\s+\d+(?:[/-]\w{1,5}|\s?[a-z])?$/i, "");
-  return withoutNumber.includes(" ") ? withoutNumber : street;
+  const words = (raw.split(/[,;(\n]/)[0] ?? "").trim().split(/\s+/);
+  const kept: string[] = [];
+  for (const [index, word] of words.entries()) {
+    if (!/\d/.test(word)) {
+      kept.push(word);
+      continue;
+    }
+    if (index === 0 && /^[a-z]{2}-\d{3}$/i.test(word)) {
+      kept.push(word);
+      continue;
+    }
+    if (index !== 1 || !/^\d{1,3}$/.test(word) || !STREET_TYPE.test(words[0] ?? "")) break;
+    kept.push(word);
+    if (words[2]?.toLowerCase() !== "de") break;
+  }
+  return kept.join(" ").replace(/(\s+(n|nº|n°|no|num|número|numero|s\/n|[-–])\.?)+$/i, "");
 }
 
 /**
