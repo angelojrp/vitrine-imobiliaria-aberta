@@ -1,0 +1,40 @@
+# Releases com o Release Please. Cada push no develop abre ou atualiza o PR de release;
+# depois que o mantenedor o mescla, a execução seguinte cria a tag vX.Y.Z e a release, e a
+# tag dispara o ci.yml, que publica as imagens. O processo está no handbook de infra, seção 6.
+# Pré-requisito no repositório: o secret RELEASE_PLEASE_TOKEN.
+name: Release
+
+on:
+  push:
+    branches: [develop]
+
+# O GITHUB_TOKEN não é usado: o que ele cria não dispara outros workflows, então o PR de
+# release ficaria sem CI e a tag não publicaria as imagens.
+permissions: {}
+
+# Uma execução por vez, sem interromper a que já começou a criar a release.
+concurrency:
+  group: release-please
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    name: PR de release, tag e release
+    if: github.repository == 'angelojrp/vitrine-imobiliaria-aberta'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: O secret RELEASE_PLEASE_TOKEN existe
+        env:
+          TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::error::Falta o secret RELEASE_PLEASE_TOKEN. Veja a seção 6 do handbook de infra."
+            exit 1
+          fi
+      - uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759 # v5.0.3
+        with:
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+          target-branch: develop
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
