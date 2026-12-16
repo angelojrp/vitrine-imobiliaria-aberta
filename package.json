@@ -1,6 +1,6 @@
 {
   "name": "vitrine-imobiliaria-aberta",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "description": "Vitrine regional de imóveis que lê o feed v2 dos sites Imobiliária Aberta autorizados.",
   "license": "Apache-2.0",
