@@ -119,7 +119,7 @@ O [`Makefile`](../../Makefile) é a fonte única dos comandos. A variável `RUN`
 
 ## 5. CI
 
-O workflow [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) roda em PR para `develop` e para `wip/**` (branches de épico) em push para `develop` e nas tags `v*`. O `GITHUB_TOKEN` só tem `contents: read`, menos nos jobs de publicação (`publish`, `demo-build` e `demo-publish`), e as ações são fixadas por SHA.
+O workflow [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) roda em PR para `develop`, para `main` e para `wip/**` (branches de épico), em push para `develop` e nas tags `v*`. O `GITHUB_TOKEN` só tem `contents: read`, menos nos jobs de publicação (`publish`, `demo-build` e `demo-publish`), e as ações são fixadas por SHA.
 
 | Job | Passos |
 | --- | --- |
@@ -183,12 +183,17 @@ Na primeira publicação, torne este pacote **público** também e confira, sem 
 
 ### Como sai uma release
 
-O workflow [`release-please.yml`](../../.github/workflows/release-please.yml) roda a cada push no `develop`, só no repositório original. Ele lê os commits desde a última versão e mantém aberto um **PR de release**, que atualiza `package.json`, `package-lock.json`, `CHANGELOG.md` e [`.release-please-manifest.json`](../../.release-please-manifest.json). A configuração fica em [`release-please-config.json`](../../release-please-config.json).
+As mudanças se acumulam no `develop`, e **só sai release quando o mantenedor decide**, levando o `develop` para a `main`. É o mesmo modelo do projeto Imobiliária Aberta. Um merge no `develop` não abre PR de release nem muda a versão: só publica as imagens de teste `develop` e `sha-<commit>`.
 
-1. Os PRs entram no `develop`. O PR de release é criado ou atualizado, e o CI roda nele.
-2. O mantenedor confere a versão e o `CHANGELOG.md` e, com o CI verde, **mescla o PR de release**. Um agente não o mescla.
-3. O workflow roda de novo, cria a tag `vX.Y.Z` e a release do GitHub.
+O workflow [`release-please.yml`](../../.github/workflows/release-please.yml) roda a cada push na `main`, só no repositório original. A configuração fica em [`release-please-config.json`](../../release-please-config.json), e a última versão lançada, em [`.release-please-manifest.json`](../../.release-please-manifest.json).
+
+1. **Para lançar**, o mantenedor abre um PR do `develop` para a `main` e o mescla com o CI verde: `gh pr create --base main --head develop --title "release: develop -> main"`.
+2. O workflow abre o **PR de release** na `main`, com a versão nova em `package.json`, `package-lock.json` e no manifesto e a entrada do `CHANGELOG.md`. O CI roda nele.
+3. O mantenedor confere a versão e as notas e mescla o PR de release. O workflow cria a tag `vX.Y.Z` e a release do GitHub.
 4. A tag dispara o `ci.yml`, que publica as duas imagens com as tags da tabela acima.
+5. O workflow abre o PR de **back-merge**, da `main` para o `develop`, que leva de volta as versões e o `CHANGELOG.md`. O mantenedor o mescla antes da próxima release.
+
+**Mescle os três PRs com merge commit, nunca com squash nem rebase.** Sem isso, a `main` e o `develop` divergem, e o PR seguinte para a `main` tem conflito. Um agente não mescla nenhum dos três.
 
 O número sai dos commits:
 
@@ -198,10 +203,10 @@ O número sai dos commits:
 | `feat` | `0.1.0` → `0.2.0` | `1.2.0` → `1.3.0` |
 | Incompatível (`feat!:` ou rodapé `BREAKING CHANGE:`) | `0.1.0` → `0.2.0` | `1.2.0` → `2.0.0` |
 
-- Só `feat`, `fix`, `perf`, `revert` e mudanças incompatíveis entram no `CHANGELOG.md`. Um push só com `docs`, `ci`, `chore`, `test`, `refactor`, `build` ou `style` não abre PR de release.
+- Só `feat`, `fix`, `perf`, `revert` e mudanças incompatíveis entram no `CHANGELOG.md`. Se só houver `docs`, `ci`, `chore`, `test`, `refactor`, `build` ou `style` desde a última versão, o PR de release não é aberto.
 - A primeira versão é a `0.1.0`, por `initial-version`, que só vale enquanto não há release. Não use `release-as` na configuração: ele prende todas as versões seguintes.
-- Para escolher um número, como na passagem para a `1.0.0`, leve ao `develop` um commit com o rodapé `Release-As: 1.0.0`. Ele vale só para aquela release.
-- **Merges:** o Release Please lê todos os commits que chegam ao `develop`, inclusive os de dentro de um épico, e também o título do PR, que o GitHub põe no corpo do commit de merge. Por isso, quando o título do PR repete o de um commit, o item aparece duas vezes. Para evitar a repetição daqui em diante, o mantenedor pode trocar a mensagem padrão do commit de merge, nas configurações do repositório, para uma sem o título do PR.
+- Para escolher um número, como na passagem para a `1.0.0`, leve ao `develop` um commit com o rodapé `Release-As: 1.0.0` antes de abrir o PR para a `main`. Ele vale só para aquela release.
+- **Itens repetidos:** o Release Please lê os commits de dentro dos épicos e também o título do PR, que o GitHub põe no corpo do commit de merge. Quando os dois são iguais, o item aparece duas vezes nas notas. É esperado.
 
 #### O secret `RELEASE_PLEASE_TOKEN`
 
@@ -221,8 +226,9 @@ Sem o secret, ou com ele vencido, a execução do *Release* fica vermelha. O CI 
 | O que aconteceu | O que fazer |
 | --- | --- |
 | A tag não foi criada | Corrija a causa (em geral, o token) e rode de novo a execução do *Release*. O PR mesclado continua com a etiqueta `autorelease: pending`, e a execução o retoma |
+| O PR de back-merge não foi aberto | Rode de novo só esse job, ou abra o PR: `gh pr create --base develop --head main` |
 | A tag existe, e o `ci.yml` falhou por algo passageiro (rede, registro) | Na execução da tag, use *Re-run failed jobs* |
-| A tag existe, e a falha está no código ou na receita | Corrija no `develop` com um commit `fix` e mescle o PR de release seguinte: a correção sai numa versão nova. Avise na release com falha que a imagem dela não foi publicada |
+| A tag existe, e a falha está no código ou na receita | Mescle o back-merge, corrija no `develop` com um commit `fix` e faça outra release: a correção sai numa versão nova. Avise na release com falha que a imagem dela não foi publicada |
 | A imagem de produção saiu, e a de demonstração falhou | Veja [Imagem de demonstração](#imagem-de-demonstração) |
 
 **Não faça:** criar uma tag `vX.Y.Z` à mão; mover, apagar ou recriar uma tag já publicada; editar a versão no `package.json` ou no manifesto fora do PR de release.

@@ -5,7 +5,7 @@
   "initial-version": "0.1.0",
   "bump-minor-pre-major": true,
   "pull-request-header": "Próxima versão, preparada pelo Release Please. Mesclar este PR cria a tag e a release, e o CI publica as imagens.",
-  "pull-request-footer": "O processo está na seção 6 do `architecture/handbook/handbook-infra.md`. Não edite este PR à mão: o próximo push no `develop` o reescreve.",
+  "pull-request-footer": "O processo está na seção 6 do `architecture/handbook/handbook-infra.md`. Não edite este PR à mão: o próximo push na `main` o reescreve.",
   "changelog-sections": [
     { "type": "feat", "section": "Novidades" },
     { "type": "fix", "section": "Correções" },

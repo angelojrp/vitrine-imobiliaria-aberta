@@ -243,7 +243,7 @@ local_environment:
 
 ci:
   status: implemented # #3, .github/workflows/ci.yml
-  triggers: "pull_request para develop e wip/** (branches de épico); push para develop e tags v*"
+  triggers: "pull_request para develop, main e wip/** (branches de épico); push para develop e tags v*"
   jobs:
     checks: "npm ci, make lint, make typecheck, make docs-check"
     test: "serviço postgres:18, npm ci, make test"
@@ -318,9 +318,10 @@ landing_page:
 
 release_automation:
   status: implemented # #151, .github/workflows/release-please.yml
-  trigger: "push no develop, só no repositório original"
+  trigger: "push na main, só no repositório original; um push no develop não abre PR de release"
+  flow: "PR develop → main (decisão do mantenedor) → PR de release na main → tag, release e imagens → PR de back-merge main → develop"
   layout:
-    - ".github/workflows/release-please.yml — mantém o PR de release e, depois da mescla dele, cria a tag e a release"
+    - ".github/workflows/release-please.yml — mantém o PR de release e, depois da mescla dele, cria a tag e a release e abre o back-merge"
     - "release-please-config.json — tipo node, tag sem o nome do pacote, seções do CHANGELOG.md em português"
     - ".release-please-manifest.json — última versão lançada; só o PR de release a muda"
   versioning:
@@ -334,7 +335,8 @@ release_automation:
     access: "token fine-grained só deste repositório, com escrita em Contents, Pull requests e Issues"
     reason: "com o GITHUB_TOKEN, o PR de release não roda o CI e a tag não dispara o ci.yml"
   rules:
-    - "O mantenedor cria e renova o token e mescla o PR de release; um agente não faz nenhum dos dois. O valor não entra em issue, PR, commit nem log."
+    - "O mantenedor cria e renova o token e mescla os PRs develop → main, de release e de back-merge; um agente não faz nada disso. O valor não entra em issue, PR, commit nem log."
+    - "Os três PRs entram com merge commit, nunca com squash nem rebase, para a main e o develop não divergirem."
     - "O GITHUB_TOKEN do workflow não tem permissão nenhuma, e o RELEASE_PLEASE_TOKEN não é usado em outro workflow."
     - "package.json, package-lock.json, CHANGELOG.md e o manifesto só mudam de versão pelo PR de release."
     - "Uma tag vX.Y.Z não é criada à mão, movida nem reaproveitada. Se a publicação da imagem falhar por causa do código, a correção sai numa versão nova."
