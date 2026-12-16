@@ -20,6 +20,8 @@ A política de privacidade e o termo de adesão são exigidos para os corretores
 
 Com o termo no tema ou num endereço próprio, informe `legal.adhesionTermsVersion` e suba o valor sempre que o texto do termo mudar: cada conexão guarda a versão aceita. O passo a passo está em [Como criar e manter um tema](../tema.md#5-política-de-privacidade-termo-de-adesão-e-conexão-dos-sites).
 
+O corretor que entra por um [adaptador](../operacao/adaptadores.md) não passa pelo `/conectar`: colha o aceite dele por escrito e inclua no termo por onde ele pede a saída, porque a chave não é emitida nem revogada no site dele.
+
 O termo de adesão é aceito na tela, sem assinatura: os campos do aderente (`[NOME DO ADERENTE]` e os demais) podem virar um texto que diga que o aceite vale para o titular do site conectado, que autorizou a conexão no painel do próprio site.
 
 ## Busca por agentes de IA
