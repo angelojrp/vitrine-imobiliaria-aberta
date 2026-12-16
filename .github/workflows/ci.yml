@@ -1,9 +1,9 @@
 # CI: lint, tipos, docs-check, testes com PostgreSQL real e build da imagem com o teste
 # de fumaça do Compose. Em PR, monta e confere a imagem de demonstração em amd64 e arm64,
 # sem publicar. Em push no develop e nas tags v*, depois de tudo passar, o job `publish`
-# publica a imagem no GHCR; em seguida, `demo-build` e `demo-publish` publicam a de
-# demonstração, com as mesmas tags. Os jobs chamam os mesmos alvos do Makefile que o
-# desenvolvedor usa; `RUN=` roda os comandos direto no Node.js do job.
+# publica a imagem no GHCR; em seguida, só nas tags v* (numa release), `demo-build` e
+# `demo-publish` publicam a de demonstração, com as mesmas tags. Os jobs chamam os mesmos
+# alvos do Makefile que o desenvolvedor usa; `RUN=` roda os comandos direto no Node.js do job.
 name: CI
 
 on:
@@ -201,12 +201,13 @@ jobs:
             docker buildx imagetools create --tag "$IMAGE:$tag" "$IMAGE@$DIGEST"
           done
 
-  # A demonstração vem depois da imagem de produção e parte dela, pelo digest. Uma falha
+  # Só numa release: um push no develop não publica a demonstração. Ela vem depois da imagem
+  # de produção e parte dela, pelo digest. Uma falha
   # daqui em diante não desfaz nada do que o job `publish` já publicou.
   demo-build:
     name: Monta, confere e envia a demonstração (${{ matrix.arch }})
     needs: [publish]
-    if: github.event_name == 'push' && github.repository == 'angelojrp/vitrine-imobiliaria-aberta'
+    if: startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push' && github.repository == 'angelojrp/vitrine-imobiliaria-aberta'
     strategy:
       fail-fast: false
       matrix:
@@ -271,7 +272,7 @@ jobs:
   demo-publish:
     name: Publica as tags da demonstração
     needs: [publish, demo-build]
-    if: github.event_name == 'push' && github.repository == 'angelojrp/vitrine-imobiliaria-aberta'
+    if: startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push' && github.repository == 'angelojrp/vitrine-imobiliaria-aberta'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # Uma por vez, como no job publish, para as tags móveis não voltarem.
