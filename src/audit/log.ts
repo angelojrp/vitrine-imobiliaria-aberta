@@ -22,6 +22,8 @@ export const AUDIT_ACTIONS = {
   "account.totp_registered": "Código de verificação cadastrado",
   "site.connected": "Site conectado",
   "site.reconnected": "Site reconectado",
+  "site.adapter_added": "Adaptador cadastrado",
+  "site.adapter_updated": "Adaptador alterado",
   "site.approved": "Conexão aprovada",
   "site.rejected": "Conexão recusada",
   "site.suspended": "Conexão suspensa",

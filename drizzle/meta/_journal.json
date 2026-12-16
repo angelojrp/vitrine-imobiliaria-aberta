@@ -141,6 +141,13 @@
       "when": 1797260082494,
       "tag": "0019_marca_para_agentes",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797435842931,
+      "tag": "0020_adaptadores",
+      "breakpoints": true
     }
   ]
 }

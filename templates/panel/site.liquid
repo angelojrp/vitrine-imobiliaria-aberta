@@ -19,13 +19,18 @@
     {%- if agents %}
     <dt>Busca por agentes de IA</dt><dd>{{ agents.label }} <span class="hint">{{ agents.detail }}</span></dd>
     {%- endif %}
-    <dt>Mensagem para o corretor</dt><dd>{% if site.statusMessage %}<span class="pre-line">{{ site.statusMessage }}</span>{% else %}Texto padrão do estado{% endif %}</dd>
+    {%- if site.adapter %}
+    <dt>Como conectou</dt><dd>Por um adaptador cadastrado no painel</dd>
+    <dt>Endereço do feed</dt><dd><code>{{ site.adapterEndpoint }}</code></dd>
+    <dt>Autorização do corretor</dt><dd><span class="pre-line">{{ site.authorizationNote }}</span></dd>
+    {%- endif %}
+    <dt>{% if site.adapter %}Anotação do estado{% else %}Mensagem para o corretor{% endif %}</dt><dd>{% if site.statusMessage %}<span class="pre-line">{{ site.statusMessage }}</span>{% elsif site.adapter %}—{% else %}Texto padrão do estado{% endif %}</dd>
     <dt>Origem</dt><dd><code>{{ site.origin }}</code></dd>
     <dt>Anunciante</dt><dd>{% if site.advertiserName %}{{ site.advertiserName }}{% else %}Ainda não lido{% endif %}</dd>
-    <dt>Chave do feed</dt><dd>{% if site.keyState == "active" %}Válida{% if site.keyHint %} (termina em <code>{{ site.keyHint }}</code>){% endif %}{% elsif site.keyState == "revocation_pending" %}Revogação pendente{% elsif site.keyState == "revocation_failed" %}Revogação sem sucesso{% else %}Revogada{% endif %}</dd>
-    <dt>Termo de adesão</dt><dd>Versão {% if site.termsUrl %}<a href="{{ site.termsUrl }}">{{ site.termsVersion }}</a>{% else %}{{ site.termsVersion }}{% endif %}, aceita em {{ site.termsAcceptedAt }}{% unless site.termsUrl %} <span class="hint">(publicada pelo tema: o texto não fica guardado no painel)</span>{% endunless %}</dd>
-    <dt>Conectado em</dt><dd>{{ site.connectedAt }}</dd>
-    <dt>Reconectado em</dt><dd>{% if site.reconnectedAt %}{{ site.reconnectedAt }}{% else %}—{% endif %}</dd>
+    <dt>Chave do feed</dt><dd>{% if site.keyState == "active" %}Válida{% if site.keyHint %} (termina em <code>{{ site.keyHint }}</code>){% endif %}{% elsif site.keyState == "revocation_pending" %}Revogação pendente{% elsif site.keyState == "revocation_failed" %}Revogação sem sucesso{% elsif site.adapter %}Apagada da vitrine{% else %}Revogada{% endif %}</dd>
+    <dt>Termo de adesão</dt><dd>Versão {% if site.termsUrl %}<a href="{{ site.termsUrl }}">{{ site.termsVersion }}</a>{% else %}{{ site.termsVersion }}{% endif %}, {% if site.adapter %}aceite declarado{% else %}aceita{% endif %} em {{ site.termsAcceptedAt }}{% unless site.termsUrl %} <span class="hint">(publicada pelo tema: o texto não fica guardado no painel)</span>{% endunless %}</dd>
+    <dt>{% if site.adapter %}Cadastrado{% else %}Conectado{% endif %} em</dt><dd>{{ site.connectedAt }}</dd>
+    <dt>{% if site.adapter %}Alterado{% else %}Reconectado{% endif %} em</dt><dd>{% if site.reconnectedAt %}{{ site.reconnectedAt }}{% else %}—{% endif %}</dd>
   </dl>
 </section>
 <section>
@@ -68,7 +73,7 @@
 <section>
   <h2>Fotos</h2>
   {%- if photos.outdatedFeed %}
-  <div class="notice notice-warning" role="status"><p>Este site usa uma versão da Imobiliária Aberta que não informa as fotos reduzidas, então as ofertas aparecem sem foto. Peça ao corretor para atualizar para a 0.11.0 ou superior.</p></div>
+  <div class="notice notice-warning" role="status"><p>{% if site.adapter %}O adaptador não informa as versões reduzidas das fotos, então as ofertas aparecem sem foto.{% else %}Este site usa uma versão da Imobiliária Aberta que não informa as fotos reduzidas, então as ofertas aparecem sem foto. Peça ao corretor para atualizar para a 0.11.0 ou superior.{% endif %}</p></div>
   {%- endif %}
   <dl class="details">
     <dt>Espaço ocupado</dt><dd>{{ photos.used }}</dd>
@@ -97,6 +102,7 @@
   </div>
   {%- endif %}
 </section>
+{%- unless site.adapter %}
 <section>
   <h2>Avisos de mudança</h2>
   {%- if notices.size > 0 %}
@@ -118,6 +124,7 @@
   <p class="hint">Nenhum aviso recebido.</p>
   {%- endif %}
 </section>
+{%- endunless %}
 {%- if actions.any %}
 <section>
   <h2>Ações</h2>
@@ -144,7 +151,7 @@
   {%- if actions.suspendUrl %}
   <form action="{{ actions.suspendUrl }}" method="post" class="panel-form action-card">
     <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
-    <label for="site-suspender-mensagem">Mensagem para o corretor (opcional)</label>
+    <label for="site-suspender-mensagem">{% if site.adapter %}Anotação, só no painel{% else %}Mensagem para o corretor{% endif %} (opcional)</label>
     <textarea id="site-suspender-mensagem" name="message" maxlength="{{ site.maxMessageLength }}">{{ message }}</textarea>
     <p class="hint">Suspender esconde as ofertas sem apagá-las. A chave continua valendo e o site continua sendo lido.</p>
     <p><button type="submit">Suspender</button></p>
@@ -153,20 +160,23 @@
   {%- if actions.rejectUrl %}
   <form action="{{ actions.rejectUrl }}" method="post" class="panel-form action-card">
     <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
-    <label for="site-recusar-mensagem">Mensagem para o corretor (opcional)</label>
+    <label for="site-recusar-mensagem">{% if site.adapter %}Anotação, só no painel{% else %}Mensagem para o corretor{% endif %} (opcional)</label>
     <textarea id="site-recusar-mensagem" name="message" maxlength="{{ site.maxMessageLength }}">{{ message }}</textarea>
-    <p class="hint">Recusar revoga a chave na instalação, apaga a chave guardada e retira as ofertas. Uma reconexão do mesmo site volta a aguardar aprovação.</p>
+    <p class="hint">{% if site.adapter %}Recusar apaga a chave guardada e retira as ofertas. Se o adaptador for cadastrado de novo, volta a aguardar aprovação.{% else %}Recusar revoga a chave na instalação, apaga a chave guardada e retira as ofertas. Uma reconexão do mesmo site volta a aguardar aprovação.{% endif %}</p>
     <p><button type="submit" class="danger">Recusar</button></p>
   </form>
   {%- endif %}
   {%- if actions.endUrl %}
   <form action="{{ actions.endUrl }}" method="post" class="panel-form action-card">
     <input type="hidden" name="_csrf" value="{{ shell.csrf }}">
-    <label for="site-encerrar-mensagem">Mensagem para o corretor (opcional)</label>
+    <label for="site-encerrar-mensagem">{% if site.adapter %}Anotação, só no painel{% else %}Mensagem para o corretor{% endif %} (opcional)</label>
     <textarea id="site-encerrar-mensagem" name="message" maxlength="{{ site.maxMessageLength }}">{{ message }}</textarea>
-    <p class="hint">Encerrar revoga a chave na instalação, apaga a chave guardada e retira as ofertas. Para voltar, o corretor conecta o site de novo.</p>
+    <p class="hint">{% if site.adapter %}Encerrar apaga a chave guardada e retira as ofertas. Para voltar, um administrador altera o adaptador e confirma de novo a autorização do corretor. Desligue também o adaptador, que continua com os dados.{% else %}Encerrar revoga a chave na instalação, apaga a chave guardada e retira as ofertas. Para voltar, o corretor conecta o site de novo.{% endif %}</p>
     <p><button type="submit" class="danger">Encerrar a conexão</button></p>
   </form>
+  {%- endif %}
+  {%- if actions.editAdapterUrl %}
+  <p class="action-card"><a href="{{ actions.editAdapterUrl }}">Alterar o adaptador (endereço, chave ou autorização)</a></p>
   {%- endif %}
   {%- if actions.removeUrl %}
   <p class="action-card"><a href="{{ actions.removeUrl }}">Remover o registro deste site</a></p>

@@ -157,6 +157,7 @@ async function readSiteCommand(target: string | undefined): Promise<number> {
         db: database.db,
         keyring: new Keyring(config.masterKeys, config.masterKeyActive),
         safeFetch: createSafeFetch({ allowPrivate: config.feedAllowPrivate }),
+        adapterFetch: createSafeFetch({ onlyOrigins: config.adapterOrigins }),
         limits: config.feed,
         readIntervalMs: config.queue.readIntervalMs,
         maxPhotosPerOffer: config.photos.maxPerOffer,
@@ -189,7 +190,7 @@ async function readSiteCommand(target: string | undefined): Promise<number> {
     }
     if (result.code === "unauthorized") {
       log.error(
-        `${failureMessage("unauthorized")}; ${result.offersRemoved} ofertas retiradas. O corretor precisa conectar o site de novo.`,
+        `${failureMessage("unauthorized")}; ${result.offersRemoved} ofertas retiradas. Conecte o site de novo (num adaptador, cadastre a chave no painel).`,
       );
       return 1;
     }

@@ -20,6 +20,7 @@ decisions:
   - ../../docs/adr/adr-014-api-de-leitura.md
   - ../../docs/adr/adr-015-busca-por-agentes-de-ia.md
   - ../../docs/adr/adr-016-cards-das-ofertas-na-conversa.md
+  - ../../docs/adr/adr-017-adaptadores-de-outros-formatos.md
 
 description: >
   Escopo backend: código em src/ dos três processos (web, worker e cli),
@@ -66,6 +67,8 @@ project_structure:
     - "src/terms/ — termo de adesão (ADR-012, #82): store.ts (rascunho, publicação, versões e CurrentTerms, o termo em vigor), markdown.ts (Markdown restrito para HTML escapado e campos por preencher) e model.ts (o modelo de docs/modelos/ como ponto de partida)"
     - "src/cities/ — publication.ts (#131, ADR-013): modo de publicação, municípios liberados e limite de referência, com trava, auditoria e revisão na mesma transação; counts.ts (#132): a contagem por município e a comparação com o limite; countBySite (#128), a mesma contagem aberta por site"
     - "src/api/ — API de leitura (ADR-014, #128): keys.ts (criação, revogação e conferência das chaves), page.ts (versão do contrato, limit e cursor), cities.ts e connections.ts (os documentos das duas coleções)"
+    - "src/routes/panel/adapters.ts — cadastro e alteração dos adaptadores (ADR-017, #39)"
+    - "src/sites/adapters.ts — addAdapter e updateAdapter (#39)"
     - "src/routes/api/index.ts — GET /api/v1/municipios e GET /api/v1/conexoes (#128); a tela das chaves é src/routes/panel/api-keys.ts"
     - "src/audit/ — (#4) log.ts: gravação na transação da ação, consulta paginada e limpeza"
     - "src/offers/ — page.ts (#7): busca da oferta pelo id curto do slug (faixa do uuid) e o veredito found, gone, hidden ou missing; store.ts (#44, #75): gravação e confirmação das ofertas de uma resposta do feed (storeOffers), fim da passada com a retirada por marcação (finishPass), marcadores e retirada de todas as ofertas; slug.ts (#44): slug e id curto; visibility.ts (#44, #5, #6): regra de visibilidade (oferta ativa, conexão approved, site não parado, disponibilidade confirmada há pouco, fotos prontas, #119, e município publicado, #131); cache.ts (#131): OfferCache, as listas em memória do web, com validade curta e conferência da revisão da publicação"
@@ -105,6 +108,7 @@ config:
     FEED_MAX_RESPONSE_BYTES: "padrão 20MB, por pedido (uma página); B, KB ou MB (base 1024), de 1KB a 512MB"
     FEED_MAX_OFFER_BYTES: "padrão 256KB; B, KB ou MB (base 1024), de 1KB a 16MB"
     FEED_ALLOW_PRIVATE: "padrão false; liga o modo local (ADR-010), só para avaliação, desenvolvimento e testes: endereços privados e sites locais por http. Aceito só com PUBLIC_URL em localhost, 127.0.0.1, ::1, *.localhost ou *.test (senão a aplicação não inicia), com aviso no log e no painel"
+    ADAPTER_ORIGINS: "padrão vazio, que desliga os adaptadores (ADR-017); origens http:// ou https:// separadas por vírgula, só esquema, host e porta. Só nelas o admin cadastra um adaptador, e só com elas o cliente dos adaptadores fala"
     CONNECTION_APPROVAL: "manual (padrão) ou auto: estado inicial da conexão, pending ou approved (ADR-008, item 6)"
     MARKETPLACE_NAME: "opcional; client_name do documento do cliente, até 100 caracteres; sem ela, o nome da vitrine em theme.json (ADR-008, item 3)"
     MARKETPLACE_REGION_STATES: "opcional; siglas das UFs da região, separadas por vírgula, conferidas contra a tabela do IBGE (ADR-005, ADR-008)"
@@ -160,6 +164,7 @@ database:
       purpose: "Um site = uma conexão por origem: identidade, estado, credenciais, termo e fila de leitura (ADR-001, item 4; ADR-008). Substitui a tabela sites; offers.site_id e site_reads.site_id apontam para ela"
       columns:
         - "id uuid, base_url (origem https do site, normalizada; é o issuer), notes"
+        - "kind (CHECK oauth | adapter, padrão oauth) e authorization_note (só no adaptador: como o corretor autorizou, de 1 a 500 caracteres) (ADR-017; drizzle/0020_adaptadores.sql). connection_token_hash e revocation_endpoint são nulos no adaptador, e um CHECK os exige na conexão oauth"
         - "status (CHECK pending | approved | suspended | rejected | ended), status_message (texto do operador, até 500 caracteres), status_changed_at"
         - "key_ciphertext (formato v1, AAD site:<id>; null depois da revogação), key_last4 (vazio para chave com menos de 16 caracteres, que ficaria quase inteira à mostra), key_version (sobe a cada reconexão; a leitura confere antes de gravar)"
         - "connection_token_hash (SHA-256 em hexadecimal, único; CHECK de 64 dígitos)"
@@ -295,7 +300,7 @@ feed_keys:
 # ─────────────────────────────────────────────────────────────────────────────
 
 safe_fetch:
-  status: implemented # #33
+  status: implemented # #33; cliente dos adaptadores (onlyOrigins), #39
   module: src/net/
   rules:
     - "undici Agent próprio, com connect.lookup que resolve, classifica pelo net.BlockList e conecta exatamente no IP validado (ADR-001, item 6)."
@@ -308,7 +313,8 @@ safe_fetch:
     - "O openid-client recebe allowInsecureRequests só quando o issuer, já aceito pela regra, é http:; cada pedido continua conferido pelo cliente seguro."
     - "Um único cliente para o worker, a busca dos metadados da instalação, a troca do código e a revogação (ADR-008, item 9). Metadados da instalação: 16 KiB e 5 s."
     - "O openid-client usa este cliente pelo customFetch (toFetchFunction); nenhuma chamada a um site usa o fetch global."
-    - "Erros só com o código (invalid_url, not_https, blocked_address, redirect, timeout, too_large, network), nunca com a URL, cabeçalhos ou corpo."
+    - "Adaptadores (ADR-017): um segundo cliente, createSafeFetch({ onlyOrigins: ADAPTER_ORIGINS }), só fala com as origens listadas e nelas aceita http: e endereço privado; fora delas, not_listed. Prazo, limite e recusa de redirecionamento são os mesmos. O cliente dos sites nunca recebe a lista. Usam o dos adaptadores só SiteSession.get, numa conexão adapter, e a cópia das fotos, para o endereço na origem do adaptador daquele site."
+    - "Erros só com o código (invalid_url, not_https, blocked_address, not_listed, redirect, timeout, too_large, network), nunca com a URL, cabeçalhos ou corpo."
 
 feed_contract:
   status: implemented # feed v2 (ADR-009). #44 (contract.ts e read.ts); 401, 429, espera crescente e o histórico site_reads, #5; leitura por páginas e retirada por marcação, #75; busca por ids, #94; marca para agentes (2.2), #133
@@ -322,6 +328,7 @@ feed_contract:
     - "Uma resposta inteira inválida (JSON inválido ou envelope fora do contrato, inclusive o advertiser) é falha da leitura e não retira ofertas; as páginas já gravadas ficam."
     - "Versão MAJOR diferente de 2 é recusada como erro do site (unsupported_version), sem retirar ofertas. O texto do erro dela e o do 404 dizem que o corretor precisa atualizar o site para a v0.11.0 ou superior (ADR-011), se for o caso, e conectá-lo de novo: o feed_endpoint gravado só muda na reconexão, sem migração e sem reler os metadados."
     - "url da oferta e url das fotos: só https: (no modo local, também http: de um host local, ADR-010), sem credenciais; a url da oferta precisa estar no domínio da base_url do site (o mesmo host, com ou sem www., e a mesma porta) (ADR-004). Foto inválida (sem https ou fora do contrato) é descartada do payload gravado; oferta com url inválida é recusada."
+    - "Adaptador (ADR-017): a url das fotos e das versões reduzidas pode também estar na origem do feed_endpoint do adaptador, mesmo por http: (adapterOrigin). A url da oferta segue a regra dos sites."
     - "Versões reduzidas (2.1, ADR-011): photos[].variants (url, width, height) é opcional. Cada versão é conferida à parte, com a regra de endereço da foto; a inválida (inclusive com texto que o PostgreSQL não guarda) sai do payload sem recusar a foto nem a oferta, e variants que não é lista sai inteiro. Ausente, null e lista vazia são a mesma coisa. O feed 2.0 continua sendo lido."
     - "Marca para agentes (2.2, ADR-015): shareWithAgents só vem, em todas as ofertas, para a conexão autorizada com a capacidade agents.search. Só o booleano true libera; ausente, null ou outro tipo vale false, sem recusar a oferta, e o campo fica no payload como veio. É lida em toda página e busca por ids, com a busca por agentes ligada ou não (offers.share_with_agents). O updatedAt da oferta não muda com ela: quem percebe a mudança é o payload_hash."
     - "Leitura (read.ts): reivindica a conexão (estado legível, com chave, sem concessão em vigor) gravando lease_until = agora + FEED_TIMEOUT + 60 s, decifra a chave (AAD site:<id>) e faz uma passada completa pelo safe_fetch, com a chave só no Authorization. Falha (rede, prazo, tamanho, redirecionamento, endereço bloqueado, HTTP diferente de 200 e 401, JSON ou página inválida, limites da passada, chave que não decifra) grava last_read_at, last_result (o código), last_error (texto sem URL, cabeçalho, chave nem corpo), soma consecutive_failures, agenda next_read_at com a espera crescente e libera a concessão, sem retirar ofertas (regras em worker_queue)."
@@ -447,6 +454,7 @@ agent_visibility:
   module: src/offers/
   rule: >-
     Uma oferta pode ir a um agente de IA quando: vale visibleOfferCondition inteira E
+    a conexão é oauth (a de um adaptador nunca vai, ADR-017) E
     offers.share_with_agents E offers.confirmed_at >= agora - 24 h E a base_url do
     site é https E a url do anúncio está na mesma origem da base_url E a url cabe no
     schema da resposta (https:// em minúsculas, sem espaços, até 2.000 caracteres).
@@ -575,7 +583,7 @@ sites:
   module: src/sites/
   panel_routes: "GET /painel/sites (?estado=pendentes|aprovadas|suspensas|recusadas|encerradas), GET /painel/sites/:id (as duas telas dizem, com a busca por agentes ligada, se o site está nela e por quê não; #134), GET /painel/sites/:id/remover (confirmação) e ações em POST /painel/sites/:id/{aprovar,recusar,suspender,reativar,ler-agora,encerrar,remover}; cada uma com a permissão do ADR-002 revista pelo ADR-008 (src/routes/panel/sites.ts)"
   rules:
-    - "Não há cadastro de site, de chave, termo nem teste de conexão pelo operador: o site nasce da conexão feita pelo corretor (connections)."
+    - "Não há cadastro de site, de chave, termo nem teste de conexão pelo operador: o site nasce da conexão feita pelo corretor (connections). A exceção são os adaptadores do próprio operador (seção adapters)."
     - "aprovar e recusar exigem sites:approve e só valem para pending; suspender e reativar exigem sites:suspend; encerrar exige sites:end; ler-agora exige sites:read_now e respeita a concessão; remover exige sites:delete e só vale para rejected ou ended, com página de confirmação."
     - "Cada ação trava a linha (SELECT ... FOR UPDATE), confere o estado e grava a auditoria na mesma transação; estado que não permite a ação responde 409, site inexistente 404. Transições: aprovar e recusar só de pending; suspender de approved; reativar de suspended; encerrar de pending, approved ou suspended."
     - "Recusar e encerrar gravam o estado, next_read_at e lease_until nulos, revocation_pending (se há chave) e revocation_attempts 0 numa transação; depois, fora dela, tentam revogar a chave na instalação (revocation.ts: metadados do momento e RFC 7009 pelo safe_fetch). Sucesso apaga key_ciphertext e key_last4 e audita site.key_revoked. Falha mantém a chave cifrada, necessária para tentar de novo, e o estado já mudou: a leitura parou e o status informa o novo estado. Na mesma transação, todas as ofertas ativas do site viram marcadores e offer_count vai a 0 (#44); a auditoria leva offersRemoved."
@@ -626,12 +634,27 @@ auth:
       - "Erros de IdP mostram mensagem genérica; o log registra o motivo (código da biblioteca, erro OAuth ou nome do claim) sem tokens nem segredo do cliente. As recusas vão para a auditoria como auth.login_failed, com stage oidc, o motivo e, quando conhecidos, o emissor e o sub."
       - "Descoberta, JWKS e troca do código por uma instância própria do cliente de src/net/ (sem redirecionamento, com prazo e limite de bytes), sem o bloqueio de endereços privados da leitura dos feeds (o emissor é configurado pelo operador); https obrigatório em produção."
 
+adapters:
+  status: implemented # ADR-017, #39
+  module: src/sites/
+  panel_routes: "GET/POST /painel/sites/adaptador (cadastro) e GET/POST /painel/sites/:id/adaptador (alteração), com sites:adapters, só do admin (src/routes/panel/adapters.ts)"
+  rules:
+    - "Um adaptador é um serviço fora do processo, instalado pelo operador, que serve o feed v2 de um corretor. Nenhum código de terceiros roda na vitrine. Guia de quem escreve um: docs/adaptadores.md."
+    - "Cada cadastro é uma linha de site_connections com kind adapter, identificada pela origem do site do corretor. Leitura, moderação, fotos, visibilidade e retirada usam o mesmo código das conexões oauth."
+    - "O cadastro exige: site do corretor (a regra de site-origin.ts), endereço do feed numa origem de ADAPTER_ORIGINS e sem credenciais, query nem fragmento, chave de 16 a 255 caracteres ASCII visíveis, a descrição da autorização do corretor (1 a 500 caracteres) e a confirmação da versão do termo em vigor. Sem termo em vigor, é recusado."
+    - "A chave fica cifrada como a dos sites (AAD site:<id>) e não volta à tela nem num formulário recusado."
+    - "Origem que já tem conexão, em qualquer estado, é recusada (409). Quando o corretor conecta o próprio site, saveConnection troca kind para oauth na mesma linha, mantém o estado e audita replacedAdapter."
+    - "Alterar pede de novo a autorização e o termo, sobe key_version (a leitura em andamento para), agenda a leitura e segue statusAfterReconnect: a recusada volta a pending. A chave vazia mantém a guardada; sem chave guardada, é obrigatória."
+    - "Só a leitura completa é usada: sem connection_token, não há status, aviso de mudança nem busca por ids. Recusar e encerrar apagam a chave na transação, sem revogação. O 401 encerra, como nos sites."
+    - "Auditoria: site.adapter_added e site.adapter_updated, com a origem do adaptador e a versão do termo, sem a chave e sem o texto da autorização."
+    - "adapters/vrsync/ é o adaptador de referência: pacote próprio, sem importar src/. test/adapter-vrsync.test.ts confere o feed dele contra o OpenAPI e contra a validação da vitrine; test/adapters.test.ts, as conexões."
+
 authorization:
   status: implemented # #4
   module: src/authz/
   roles:
     operator: ["sites:read", "sites:approve", "sites:suspend", "sites:read_now", "sites:end", "cities:manage"]
-    admin: ["sites:read", "sites:approve", "sites:suspend", "sites:read_now", "sites:end", "sites:delete", "accounts:manage", "audit:read", "terms:manage", "cities:manage", "api_keys:manage"]
+    admin: ["sites:read", "sites:approve", "sites:suspend", "sites:read_now", "sites:end", "sites:delete", "sites:adapters", "accounts:manage", "audit:read", "terms:manage", "cities:manage", "api_keys:manage"]
   panel_routes: "GET/POST /painel/contas, /painel/contas/:id e ações {bloquear,desbloquear,papel,redefinir}; GET /painel/auditoria; as do termo estão em adhesion_terms, e as das chaves da API, em read_api"
   rules:
     - "O mapa acima vive num único módulo do código, não no banco (ADR-002)."

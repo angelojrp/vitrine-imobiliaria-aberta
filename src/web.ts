@@ -46,6 +46,7 @@ async function main() {
       publicUrl: config.publicUrl,
       safeFetch,
       approval: config.connectionApproval,
+      adapterOrigins: config.adapterOrigins,
       siteStaleAfterMs: config.retention.siteStaleAfterMs,
       availabilityMaxAgeMs: config.availabilityMaxAgeMs,
       photos: config.photos,

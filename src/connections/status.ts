@@ -66,7 +66,7 @@ export async function connectionByToken(db: Db, token: string) {
     })
     .from(siteConnections)
     .where(eq(siteConnections.connectionTokenHash, hash));
-  return row && constantTimeEqual(row.tokenHash, hash) ? row : null;
+  return row?.tokenHash && constantTimeEqual(row.tokenHash, hash) ? row : null;
 }
 
 type TokenConnection = NonNullable<Awaited<ReturnType<typeof connectionByToken>>>;

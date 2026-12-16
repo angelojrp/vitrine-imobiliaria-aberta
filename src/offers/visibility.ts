@@ -101,7 +101,8 @@ const listingAtSite = sql`(
 /**
  * Regra única das ofertas que podem ir a um agente de IA (ADR-015, item 4; blueprint de
  * backend, `agent_visibility`): a das páginas públicas, inteira, E a marca `shareWithAgents`
- * da última leitura E a leitura da oferta há no máximo 24 horas (`confirmed_at`, da página ou
+ * da última leitura, numa conexão que o próprio corretor autorizou (a de um adaptador nunca vai,
+ * ADR-017, item 5), E a leitura da oferta há no máximo 24 horas (`confirmed_at`, da página ou
  * da busca por ids) E o site em https com o anúncio na **mesma origem** dele,
  * num endereço que o schema da resposta aceita. Tudo isso fica na regra, e não na montagem da
  * resposta, para `total` contar só o que pode sair.
@@ -116,6 +117,7 @@ export function agentOfferCondition(rule: VisibilityRule = {}): SQL {
     : sql`${offers.confirmedAt} >= now() - ${AGENT_OFFER_MAX_AGE_MS} * interval '1 millisecond'`;
   return and(
     visibleOfferCondition(rule),
+    eq(siteConnections.kind, "oauth"),
     eq(offers.shareWithAgents, true),
     readSince,
     like(siteConnections.baseUrl, "https://%"),

@@ -76,6 +76,10 @@ export async function saveConnection(
 ): Promise<SavedConnection> {
   const tokenHash = sha256Hex(grant.connectionToken);
   const credentials = (id: string) => ({
+    // O consentimento do corretor substitui o cadastro do operador: a conexão que era de um
+    // adaptador passa a ser do site (ADR-017, item 6).
+    kind: "oauth" as const,
+    authorizationNote: null,
     keyCiphertext: keyring.encrypt(grant.key, `site:${id}`),
     keyLast4: keyHint(grant.key),
     connectionTokenHash: tokenHash,
@@ -128,7 +132,11 @@ export async function saveConnection(
     // (especificação v1, "Token"). Por isso uma revogação pendente da chave anterior
     // também deixa de ser necessária.
     const [current] = await tx
-      .select({ id: siteConnections.id, status: siteConnections.status })
+      .select({
+        id: siteConnections.id,
+        status: siteConnections.status,
+        kind: siteConnections.kind,
+      })
       .from(siteConnections)
       .where(eq(siteConnections.baseUrl, grant.origin))
       .for("update");
@@ -164,6 +172,7 @@ export async function saveConnection(
         previousStatus: current.status,
         status: next,
         termsVersion: grant.termsVersion,
+        ...(current.kind === "adapter" ? { replacedAdapter: true } : {}),
       },
       at: now,
     });

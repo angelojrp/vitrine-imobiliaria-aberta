@@ -420,6 +420,21 @@ export interface OfferCheckOptions {
   now?: Date;
   /** Modo local (FEED_ALLOW_PRIVATE): aceita `http:` de hosts locais (ADR-010). */
   localMode?: boolean;
+  /**
+   * Origem do adaptador (ADR-017, item 3): as fotos podem estar nela, mesmo por `http:`. A
+   * `url` da oferta não: ela continua no site do corretor.
+   */
+  adapterOrigin?: string | null;
+}
+
+type PhotoUrlRule = Pick<OfferCheckOptions, "localMode" | "adapterOrigin">;
+
+/** O endereço de uma foto ou versão serve: o de um site, ou um da origem do adaptador. */
+function isPhotoUrl(raw: string, rule: PhotoUrlRule): boolean {
+  if (parseSiteUrl(raw, rule.localMode ?? false) !== null) return true;
+  if (!rule.adapterOrigin || !URL.canParse(raw)) return false;
+  const url = new URL(raw);
+  return url.origin === rule.adapterOrigin && !url.username && !url.password;
 }
 
 /** Faixa dos códigos do IBGE de município (7 dígitos). Fora dela, o código é ignorado. */
@@ -437,7 +452,7 @@ function ibgeCode(value: number | null | undefined): number | null {
  * regra de endereço da foto. `variants` que não é lista sai inteiro; ausente, null e lista
  * vazia querem dizer a mesma coisa. Sem nada a tirar, devolve a própria foto.
  */
-function withoutInvalidVariants(photo: unknown, localMode: boolean): unknown {
+function withoutInvalidVariants(photo: unknown, rule: PhotoUrlRule): unknown {
   if (photo === null || typeof photo !== "object" || Array.isArray(photo)) return photo;
   const { variants, ...rest } = photo as Record<string, unknown>;
   if (variants === undefined || variants === null) return photo;
@@ -446,7 +461,7 @@ function withoutInvalidVariants(photo: unknown, localMode: boolean): unknown {
     (variant) =>
       checkPhotoVariant.Check(variant) &&
       !hasInvalidText(variant) &&
-      parseSiteUrl((variant as { url: string }).url, localMode) !== null,
+      isPhotoUrl((variant as { url: string }).url, rule),
   );
   return kept.length === variants.length ? photo : { ...photo, variants: kept };
 }
@@ -454,10 +469,10 @@ function withoutInvalidVariants(photo: unknown, localMode: boolean): unknown {
 /** A oferta sem as versões reduzidas inválidas, ou a própria quando não há o que tirar. */
 function withoutInvalidOfferVariants<T extends { photos?: unknown[] | null }>(
   offer: T,
-  localMode: boolean,
+  rule: PhotoUrlRule,
 ): T {
   if (!Array.isArray(offer.photos)) return offer;
-  const photos = offer.photos.map((photo) => withoutInvalidVariants(photo, localMode));
+  const photos = offer.photos.map((photo) => withoutInvalidVariants(photo, rule));
   return photos.every((photo, i) => photo === offer.photos?.[i]) ? offer : { ...offer, photos };
 }
 
@@ -476,7 +491,7 @@ export function checkFeedOffer(raw: unknown, options: OfferCheckOptions): OfferC
   // recusar a oferta.
   const source = withoutInvalidOfferVariants(
     raw as { photos?: unknown[] | null },
-    options.localMode ?? false,
+    options,
   ) as Record<string, unknown> & {
     id: string;
     propertyId: string;
@@ -521,9 +536,7 @@ export function checkFeedOffer(raw: unknown, options: OfferCheckOptions): OfferC
   let discardedPhotos = 0;
   if (Array.isArray(source.photos)) {
     const kept = source.photos.filter(
-      (photo) =>
-        checkPhoto.Check(photo) &&
-        parseSiteUrl((photo as { url: string }).url, options.localMode ?? false) !== null,
+      (photo) => checkPhoto.Check(photo) && isPhotoUrl((photo as { url: string }).url, options),
     );
     discardedPhotos = source.photos.length - kept.length;
     if (discardedPhotos > 0) payload = { ...source, photos: kept };

@@ -28,6 +28,8 @@ export interface PanelContext {
   now: () => Date;
   /** CONNECTION_APPROVAL (aviso na lista de sites). */
   approval: ConnectionApproval;
+  /** ADAPTER_ORIGINS (ADR-017); vazia, nenhum adaptador pode ser cadastrado. */
+  adapterOrigins: readonly string[];
   /** SITE_STALE_AFTER: sem sucesso há mais que isso, as ofertas do site não aparecem. */
   siteStaleAfterMs: number;
   /** AVAILABILITY_MAX_AGE: a regra de visibilidade do contador "ofertas na vitrine". */

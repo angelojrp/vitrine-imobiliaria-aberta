@@ -1,6 +1,12 @@
 import { and, asc, eq, inArray, isNotNull, isNull, lte, notInArray, or, sql } from "drizzle-orm";
 import type { Db } from "../db/client.js";
-import { offerPhotos, offers, type PhotoFile, siteConnections } from "../db/schema.js";
+import {
+  type ConnectionKind,
+  offerPhotos,
+  offers,
+  type PhotoFile,
+  siteConnections,
+} from "../db/schema.js";
 import type { SafeFetch } from "../net/safe-fetch.js";
 import type { Tx } from "../offers/store.js";
 import { BACKOFF_MAX_MS, backoffDelay } from "../queue/schedule.js";
@@ -56,6 +62,8 @@ const DUE_BATCH = 20;
 export interface PhotoCopyDependencies {
   db: Db;
   safeFetch: SafeFetch;
+  /** Cliente dos adaptadores (ADAPTER_ORIGINS), para as fotos que eles servem (ADR-017). */
+  adapterFetch?: SafeFetch;
   storage: PhotoStorage;
   space: PhotoSpace;
   log: {
@@ -139,6 +147,8 @@ interface DuePhoto {
   position: number;
   files: PhotoFile[];
   photos: unknown;
+  kind: ConnectionKind;
+  feedEndpoint: string;
 }
 
 /** O que copiar de uma foto, segundo o payload; undefined se ela não tem mais o que copiar. */
@@ -270,9 +280,12 @@ class PhotoTurn {
         position: offerPhotos.position,
         files: offerPhotos.files,
         photos: sql<unknown>`${offers.payload}->'photos'`,
+        kind: siteConnections.kind,
+        feedEndpoint: siteConnections.feedEndpoint,
       })
       .from(offerPhotos)
       .innerJoin(offers, eq(offers.id, offerPhotos.offerId))
+      .innerJoin(siteConnections, eq(siteConnections.id, offerPhotos.siteId))
       .where(
         and(
           eq(offerPhotos.siteId, this.siteId),
@@ -290,6 +303,17 @@ class PhotoTurn {
       .limit(DUE_BATCH);
   }
 
+  /**
+   * O cliente dos adaptadores só para o endereço na origem do adaptador **deste** site; o
+   * resto, inclusive a foto de um adaptador que está na internet, segue a regra dos sites.
+   */
+  private fetchFor(photo: DuePhoto, url: string): SafeFetch {
+    const { safeFetch, adapterFetch } = this.deps;
+    const ofAdapter =
+      photo.kind === "adapter" && new URL(url).origin === new URL(photo.feedEndpoint).origin;
+    return ofAdapter && adapterFetch ? adapterFetch : safeFetch;
+  }
+
   /** Copia uma foto: todas as versões que faltam, ou nenhuma. */
   private async copy(photo: DuePhoto): Promise<void> {
     const planned = plannedPhoto(photo.photos, photo.sourceHash);
@@ -301,7 +325,7 @@ class PhotoTurn {
     for (const version of planned.versions) {
       if (copied.has(version.width)) continue;
       const download = await this.unlessAborted(
-        downloadVersion(this.deps.safeFetch, version, this.now),
+        downloadVersion(this.fetchFor(photo, version.url), version, this.now),
       );
       if (!download) return;
       if (download.failure) return this.fail(photo, download.failure);

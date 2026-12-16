@@ -19,7 +19,7 @@ import {
   parseFeedLookup,
   parseFeedPage,
 } from "./contract.js";
-import { type ActiveRead, failed, type SiteSession, type Stop } from "./session.js";
+import { type ActiveRead, adapterOrigin, failed, type SiteSession, type Stop } from "./session.js";
 import { readRecord, type StoppedRead, stopReading } from "./stop.js";
 import type { PassCounts } from "./tally.js";
 
@@ -97,6 +97,7 @@ async function lookUp(
       maxOfferBytes: deps.limits.maxOfferBytes,
       now,
       localMode: deps.localMode ?? false,
+      adapterOrigin: adapterOrigin(claim),
     });
     for (const { offerId, reason } of checked.rejected) {
       deps.log.warn({ siteId: claim.id, offerId, reason }, "oferta do feed recusada");

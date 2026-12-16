@@ -65,6 +65,13 @@ export const CONNECTION_STATUSES = [
 export type ConnectionStatus = (typeof CONNECTION_STATUSES)[number];
 
 /**
+ * Como a conexão nasceu: `oauth`, pelo consentimento do corretor no site dele (ADR-008), ou
+ * `adapter`, por um adaptador que o admin cadastrou (ADR-017).
+ */
+export const CONNECTION_KINDS = ["oauth", "adapter"] as const;
+export type ConnectionKind = (typeof CONNECTION_KINDS)[number];
+
+/**
  * Um site = uma conexão por origem (ADR-008, item 4): identidade, estado, credenciais,
  * termo e fila de leitura (ADR-001, item 4). `base_url` é a origem do site e o
  * `issuer` da instalação. A chave do feed fica cifrada (AAD `site:<id>`) e o
@@ -74,17 +81,21 @@ export const siteConnections = pgTable(
   "site_connections",
   {
     id: uuid("id").primaryKey(),
+    kind: text("kind").$type<ConnectionKind>().notNull().default("oauth"),
     baseUrl: text("base_url").notNull(),
     notes: text("notes"),
+    // Só no adaptador: como o corretor autorizou, escrito por quem cadastrou (ADR-017, item 4).
+    authorizationNote: text("authorization_note"),
     status: text("status").$type<ConnectionStatus>().notNull(),
     statusMessage: text("status_message"),
     statusChangedAt: timestamp("status_changed_at", { withTimezone: true }).notNull(),
     keyCiphertext: text("key_ciphertext"),
     keyLast4: text("key_last4"),
     keyVersion: integer("key_version").notNull().default(1),
-    connectionTokenHash: text("connection_token_hash").notNull(),
+    // Nulos no adaptador, que não consulta o status nem tem revogação (ADR-017, item 1).
+    connectionTokenHash: text("connection_token_hash"),
     feedEndpoint: text("feed_endpoint").notNull(),
-    revocationEndpoint: text("revocation_endpoint").notNull(),
+    revocationEndpoint: text("revocation_endpoint"),
     revocationPending: boolean("revocation_pending").notNull().default(false),
     revocationAttempts: integer("revocation_attempts").notNull().default(0),
     // A revogação desistiu: o painel avisa que o dono precisa desligar na instalação.
@@ -127,6 +138,15 @@ export const siteConnections = pgTable(
     check(
       "site_connections_status_message_check",
       sql`${t.statusMessage} is null or char_length(${t.statusMessage}) between 1 and 500`,
+    ),
+    check("site_connections_kind_check", sql`${t.kind} in ('oauth', 'adapter')`),
+    check(
+      "site_connections_oauth_check",
+      sql`${t.kind} <> 'oauth' or (${t.connectionTokenHash} is not null and ${t.revocationEndpoint} is not null)`,
+    ),
+    check(
+      "site_connections_authorization_note_check",
+      sql`${t.authorizationNote} is null or char_length(${t.authorizationNote}) between 1 and 500`,
     ),
     check("site_connections_token_hash_check", sql`${t.connectionTokenHash} ~ '^[0-9a-f]{64}$'`),
     check(

@@ -240,7 +240,7 @@ Para acompanhar, veja **Fotos** no detalhe do site no painel: as contagens, as o
 
 ### Conexão dos sites *(#33; status e moderação: #34)*
 
-Os sites se conectam pelo **protocolo de marketplace v1** da Imobiliária Aberta ([ADR-008](../../docs/adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md)), na versão v0.11.0 ou superior ([ADR-011](../../docs/adr/adr-011-copia-local-das-fotos.md); a v0.10.0 ainda conecta, sem as fotos). A busca por agentes de IA pede a v0.12.0 no site ([ADR-015](../../docs/adr/adr-015-busca-por-agentes-de-ia.md)). A vitrine é cliente OAuth público; o operador **não cadastra** sites nem cola chaves.
+Os sites se conectam pelo **protocolo de marketplace v1** da Imobiliária Aberta ([ADR-008](../../docs/adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md)), na versão v0.11.0 ou superior ([ADR-011](../../docs/adr/adr-011-copia-local-das-fotos.md); a v0.10.0 ainda conecta, sem as fotos). A busca por agentes de IA pede a v0.12.0 no site ([ADR-015](../../docs/adr/adr-015-busca-por-agentes-de-ia.md)). A vitrine é cliente OAuth público; o operador **não cadastra** sites nem cola chaves, a não ser os dos [próprios adaptadores](#adaptadores-de-outros-formatos-39).
 
 | Quem | Faz |
 | --- | --- |
@@ -321,6 +321,28 @@ O termo que o corretor aceita em `/conectar` é editado e publicado pelo admin e
 | `src/sites/moderation.ts` | Ações do operador (transições, ler agora, remover) e consultas do painel |
 | `src/sites/revocation.ts` | Revogação na instalação ao recusar ou encerrar e as retentativas do worker |
 | `src/routes/panel/sites.ts` | Telas `/painel/sites`, detalhe, ações e confirmação de remoção |
+
+#### Adaptadores de outros formatos *(#39)*
+
+Um corretor que não usa a Imobiliária Aberta entra por um **adaptador**, um serviço fora do processo que serve o feed v2 ([ADR-017](../../docs/adr/adr-017-adaptadores-de-outros-formatos.md)). As regras normativas estão em `adapters` do [blueprint de backend](../blueprint/blueprint-backend.yaml).
+
+| Onde | O que faz |
+| --- | --- |
+| `src/sites/adapters.ts` | `addAdapter` e `updateAdapter` |
+| `src/routes/panel/adapters.ts` | As telas, só com `sites:adapters` |
+| `src/net/safe-fetch.ts` | `onlyOrigins`: o cliente que só fala com `ADAPTER_ORIGINS` |
+| `adapters/vrsync/` | O adaptador de referência, com dependências próprias |
+
+| | `oauth` | `adapter` |
+| --- | --- | --- |
+| Quem cria | O corretor, em `/conectar` | O admin, no painel |
+| Autorização | Consentimento no site | Declarada por quem cadastra |
+| Cliente HTTP | O dos sites | O dos adaptadores |
+| Aviso, status e revogação | Sim | Não |
+| Agentes de IA | Com a marca | Nunca |
+
+**Faça:** use `kind` só onde a tabela acima muda; passe `adapterFetch` junto do `safeFetch` a quem lê feeds ou fotos; trate a conexão do adaptador como qualquer outra no resto.
+**Não faça:** pôr código de um formato em `src/`; importar `src/` num adaptador; usar o cliente dos adaptadores para uma conexão `oauth`; aceitar no painel uma origem fora de `ADAPTER_ORIGINS`; supor que `connection_token_hash` ou `revocation_endpoint` estão preenchidos.
 
 #### Status da conexão *(#34)*
 
@@ -514,12 +536,12 @@ Quem decide é o hook da raiz (`src/authz/guard.ts`): ele vale para **toda** rot
 - **Datas do painel:** a tela mostra o tempo relativo (`timeView`, `partials/time.liquid`) com a data completa no horário de Brasília em `title` e o UTC em `datetime`. A **auditoria** e os detalhes continuam em UTC (`formatDate`). Selo de estado sempre com texto (`.badge-<estado>`), faixa âmbar (`.notice-warning`) para pendência de configuração.
 - **CSS do painel:** sem estilo inline e sem JavaScript (a CSP bloqueia). Cor nova entra como token em `:root`, e o `test/panel-layout.test.ts` confere os pares de contraste (4,5:1 no texto, 3:1 no foco e nas bordas dos controles).
 
-### Matriz ([ADR-002](../../docs/adr/adr-002-autenticacao-e-papeis-do-painel.md), permissões `sites:*` revistas pelo [ADR-008](../../docs/adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md), `terms:manage`, do [ADR-012](../../docs/adr/adr-012-termo-de-adesao-no-painel.md), `cities:manage`, do [ADR-013](../../docs/adr/adr-013-publicacao-por-municipio.md), e `api_keys:manage`, do [ADR-014](../../docs/adr/adr-014-api-de-leitura.md))
+### Matriz ([ADR-002](../../docs/adr/adr-002-autenticacao-e-papeis-do-painel.md), permissões `sites:*` revistas pelo [ADR-008](../../docs/adr/adr-008-conexao-dos-sites-pelo-protocolo-de-marketplace.md), `terms:manage`, do [ADR-012](../../docs/adr/adr-012-termo-de-adesao-no-painel.md), `cities:manage`, do [ADR-013](../../docs/adr/adr-013-publicacao-por-municipio.md), `api_keys:manage`, do [ADR-014](../../docs/adr/adr-014-api-de-leitura.md), e `sites:adapters`, do [ADR-017](../../docs/adr/adr-017-adaptadores-de-outros-formatos.md))
 
 | Permissão | `operator` | `admin` |
 | --- | --- | --- |
 | `sites:read`, `sites:approve`, `sites:suspend`, `sites:read_now`, `sites:end`, `cities:manage` | ✓ | ✓ |
-| `sites:delete`, `accounts:manage`, `audit:read`, `terms:manage`, `api_keys:manage` | | ✓ |
+| `sites:delete`, `sites:adapters`, `accounts:manage`, `audit:read`, `terms:manage`, `api_keys:manage` | | ✓ |
 
 **Faça:** leia o papel do banco a cada requisição (vem junto com a sessão); esconda na tela o que o papel não pode fazer, mas confira sempre no servidor.
 **Não faça:** guardar o papel no cookie; criar papel ou permissão sem ADR; permitir bloquear ou rebaixar o último admin ativo.
@@ -612,6 +634,13 @@ Use este checklist em todo PR que toque **autenticação, painel, chaves do feed
 - [ ] Os testes cobrem: HTTP recusado, redirecionamento recusado, IP privado recusado (também por DNS), resposta acima do limite.
 - [ ] As URLs que vêm do feed (oferta e fotos) são `https:`, e a da oferta está no domínio do site.
 - [ ] O `http` só passa pela regra de `src/net/site-url.ts`, no modo local e em host local ([ADR-010](../../docs/adr/adr-010-sites-locais-por-http.md)). Todo ponto que confere um endereço de site tem teste da recusa fora do modo e de host que não é local.
+
+**Adaptadores ([ADR-017](../../docs/adr/adr-017-adaptadores-de-outros-formatos.md))**
+
+- [ ] O cliente dos adaptadores só fala com `ADAPTER_ORIGINS`, e só para conexões `adapter`. O cliente dos sites continua recusando `http` e endereço privado (há teste).
+- [ ] A chave do adaptador não aparece na tela, no log nem na auditoria, inclusive no formulário recusado (há teste).
+- [ ] As ofertas de um adaptador não passam em `agentOfferCondition` (há teste).
+- [ ] O endereço interno do adaptador não chega a nenhuma página pública.
 
 **Feed v2 e aviso de mudança ([ADR-009](../../docs/adr/adr-009-leitura-pelo-feed-v2.md), a partir da #75)**
 

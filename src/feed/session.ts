@@ -3,7 +3,7 @@ import type { Logger } from "pino";
 import type { FeedLimits } from "../config.js";
 import { CryptoError, type Keyring } from "../crypto/keyring.js";
 import type { Db } from "../db/client.js";
-import type { ReadKind } from "../db/schema.js";
+import type { ConnectionKind, ReadKind } from "../db/schema.js";
 import { type SafeFetch, SafeFetchError } from "../net/safe-fetch.js";
 import { parseRetryAfter } from "../queue/schedule.js";
 import { type Lease, type LeaseLoss, leaseDeadline, renewLease } from "../sites/lease.js";
@@ -32,6 +32,8 @@ export interface FeedReadDependencies {
   db: Db;
   keyring: Keyring;
   safeFetch: SafeFetch;
+  /** Cliente dos adaptadores (ADAPTER_ORIGINS, ADR-017); sem ele, nenhum adaptador é lido. */
+  adapterFetch?: SafeFetch;
   limits: FeedLimits;
   /** Intervalo entre leituras completas de cada site (FEED_READ_INTERVAL). */
   readIntervalMs: number;
@@ -93,13 +95,29 @@ const FAILURE_MESSAGES: Record<Exclude<ReadFailureCode, "http_status">, string> 
   invalid_url: "endereço do feed inválido",
   not_https: "o feed não usa https",
   blocked_address: "o feed aponta para um endereço privado ou reservado",
+  not_listed: "a origem do adaptador não está em ADAPTER_ORIGINS",
   redirect: "o feed respondeu com redirecionamento",
   timeout: "o feed não respondeu no prazo",
   too_large: "a resposta do feed passou do limite de tamanho",
   network: "falha de rede ao ler o feed",
 };
 
-export function failureMessage(code: ReadFailureCode, httpStatus?: number): string {
+/** Num adaptador, quem resolve é o operador: as orientações de "conectar de novo" não valem. */
+const ADAPTER_FAILURE_MESSAGES: Partial<typeof FAILURE_MESSAGES> = {
+  unauthorized:
+    "o adaptador recusou a chave (HTTP 401): a conexão foi encerrada. Confira a chave e cadastre-a de novo no detalhe do site",
+  unsupported_version: "versão do feed não suportada: o adaptador precisa servir a v2",
+};
+
+export function failureMessage(
+  code: ReadFailureCode,
+  httpStatus?: number,
+  kind: ConnectionKind = "oauth",
+): string {
+  if (kind === "adapter") {
+    if (code === "http_status") return `o adaptador respondeu HTTP ${httpStatus ?? "?"}`;
+    return ADAPTER_FAILURE_MESSAGES[code] ?? FAILURE_MESSAGES[code];
+  }
   if (code === "http_status") {
     const message = `o feed respondeu HTTP ${httpStatus ?? "?"}`;
     // O endereço só muda na reconexão (ADR-009, item 2).
@@ -113,6 +131,7 @@ export function failureMessage(code: ReadFailureCode, httpStatus?: number): stri
 /** Uma conexão reivindicada: só esta leitura fala com o feed dela até `leaseUntil`. */
 export interface Claim {
   id: string;
+  kind: ConnectionKind;
   baseUrl: string;
   feedEndpoint: string;
   keyCiphertext: string;
@@ -123,6 +142,11 @@ export interface Claim {
   passDue: boolean;
   /** A passada anterior falhou: esta não deixa as ofertas avisadas para o fim dela. */
   afterFailure: boolean;
+}
+
+/** Origem do adaptador, que também serve as fotos; null num site conectado por OAuth. */
+export function adapterOrigin(claim: Pick<Claim, "kind" | "feedEndpoint">): string | null {
+  return claim.kind === "adapter" ? new URL(claim.feedEndpoint).origin : null;
 }
 
 /** Por que a leitura parou antes de terminar. src/feed/stop.ts grava cada caso. */
@@ -206,11 +230,13 @@ export class SiteSession {
     if (renewed.loss !== null) return { stop: { kind: "lost", reason: renewed.loss } };
     this.lease = renewed.lease;
 
+    const fetchFeed = this.claim.kind === "adapter" ? deps.adapterFetch : deps.safeFetch;
+    if (!fetchFeed) return { stop: failed("not_listed") };
     let response: Awaited<ReturnType<SafeFetch>>;
     try {
       this.key ??= deps.keyring.decrypt(this.claim.keyCiphertext, `site:${this.claim.id}`);
       this.lastRequestAt = this.now().getTime();
-      response = await deps.safeFetch({
+      response = await fetchFeed({
         url,
         method: "GET",
         headers: { authorization: `Bearer ${this.key}`, accept: "application/json" },
